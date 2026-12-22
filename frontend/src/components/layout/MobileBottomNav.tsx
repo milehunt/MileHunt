@@ -10,6 +10,7 @@ import {
   Info,
   LogOut,
   Mail,
+  MessageCircle,
   Moon,
   Send,
   ShieldCheck,
@@ -26,6 +27,7 @@ const PROTECTED_PATHS = [
   '/recruiter',
   '/saved',
   '/applications',
+  '/messages',
   '/profile',
   '/admin',
 ];
@@ -104,6 +106,7 @@ export function MobileBottomNav() {
       location.pathname === '/jobs') &&
     !anySheetOpen;
   const isProfileActive = location.pathname === '/profile' && !anySheetOpen;
+  const isChatActive = location.pathname === '/messages' && !anySheetOpen;
 
   const closeSheetsAndNavigate = (path: string) => {
     setMobileMenuOpen(false);
@@ -140,6 +143,17 @@ export function MobileBottomNav() {
     navigate('/profile');
   };
 
+  const handleChat = () => {
+    setMobileMenuOpen(false);
+    setNotificationsOpen(false);
+    if (!isAuthenticated || !user) {
+      showToast('Please log in to access Chat', 'error');
+      navigate('/login');
+      return;
+    }
+    navigate('/messages');
+  };
+
   const handleLogout = async () => {
     const wasProtected = PROTECTED_PATHS.includes(location.pathname);
     await logout();
@@ -149,7 +163,7 @@ export function MobileBottomNav() {
   };
 
   const baseTabClass =
-    'flex min-h-[56px] w-full cursor-pointer flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] leading-tight transition focus:outline-none select-none active:scale-[0.96]';
+    'flex min-h-[56px] w-full cursor-pointer flex-col items-center justify-center gap-1 px-0.5 py-1.5 text-[10px] sm:text-[11px] leading-tight transition focus:outline-none select-none active:scale-[0.96]';
 
   const labelClass = (active: boolean) =>
     active
@@ -433,12 +447,12 @@ export function MobileBottomNav() {
         </div>
       )}
 
-      {/* Fixed 4-Item Mobile Bottom Navigation Bar */}
+      {/* Fixed 5-Item Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile Bottom Navigation"
         className="fixed inset-x-0 bottom-0 z-40 rounded-t-2xl border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_-8px_rgba(14,34,57,0.12)] backdrop-blur md:hidden dark:border-[#262e3d] dark:bg-[#161b26]/95 dark:shadow-[0_-6px_24px_-8px_rgba(0,0,0,0.55)]"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-4 items-stretch px-1">
+        <div className="mx-auto grid max-w-lg grid-cols-5 items-stretch px-1">
           {/* 1. Home */}
           <button
             type="button"
@@ -467,7 +481,7 @@ export function MobileBottomNav() {
             <span className={labelClass(isApplyActive)}>Apply</span>
           </button>
 
-          {/* 3. Profile */}
+          {/* 3. Profile (middle tab) */}
           <button
             type="button"
             onClick={handleProfile}
@@ -504,7 +518,21 @@ export function MobileBottomNav() {
             <span className={labelClass(isProfileActive)}>Profile</span>
           </button>
 
-          {/* 4. Alerts (Notification Bell) */}
+          {/* 4. Chat */}
+          <button
+            type="button"
+            onClick={handleChat}
+            aria-current={isChatActive ? 'page' : undefined}
+            className={baseTabClass}
+          >
+            <MessageCircle
+              className={iconClass(isChatActive)}
+              strokeWidth={isChatActive ? 2.4 : 1.9}
+            />
+            <span className={labelClass(isChatActive)}>Chat</span>
+          </button>
+
+          {/* 5. Alerts (Notification Bell) */}
           <button
             type="button"
             onClick={toggleNotifications}

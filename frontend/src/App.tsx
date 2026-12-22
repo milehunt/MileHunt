@@ -31,6 +31,9 @@ const ApplicationsPage = lazy(() =>
     default: m.ApplicationsPage,
   }))
 );
+const MessagesPage = lazy(() =>
+  import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage }))
+);
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
 );
@@ -212,6 +215,14 @@ function AppShell() {
                 authToastMessage="Please log in as a job seeker to view your applications"
               >
                 <ApplicationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/messages"
+            element={
+              <ProtectedRoute authToastMessage="Please log in to access Chat">
+                <MessagesPage />
               </ProtectedRoute>
             }
           />

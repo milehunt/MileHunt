@@ -6,7 +6,7 @@ import type { UserRole } from '../../types';
 import { useNotificationsData } from '../../hooks/useNotificationsData';
 import { NotificationsDropdown } from './NotificationsPopover';
 
-const PROTECTED_PATHS = ['/recruiter', '/saved', '/applications', '/profile', '/admin'];
+const PROTECTED_PATHS = ['/recruiter', '/saved', '/applications', '/messages', '/profile', '/admin'];
 
 function getInitials(name: string) {
   const parts = name.trim().split(/\s+/);
