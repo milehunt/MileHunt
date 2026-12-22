@@ -341,6 +341,13 @@ export interface ToastMessage {
   type: 'success' | 'error';
 }
 
+export type ConnectionRelationStatus =
+  | 'none'
+  | 'pending_sent'
+  | 'pending_received'
+  | 'accepted'
+  | 'rejected';
+
 export interface ChatPerson {
   id: string;
   name: string;
@@ -356,6 +363,9 @@ export interface ChatPerson {
   lastMessage: string | null;
   lastMessageFromMe: boolean;
   lastMessageAt: string | null;
+  connectionStatus?: ConnectionRelationStatus;
+  connectionId?: string | null;
+  connectionsCount?: number;
 }
 
 export interface ChatMessage {
@@ -370,6 +380,7 @@ export interface ChatMessage {
 export interface ChatPeopleResponse {
   liveCount: number;
   totalUnread: number;
+  pendingIncomingCount?: number;
   people: ChatPerson[];
 }
 
@@ -383,6 +394,63 @@ export interface ChatConversationResponse {
     photoUrl: string;
     verified: boolean;
     isOnline: boolean;
+    connectionStatus?: ConnectionRelationStatus;
+    connectionId?: string | null;
+    connectionsCount?: number;
   };
   messages: ChatMessage[];
+}
+
+export interface MemberPublicConnection {
+  id: string;
+  name: string;
+  role: UserRole;
+  city: string;
+  headline: string;
+  photoUrl: string;
+  verified: boolean;
+  isOnline: boolean;
+}
+
+export interface MemberPublicProfile {
+  id: string;
+  name: string;
+  role: UserRole;
+  city: string;
+  verified: boolean;
+  isSelf: boolean;
+  isOnline: boolean;
+  joinedAt: string;
+  companyName: string;
+  headline: string;
+  currentRole: string;
+  currentCompany: string;
+  summary: string;
+  bio: string;
+  totalExperience: string;
+  skills: string[];
+  experience: Array<{
+    id?: string;
+    role?: string;
+    company?: string;
+    duration?: string;
+    summary?: string;
+  }>;
+  education: Array<{
+    id?: string;
+    degree?: string;
+    institution?: string;
+    year?: string;
+  }>;
+  photoUrl: string;
+  openToWork: boolean;
+  links: {
+    github: string;
+    linkedin: string;
+    portfolio: string;
+  };
+  connectionStatus: ConnectionRelationStatus;
+  connectionId: string | null;
+  connectionsCount: number;
+  connections: MemberPublicConnection[];
 }

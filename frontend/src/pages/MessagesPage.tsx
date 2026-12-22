@@ -3,6 +3,8 @@ import { useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   BadgeCheck,
+  Check,
+  Clock,
   Loader2,
   Lock,
   MessageCircle,
@@ -10,8 +12,11 @@ import {
   Search,
   Send,
   ShieldAlert,
+  UserPlus,
   Users,
+  X,
 } from 'lucide-react';
+import { MemberProfileModal } from '../components/modals/MemberProfileModal';
 import { api, ApiError, resolveApiUrl } from '../lib/api';
 import { canUseChat, useMileHuntStore } from '../store/useMileHuntStore';
 import {
@@ -22,6 +27,7 @@ import type {
   ChatConversationResponse,
   ChatMessage,
   ChatPerson,
+  ConnectionRelationStatus,
   UserRole,
 } from '../types';
 
@@ -135,6 +141,11 @@ export function MessagesPage() {
   const initialPeerRef = useRef<string | null>(initialPeerId);
 
   const [query, setQuery] = useState('');
+  const [listTab, setListTab] = useState<'all' | 'requests'>('all');
+  const [profileModalMemberId, setProfileModalMemberId] = useState<string | null>(
+    null
+  );
+  const [connBusyId, setConnBusyId] = useState<string | null>(null);
   const [selectedPeerId, setSelectedPeerId] = useState<string | null>(
     initialPeerId
   );
@@ -188,10 +199,19 @@ export function MessagesPage() {
 
   const liveCountDisplay = chatLiveCount ?? chatPeople.filter((p) => p.isLiveProfile).length;
 
+  const pendingIncomingCount = useMemo(
+    () => chatPeople.filter((p) => p.connectionStatus === 'pending_received').length,
+    [chatPeople]
+  );
+
   const filteredPeople = useMemo(() => {
+    const base =
+      listTab === 'requests'
+        ? chatPeople.filter((p) => p.connectionStatus === 'pending_received')
+        : chatPeople;
     const trimmed = query.trim().toLowerCase();
-    if (!trimmed) return chatPeople;
-    return chatPeople.filter((p) => {
+    if (!trimmed) return base;
+    return base.filter((p) => {
       return (
         p.name.toLowerCase().includes(trimmed) ||
         p.city.toLowerCase().includes(trimmed) ||
@@ -199,7 +219,7 @@ export function MessagesPage() {
         getRoleLabel(p.role).toLowerCase().includes(trimmed)
       );
     });
-  }, [chatPeople, query]);
+  }, [chatPeople, listTab, query]);
 
   const loadConversation = useCallback(
     async (peerId: string, silent = false) => {
@@ -292,6 +312,88 @@ export function MessagesPage() {
     prevMsgCountRef.current = 0;
   };
 
+  const handleSendConnectionRequest = async (peerId: string, name: string) => {
+    if (connBusyId) return;
+    setConnBusyId(peerId);
+    try {
+      const res = await api.post<{
+        connectionId: string;
+        connectionStatus: ConnectionRelationStatus;
+      }>(`/api/chat/connections/${encodeURIComponent(peerId)}/request`);
+      if (selectedPeerId === peerId) {
+        setPeerInfo((prev) =>
+          prev
+            ? {
+                ...prev,
+                connectionStatus: res.connectionStatus,
+                connectionId: res.connectionId,
+              }
+            : prev
+        );
+      }
+      showToast(
+        res.connectionStatus === 'accepted'
+          ? `Connected with ${name}!`
+          : `Connection request sent to ${name}`,
+        'success'
+      );
+      void fetchChatPeople({ silent: true });
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not send connection request.',
+        'error'
+      );
+    } finally {
+      setConnBusyId(null);
+    }
+  };
+
+  const handleRespondConnection = async (
+    connectionId: string,
+    peerId: string,
+    name: string,
+    action: 'accept' | 'reject'
+  ) => {
+    if (connBusyId) return;
+    setConnBusyId(peerId);
+    try {
+      const res = await api.post<{
+        connectionId: string;
+        connectionStatus: ConnectionRelationStatus;
+      }>(
+        `/api/chat/connections/${encodeURIComponent(connectionId)}/respond`,
+        { action }
+      );
+      if (selectedPeerId === peerId) {
+        setPeerInfo((prev) =>
+          prev
+            ? {
+                ...prev,
+                connectionStatus: res.connectionStatus,
+                connectionId: res.connectionId,
+              }
+            : prev
+        );
+      }
+      showToast(
+        action === 'accept'
+          ? `Connected with ${name}! You can now chat.`
+          : 'Connection request declined',
+        'success'
+      );
+      void fetchChatPeople({ silent: true });
+    } catch (err) {
+      showToast(
+        err instanceof ApiError ? err.message : 'Could not update request.',
+        'error'
+      );
+    } finally {
+      setConnBusyId(null);
+    }
+  };
+
   const handleDraftChange = (raw: string) => {
     const filtered = stripContactInfo(raw);
     if (filtered.changed) {
@@ -376,8 +478,18 @@ export function MessagesPage() {
         photoUrl: activePersonSummary.photoUrl,
         verified: activePersonSummary.verified,
         isOnline: activePersonSummary.isOnline,
+        connectionStatus: activePersonSummary.connectionStatus ?? 'none',
+        connectionId: activePersonSummary.connectionId ?? null,
+        connectionsCount: activePersonSummary.connectionsCount ?? 0,
       }
     : null);
+  const peerConnectionStatus: ConnectionRelationStatus =
+    peerInfo?.connectionStatus ??
+    activePersonSummary?.connectionStatus ??
+    'none';
+  const peerConnectionId =
+    peerInfo?.connectionId ?? activePersonSummary?.connectionId ?? null;
+  const isConnectedToPeer = peerConnectionStatus === 'accepted';
 
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-4 pb-6 sm:px-6 md:min-h-0 md:overflow-hidden md:py-5 animate-fade-up">
@@ -433,7 +545,7 @@ export function MessagesPage() {
             selectedPeerId ? 'hidden md:flex' : 'flex'
           }`}
         >
-          <div className="shrink-0 border-b border-[#E2E8F0] bg-white p-3.5 dark:border-[#262e3d] dark:bg-[#161b26]">
+          <div className="shrink-0 space-y-2.5 border-b border-[#E2E8F0] bg-white p-3.5 dark:border-[#262e3d] dark:bg-[#161b26]">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -443,6 +555,35 @@ export function MessagesPage() {
                 placeholder="Search live people..."
                 className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 pr-3 pl-9 text-sm text-[#0E2239] placeholder:text-slate-400 focus:border-[#F25C19] focus:bg-white focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
               />
+            </div>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={() => setListTab('all')}
+                className={`flex-1 cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  listTab === 'all'
+                    ? 'bg-[#0E2239] text-white dark:bg-[#F25C19]'
+                    : 'bg-[#F8FAFC] text-slate-600 hover:bg-[#E2E8F0]/60 dark:bg-[#0f141c] dark:text-slate-300'
+                }`}
+              >
+                All ({chatPeople.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setListTab('requests')}
+                className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  listTab === 'requests'
+                    ? 'bg-[#0E2239] text-white dark:bg-[#F25C19]'
+                    : 'bg-[#F8FAFC] text-slate-600 hover:bg-[#E2E8F0]/60 dark:bg-[#0f141c] dark:text-slate-300'
+                }`}
+              >
+                <span>Requests</span>
+                {pendingIncomingCount > 0 && (
+                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F25C19] px-1 text-[10px] font-bold text-white">
+                    {pendingIncomingCount}
+                  </span>
+                )}
+              </button>
             </div>
           </div>
 
@@ -483,20 +624,27 @@ export function MessagesPage() {
               <ul className="space-y-1.5">
                 {filteredPeople.map((person) => {
                   const isSelected = selectedPeerId === person.id;
+                  const relStatus = person.connectionStatus ?? 'none';
+                  const isBusy = connBusyId === person.id;
                   return (
                     <li
                       key={person.id}
-                      className={`flex items-center justify-between gap-3 rounded-2xl border p-3 transition ${
+                      className={`flex items-center justify-between gap-2.5 rounded-2xl border p-3 transition ${
                         isSelected
                           ? 'border-[#F25C19]/40 bg-[#F25C19]/5 dark:border-[#F25C19]/40 dark:bg-[#F25C19]/10'
                           : 'border-transparent hover:border-[#E2E8F0] hover:bg-[#F8FAFC] dark:hover:border-[#262e3d] dark:hover:bg-[#1b2230]'
                       }`}
                     >
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setProfileModalMemberId(person.id)}
+                        aria-label={`View ${person.name}'s profile`}
+                        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+                      >
                         <PersonAvatar person={person} />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
-                            <p className="truncate text-sm font-bold text-[#0E2239]">
+                            <p className="truncate text-sm font-bold text-[#0E2239] hover:text-[#F25C19] dark:text-slate-100">
                               {person.name}
                             </p>
                             {person.verified && (
@@ -531,19 +679,23 @@ export function MessagesPage() {
                                 ? ` · ${formatLastSeenTime(person.lastMessageAt)}`
                                 : ''}
                             </p>
-                          ) : person.headline ? (
+                          ) : (
                             <p className="mt-1 truncate text-[11px] text-slate-500">
-                              {person.headline}
+                              {person.connectionsCount ?? 0}{' '}
+                              {(person.connectionsCount ?? 0) === 1
+                                ? 'connection'
+                                : 'connections'}
+                              {person.headline ? ` · ${person.headline}` : ''}
                             </p>
-                          ) : null}
+                          )}
                         </div>
-                      </div>
+                      </button>
 
                       {person.isSelf ? (
                         <span className="shrink-0 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-slate-500 dark:border-[#262e3d] dark:bg-slate-800 dark:text-slate-300">
                           You
                         </span>
-                      ) : (
+                      ) : relStatus === 'accepted' ? (
                         <button
                           type="button"
                           onClick={() => handleOpenChat(person)}
@@ -551,6 +703,70 @@ export function MessagesPage() {
                         >
                           <MessageCircle className="h-3.5 w-3.5" />
                           <span>Chat</span>
+                        </button>
+                      ) : relStatus === 'pending_received' && person.connectionId ? (
+                        <div className="flex shrink-0 items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              void handleRespondConnection(
+                                person.connectionId!,
+                                person.id,
+                                person.name,
+                                'accept'
+                              )
+                            }
+                            aria-label={`Accept ${person.name}`}
+                            className="btn-orange inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full shadow-xs disabled:opacity-60"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Check className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              void handleRespondConnection(
+                                person.connectionId!,
+                                person.id,
+                                person.name,
+                                'reject'
+                              )
+                            }
+                            aria-label={`Decline ${person.name}`}
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-slate-500 hover:border-rose-300 hover:text-rose-600 disabled:opacity-60 dark:border-[#262e3d] dark:bg-[#0f141c]"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      ) : relStatus === 'pending_sent' ? (
+                        <button
+                          type="button"
+                          onClick={() => setProfileModalMemberId(person.id)}
+                          className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
+                        >
+                          <Clock className="h-3 w-3" />
+                          <span>Pending</span>
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void handleSendConnectionRequest(person.id, person.name)
+                          }
+                          className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 rounded-full border border-[#F25C19] bg-[#F25C19]/10 px-3 py-1.5 text-xs font-semibold text-[#F25C19] transition hover:bg-[#F25C19] hover:text-white disabled:opacity-60"
+                        >
+                          {isBusy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <UserPlus className="h-3.5 w-3.5" />
+                          )}
+                          <span>Connect</span>
                         </button>
                       )}
                     </li>
@@ -593,29 +809,35 @@ export function MessagesPage() {
                 >
                   <ArrowLeft className="h-4 w-4" />
                 </button>
-                <PersonAvatar person={displayPeer} size="sm" />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <h2 className="truncate font-display text-sm font-extrabold text-[#0E2239] sm:text-base">
-                      {displayPeer.name}
-                    </h2>
-                    {displayPeer.verified && (
-                      <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-500" />
-                    )}
+                <button
+                  type="button"
+                  onClick={() => setProfileModalMemberId(displayPeer.id)}
+                  className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+                >
+                  <PersonAvatar person={displayPeer} size="sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <h2 className="truncate font-display text-sm font-extrabold text-[#0E2239] hover:text-[#F25C19] sm:text-base dark:text-slate-100">
+                        {displayPeer.name}
+                      </h2>
+                      {displayPeer.verified && (
+                        <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-500" />
+                      )}
+                    </div>
+                    <p className="truncate text-[11px] text-slate-500">
+                      {displayPeer.isOnline ? (
+                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                          Online
+                        </span>
+                      ) : (
+                        'Active profile'
+                      )}
+                      {' · '}
+                      {getRoleLabel(displayPeer.role)}
+                      {displayPeer.city ? ` · ${displayPeer.city}` : ''}
+                    </p>
                   </div>
-                  <p className="truncate text-[11px] text-slate-500">
-                    {displayPeer.isOnline ? (
-                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                        Online
-                      </span>
-                    ) : (
-                      'Active profile'
-                    )}
-                    {' · '}
-                    {getRoleLabel(displayPeer.role)}
-                    {displayPeer.city ? ` · ${displayPeer.city}` : ''}
-                  </p>
-                </div>
+                </button>
               </div>
 
               {/* Read-only banner for unpaid accounts */}
@@ -699,9 +921,91 @@ export function MessagesPage() {
                 <div ref={endRef} />
               </div>
 
-              {/* Composer */}
+              {/* Composer / Connection Gate */}
               <div className="shrink-0 border-t border-[#E2E8F0] bg-white p-3 dark:border-[#262e3d] dark:bg-[#161b26]">
-                {!canChat ? (
+                {!isConnectedToPeer ? (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 dark:border-[#262e3d] dark:bg-[#0f141c]">
+                    {peerConnectionStatus === 'pending_received' && peerConnectionId ? (
+                      <>
+                        <p className="text-xs font-medium text-[#0E2239] dark:text-slate-200">
+                          {displayPeer.name} sent you a connection request. Accept
+                          to start chatting.
+                        </p>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={connBusyId === displayPeer.id}
+                            onClick={() =>
+                              void handleRespondConnection(
+                                peerConnectionId,
+                                displayPeer.id,
+                                displayPeer.name,
+                                'accept'
+                              )
+                            }
+                            className="btn-orange inline-flex cursor-pointer items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-bold disabled:opacity-60"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Accept
+                          </button>
+                          <button
+                            type="button"
+                            disabled={connBusyId === displayPeer.id}
+                            onClick={() =>
+                              void handleRespondConnection(
+                                peerConnectionId,
+                                displayPeer.id,
+                                displayPeer.name,
+                                'reject'
+                              )
+                            }
+                            className="cursor-pointer rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 dark:border-[#262e3d] dark:bg-[#161b26] dark:text-slate-300"
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      </>
+                    ) : peerConnectionStatus === 'pending_sent' ? (
+                      <>
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800 dark:text-amber-300">
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          Connection request sent — you can chat once they accept.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setProfileModalMemberId(displayPeer.id)}
+                          className="cursor-pointer rounded-full border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-semibold text-[#0E2239] dark:border-[#262e3d] dark:bg-[#161b26] dark:text-slate-200"
+                        >
+                          View Profile
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                          Send a connection request first to chat with{' '}
+                          <strong className="text-[#0E2239] dark:text-slate-100">
+                            {displayPeer.name}
+                          </strong>
+                          .
+                        </span>
+                        <button
+                          type="button"
+                          disabled={connBusyId === displayPeer.id}
+                          onClick={() =>
+                            void handleSendConnectionRequest(
+                              displayPeer.id,
+                              displayPeer.name
+                            )
+                          }
+                          className="btn-orange inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-bold disabled:opacity-60"
+                        >
+                          <UserPlus className="h-3.5 w-3.5" />
+                          Send Request
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ) : !canChat ? (
                   <button
                     type="button"
                     onClick={openChatPaywall}
@@ -769,6 +1073,26 @@ export function MessagesPage() {
           )}
         </section>
       </div>
+
+      <MemberProfileModal
+        memberId={profileModalMemberId}
+        onClose={() => setProfileModalMemberId(null)}
+        onSelectMember={(id) => setProfileModalMemberId(id)}
+        onStartChat={(id) => {
+          const person = chatPeople.find((p) => p.id === id);
+          if (person) {
+            handleOpenChat(person);
+          } else {
+            setSelectedPeerId(id);
+            setSearchParams({ peer: id }, { replace: true });
+            openAndFetchConversation(id);
+          }
+        }}
+        onConnectionChanged={() => {
+          void fetchChatPeople({ silent: true });
+          if (selectedPeerId) void loadConversation(selectedPeerId, true);
+        }}
+      />
     </main>
   );
 }

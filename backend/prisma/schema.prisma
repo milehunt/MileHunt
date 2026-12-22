@@ -68,6 +68,12 @@ enum PlanCode {
   recruiter_pass
 }
 
+enum ConnectionStatus {
+  pending
+  accepted
+  rejected
+}
+
 model User {
   id            String     @id @default(cuid())
   name          String
@@ -100,6 +106,8 @@ model User {
   shortlistedBy       RecruiterShortlist[] @relation("ShortlistedSeeker")
   sentMessages        Message[]            @relation("SentMessages")
   receivedMessages    Message[]            @relation("ReceivedMessages")
+  sentConnections     Connection[]         @relation("SentConnections")
+  receivedConnections Connection[]         @relation("ReceivedConnections")
   resumes             UserResume[]
   passwordResetTokens PasswordResetToken[]
   emailOtps           EmailOtp[]
@@ -347,4 +355,19 @@ model Message {
 
   @@index([senderId, recipientId, createdAt])
   @@index([recipientId, readAt])
+}
+
+model Connection {
+  id          String           @id @default(cuid())
+  requesterId String
+  requester   User             @relation("SentConnections", fields: [requesterId], references: [id], onDelete: Cascade)
+  recipientId String
+  recipient   User             @relation("ReceivedConnections", fields: [recipientId], references: [id], onDelete: Cascade)
+  status      ConnectionStatus @default(pending)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([requesterId, recipientId])
+  @@index([requesterId, status])
+  @@index([recipientId, status])
 }

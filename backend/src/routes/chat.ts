@@ -20,6 +20,17 @@ const sendMessageSchema = z.object({
     .max(MAX_MESSAGE_LENGTH, `Message must be ${MAX_MESSAGE_LENGTH} characters or less`),
 });
 
+const respondConnectionSchema = z.object({
+  action: z.enum(['accept', 'reject']),
+});
+
+export type ConnectionRelationStatus =
+  | 'none'
+  | 'pending_sent'
+  | 'pending_received'
+  | 'accepted'
+  | 'rejected';
+
 const PUBLIC_PERSON_SELECT = {
   id: true,
   name: true,
@@ -50,9 +61,47 @@ interface PublicPersonRow {
   } | null;
 }
 
+interface ConnectionRow {
+  id: string;
+  requesterId: string;
+  recipientId: string;
+  status: 'pending' | 'accepted' | 'rejected';
+}
+
 function isUserOnline(lastSeenAt: Date | null | undefined, nowMs: number): boolean {
   if (!lastSeenAt) return false;
   return nowMs - lastSeenAt.getTime() <= ONLINE_WINDOW_MS;
+}
+
+function getConnectionRelation(
+  meId: string,
+  conn: ConnectionRow | null | undefined
+): { connectionStatus: ConnectionRelationStatus; connectionId: string | null } {
+  if (!conn) return { connectionStatus: 'none', connectionId: null };
+  if (conn.status === 'accepted') {
+    return { connectionStatus: 'accepted', connectionId: conn.id };
+  }
+  if (conn.status === 'pending') {
+    return {
+      connectionStatus:
+        conn.requesterId === meId ? 'pending_sent' : 'pending_received',
+      connectionId: conn.id,
+    };
+  }
+  return { connectionStatus: 'rejected', connectionId: conn.id };
+}
+
+function safeStringArray(val: unknown): string[] {
+  if (!Array.isArray(val)) return [];
+  return val.filter((x): x is string => typeof x === 'string');
+}
+
+function safeObjectArray(val: unknown): Array<Record<string, unknown>> {
+  if (!Array.isArray(val)) return [];
+  return val.filter(
+    (x): x is Record<string, unknown> =>
+      typeof x === 'object' && x !== null && !Array.isArray(x)
+  );
 }
 
 async function touchLastSeen(userId: string): Promise<void> {
@@ -65,6 +114,35 @@ async function touchLastSeen(userId: string): Promise<void> {
   } catch {
     // Non-blocking presence update
   }
+}
+
+async function findConnectionBetween(
+  userA: string,
+  userB: string
+): Promise<ConnectionRow | null> {
+  const rows = await prisma.connection.findMany({
+    where: {
+      OR: [
+        { requesterId: userA, recipientId: userB },
+        { requesterId: userB, recipientId: userA },
+      ],
+    },
+    orderBy: { updatedAt: 'desc' },
+    take: 2,
+    select: {
+      id: true,
+      requesterId: true,
+      recipientId: true,
+      status: true,
+    },
+  });
+  if (rows.length === 0) return null;
+  // Prefer an accepted connection if multiple rows exist for any reason
+  const accepted = rows.find((r) => r.status === 'accepted');
+  if (accepted) return accepted;
+  const pending = rows.find((r) => r.status === 'pending');
+  if (pending) return pending;
+  return rows[0];
 }
 
 export function createChatRouter() {
@@ -85,41 +163,101 @@ export function createChatRouter() {
     },
   });
 
+  const connectionLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 25,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({
+        error: {
+          code: 'TOO_MANY_REQUESTS',
+          message: 'Too many connection requests. Please wait a moment.',
+        },
+      });
+    },
+  });
+
   router.use(requireAuth);
 
   // List live verified members (seeker + recruiter, matching GET /api/stats liveProfiles)
-  // plus any active verified user who already has a message thread with the caller.
+  // plus any active verified user who has a message thread or connection with the caller.
   router.get('/people', async (req, res, next) => {
     try {
       const meId = req.user!.id;
       const nowMs = Date.now();
       void touchLastSeen(meId);
 
-      const [liveUsers, recentMessages] = await Promise.all([
-        prisma.user.findMany({
-          where: {
-            role: { in: ['seeker', 'recruiter'] },
-            status: 'Active',
-            emailVerified: true,
-          },
-          orderBy: { createdAt: 'desc' },
-          select: PUBLIC_PERSON_SELECT,
-        }),
-        prisma.message.findMany({
-          where: {
-            OR: [{ senderId: meId }, { recipientId: meId }],
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 500,
-          select: {
-            senderId: true,
-            recipientId: true,
-            body: true,
-            readAt: true,
-            createdAt: true,
-          },
-        }),
-      ]);
+      const [liveUsers, recentMessages, myConnections, allAcceptedConnections] =
+        await Promise.all([
+          prisma.user.findMany({
+            where: {
+              role: { in: ['seeker', 'recruiter'] },
+              status: 'Active',
+              emailVerified: true,
+            },
+            orderBy: { createdAt: 'desc' },
+            select: PUBLIC_PERSON_SELECT,
+          }),
+          prisma.message.findMany({
+            where: {
+              OR: [{ senderId: meId }, { recipientId: meId }],
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 500,
+            select: {
+              senderId: true,
+              recipientId: true,
+              body: true,
+              readAt: true,
+              createdAt: true,
+            },
+          }),
+          prisma.connection.findMany({
+            where: {
+              OR: [{ requesterId: meId }, { recipientId: meId }],
+            },
+            orderBy: { updatedAt: 'desc' },
+            select: {
+              id: true,
+              requesterId: true,
+              recipientId: true,
+              status: true,
+            },
+          }),
+          prisma.connection.findMany({
+            where: { status: 'accepted' },
+            select: {
+              requesterId: true,
+              recipientId: true,
+            },
+          }),
+        ]);
+
+      const connectionByPeer = new Map<string, ConnectionRow>();
+      for (const conn of myConnections) {
+        const peerId = conn.requesterId === meId ? conn.recipientId : conn.requesterId;
+        const existing = connectionByPeer.get(peerId);
+        if (
+          !existing ||
+          (existing.status !== 'accepted' && conn.status === 'accepted') ||
+          (existing.status === 'rejected' && conn.status === 'pending')
+        ) {
+          connectionByPeer.set(peerId, conn);
+        }
+      }
+
+      const connectionsCountByUser = new Map<string, number>();
+      for (const conn of allAcceptedConnections) {
+        connectionsCountByUser.set(
+          conn.requesterId,
+          (connectionsCountByUser.get(conn.requesterId) ?? 0) + 1
+        );
+        connectionsCountByUser.set(
+          conn.recipientId,
+          (connectionsCountByUser.get(conn.recipientId) ?? 0) + 1
+        );
+      }
 
       const lastByPeer = new Map<
         string,
@@ -142,9 +280,9 @@ export function createChatRouter() {
       }
 
       const liveIds = new Set(liveUsers.map((u) => u.id));
-      const extraPeerIds = Array.from(lastByPeer.keys()).filter(
-        (id) => id !== meId && !liveIds.has(id)
-      );
+      const extraPeerIds = Array.from(
+        new Set([...lastByPeer.keys(), ...connectionByPeer.keys()])
+      ).filter((id) => id !== meId && !liveIds.has(id));
 
       const extraUsers: PublicPersonRow[] =
         extraPeerIds.length > 0
@@ -161,6 +299,9 @@ export function createChatRouter() {
       const formatPerson = (u: PublicPersonRow, isLiveProfile: boolean) => {
         const isSelf = u.id === meId;
         const last = lastByPeer.get(u.id);
+        const rel = isSelf
+          ? { connectionStatus: 'none' as ConnectionRelationStatus, connectionId: null }
+          : getConnectionRelation(meId, connectionByPeer.get(u.id));
         return {
           id: u.id,
           name: u.name,
@@ -176,6 +317,9 @@ export function createChatRouter() {
           lastMessage: last ? last.body : null,
           lastMessageFromMe: last ? last.fromMe : false,
           lastMessageAt: last ? last.createdAt.toISOString() : null,
+          connectionStatus: rel.connectionStatus,
+          connectionId: rel.connectionId,
+          connectionsCount: connectionsCountByUser.get(u.id) ?? 0,
         };
       };
 
@@ -184,7 +328,13 @@ export function createChatRouter() {
         ...extraUsers.map((u) => formatPerson(u, false)),
       ].sort((a, b) => {
         if (a.isSelf !== b.isSelf) return a.isSelf ? 1 : -1;
+        const aIncoming = a.connectionStatus === 'pending_received';
+        const bIncoming = b.connectionStatus === 'pending_received';
+        if (aIncoming !== bIncoming) return aIncoming ? -1 : 1;
         if (a.unreadCount !== b.unreadCount) return b.unreadCount - a.unreadCount;
+        const aConnected = a.connectionStatus === 'accepted';
+        const bConnected = b.connectionStatus === 'accepted';
+        if (aConnected !== bConnected) return aConnected ? -1 : 1;
         if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
         const aTime = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0;
         const bTime = b.lastMessageAt ? new Date(b.lastMessageAt).getTime() : 0;
@@ -193,15 +343,336 @@ export function createChatRouter() {
       });
 
       let totalUnread = 0;
+      let pendingIncomingCount = 0;
       for (const p of people) {
         totalUnread += p.unreadCount;
+        if (p.connectionStatus === 'pending_received') pendingIncomingCount += 1;
       }
 
       res.json({
         liveCount: liveUsers.length,
         totalUnread,
+        pendingIncomingCount,
         people,
       });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Public member profile & accepted connections (NO email/phone/password/resumes/salary)
+  router.get('/members/:memberId/profile', async (req, res, next) => {
+    try {
+      const meId = req.user!.id;
+      const memberId = String(req.params.memberId ?? '').trim();
+      if (!memberId) {
+        throw new AppError(400, 'INVALID_MEMBER', 'Invalid member ID');
+      }
+
+      const member = await prisma.user.findUnique({
+        where: { id: memberId },
+        select: {
+          id: true,
+          name: true,
+          role: true,
+          city: true,
+          verified: true,
+          status: true,
+          emailVerified: true,
+          companyName: true,
+          joinedAt: true,
+          lastSeenAt: true,
+          createdAt: true,
+          profile: {
+            select: {
+              headline: true,
+              bio: true,
+              location: true,
+              currentRole: true,
+              currentCompany: true,
+              summary: true,
+              totalExperience: true,
+              skills: true,
+              experience: true,
+              education: true,
+              photoUrl: true,
+              openToWork: true,
+              githubUrl: true,
+              linkedinUrl: true,
+              portfolioUrl: true,
+            },
+          },
+        },
+      });
+
+      if (!member || member.status !== 'Active' || member.emailVerified === false) {
+        throw new AppError(404, 'NOT_FOUND', 'Member profile not found');
+      }
+
+      const isSelf = member.id === meId;
+      const [relConn, acceptedConnections] = await Promise.all([
+        isSelf ? Promise.resolve(null) : findConnectionBetween(meId, member.id),
+        prisma.connection.findMany({
+          where: {
+            status: 'accepted',
+            OR: [{ requesterId: member.id }, { recipientId: member.id }],
+          },
+          orderBy: { updatedAt: 'desc' },
+          select: {
+            requesterId: true,
+            recipientId: true,
+          },
+        }),
+      ]);
+
+      const peerIds = Array.from(
+        new Set(
+          acceptedConnections.map((c) =>
+            c.requesterId === member.id ? c.recipientId : c.requesterId
+          )
+        )
+      );
+
+      const connectionUsers =
+        peerIds.length > 0
+          ? await prisma.user.findMany({
+              where: {
+                id: { in: peerIds.slice(0, 12) },
+                status: 'Active',
+                emailVerified: true,
+              },
+              select: PUBLIC_PERSON_SELECT,
+            })
+          : [];
+
+      const rel = isSelf
+        ? { connectionStatus: 'none' as ConnectionRelationStatus, connectionId: null }
+        : getConnectionRelation(meId, relConn);
+
+      const nowMs = Date.now();
+      res.json({
+        profile: {
+          id: member.id,
+          name: member.name,
+          role: member.role,
+          city: member.profile?.location || member.city || '',
+          verified: member.verified,
+          isSelf,
+          isOnline: isSelf || isUserOnline(member.lastSeenAt, nowMs),
+          joinedAt: member.joinedAt || '',
+          companyName: member.companyName || member.profile?.currentCompany || '',
+          headline: member.profile?.headline ?? '',
+          currentRole: member.profile?.currentRole ?? '',
+          currentCompany: member.profile?.currentCompany ?? '',
+          summary: member.profile?.summary ?? '',
+          bio: member.profile?.bio ?? '',
+          totalExperience: member.profile?.totalExperience ?? '',
+          skills: safeStringArray(member.profile?.skills),
+          experience: safeObjectArray(member.profile?.experience),
+          education: safeObjectArray(member.profile?.education),
+          photoUrl: member.profile?.photoUrl ?? '',
+          openToWork: Boolean(member.profile?.openToWork),
+          links: {
+            github: member.profile?.githubUrl ?? '',
+            linkedin: member.profile?.linkedinUrl ?? '',
+            portfolio: member.profile?.portfolioUrl ?? '',
+          },
+          connectionStatus: rel.connectionStatus,
+          connectionId: rel.connectionId,
+          connectionsCount: peerIds.length,
+          connections: connectionUsers.map((u) => ({
+            id: u.id,
+            name: u.name,
+            role: u.role,
+            city: u.city,
+            headline: u.profile?.headline ?? '',
+            photoUrl: u.profile?.photoUrl ?? '',
+            verified: u.verified,
+            isOnline: u.id === meId || isUserOnline(u.lastSeenAt, nowMs),
+          })),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Send a connection request to another member
+  router.post('/connections/:peerId/request', connectionLimiter, async (req, res, next) => {
+    try {
+      const meId = req.user!.id;
+      const peerId = String(req.params.peerId ?? '').trim();
+      if (!peerId) {
+        throw new AppError(400, 'INVALID_PEER', 'Invalid member ID');
+      }
+      if (peerId === meId) {
+        throw new AppError(
+          400,
+          'CANNOT_CONNECT_SELF',
+          'You cannot send a connection request to yourself'
+        );
+      }
+
+      const peer = await prisma.user.findUnique({
+        where: { id: peerId },
+        select: { id: true, status: true, emailVerified: true },
+      });
+      if (!peer || peer.status !== 'Active' || peer.emailVerified === false) {
+        throw new AppError(404, 'NOT_FOUND', 'Member not found or unavailable');
+      }
+
+      const existing = await findConnectionBetween(meId, peerId);
+      if (existing) {
+        if (existing.status === 'accepted') {
+          res.json({
+            connectionId: existing.id,
+            connectionStatus: 'accepted' as ConnectionRelationStatus,
+          });
+          return;
+        }
+        if (existing.status === 'pending') {
+          // If the other person already sent us a request, accept it automatically
+          if (existing.recipientId === meId) {
+            const accepted = await prisma.connection.update({
+              where: { id: existing.id },
+              data: { status: 'accepted' },
+              select: { id: true },
+            });
+            res.json({
+              connectionId: accepted.id,
+              connectionStatus: 'accepted' as ConnectionRelationStatus,
+            });
+            return;
+          }
+          res.json({
+            connectionId: existing.id,
+            connectionStatus: 'pending_sent' as ConnectionRelationStatus,
+          });
+          return;
+        }
+        // Previously rejected — re-open request with caller as requester
+        const reopened = await prisma.connection.update({
+          where: { id: existing.id },
+          data: {
+            requesterId: meId,
+            recipientId: peerId,
+            status: 'pending',
+          },
+          select: { id: true },
+        });
+        res.status(201).json({
+          connectionId: reopened.id,
+          connectionStatus: 'pending_sent' as ConnectionRelationStatus,
+        });
+        return;
+      }
+
+      const created = await prisma.connection.create({
+        data: {
+          requesterId: meId,
+          recipientId: peerId,
+          status: 'pending',
+        },
+        select: { id: true },
+      });
+
+      res.status(201).json({
+        connectionId: created.id,
+        connectionStatus: 'pending_sent' as ConnectionRelationStatus,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Accept or reject an incoming connection request
+  router.post(
+    '/connections/:connectionId/respond',
+    connectionLimiter,
+    async (req, res, next) => {
+      try {
+        const meId = req.user!.id;
+        const connectionId = String(req.params.connectionId ?? '').trim();
+        const parsed = respondConnectionSchema.safeParse(req.body);
+        if (!parsed.success) {
+          throw new AppError(400, 'VALIDATION_ERROR', 'Invalid action');
+        }
+
+        const conn = await prisma.connection.findUnique({
+          where: { id: connectionId },
+          select: {
+            id: true,
+            requesterId: true,
+            recipientId: true,
+            status: true,
+          },
+        });
+        if (!conn) {
+          throw new AppError(404, 'NOT_FOUND', 'Connection request not found');
+        }
+        if (conn.recipientId !== meId) {
+          throw new AppError(
+            403,
+            'FORBIDDEN',
+            'Only the recipient can respond to this request'
+          );
+        }
+        if (conn.status !== 'pending') {
+          throw new AppError(
+            409,
+            'ALREADY_HANDLED',
+            'This connection request has already been handled'
+          );
+        }
+
+        const nextStatus = parsed.data.action === 'accept' ? 'accepted' : 'rejected';
+        const updated = await prisma.connection.update({
+          where: { id: conn.id },
+          data: { status: nextStatus },
+          select: { id: true, status: true },
+        });
+
+        res.json({
+          connectionId: updated.id,
+          connectionStatus: updated.status as ConnectionRelationStatus,
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Cancel a sent request or remove an accepted connection
+  router.delete('/connections/:connectionId', async (req, res, next) => {
+    try {
+      const meId = req.user!.id;
+      const connectionId = String(req.params.connectionId ?? '').trim();
+
+      const conn = await prisma.connection.findUnique({
+        where: { id: connectionId },
+        select: {
+          id: true,
+          requesterId: true,
+          recipientId: true,
+          status: true,
+        },
+      });
+      if (!conn) {
+        throw new AppError(404, 'NOT_FOUND', 'Connection not found');
+      }
+      if (conn.requesterId !== meId && conn.recipientId !== meId) {
+        throw new AppError(403, 'FORBIDDEN', 'Not allowed to remove this connection');
+      }
+      if (conn.status === 'pending' && conn.requesterId !== meId) {
+        throw new AppError(
+          403,
+          'FORBIDDEN',
+          'Use respond to decline an incoming request'
+        );
+      }
+
+      await prisma.connection.delete({ where: { id: conn.id } });
+      res.json({ connectionStatus: 'none' as ConnectionRelationStatus });
     } catch (err) {
       next(err);
     }
@@ -237,7 +708,7 @@ export function createChatRouter() {
 
       void touchLastSeen(meId);
 
-      const [latestMessages] = await Promise.all([
+      const [latestMessages, relConn, peerConnectionsCount] = await Promise.all([
         prisma.message.findMany({
           where: {
             OR: [
@@ -256,6 +727,13 @@ export function createChatRouter() {
             createdAt: true,
           },
         }),
+        findConnectionBetween(meId, peerId),
+        prisma.connection.count({
+          where: {
+            status: 'accepted',
+            OR: [{ requesterId: peerId }, { recipientId: peerId }],
+          },
+        }),
         prisma.message.updateMany({
           where: {
             senderId: peerId,
@@ -266,6 +744,7 @@ export function createChatRouter() {
         }),
       ]);
 
+      const rel = getConnectionRelation(meId, relConn);
       const nowMs = Date.now();
       const messages = latestMessages.reverse().map((m) => ({
         id: m.id,
@@ -286,6 +765,9 @@ export function createChatRouter() {
           photoUrl: peer.profile?.photoUrl ?? '',
           verified: peer.verified,
           isOnline: isUserOnline(peer.lastSeenAt, nowMs),
+          connectionStatus: rel.connectionStatus,
+          connectionId: rel.connectionId,
+          connectionsCount: peerConnectionsCount,
         },
         messages,
       });
@@ -339,6 +821,15 @@ export function createChatRouter() {
             403,
             'RECIPIENT_UNAVAILABLE',
             'This user is currently unavailable for messaging'
+          );
+        }
+
+        const conn = await findConnectionBetween(meId, peerId);
+        if (!conn || conn.status !== 'accepted') {
+          throw new AppError(
+            403,
+            'CONNECTION_REQUIRED',
+            'Send a connection request and wait for them to accept before chatting.'
           );
         }
 

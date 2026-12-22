@@ -27,9 +27,37 @@ interface MockMessage {
   createdAt: Date;
 }
 
+interface MockConnection {
+  id: string;
+  requesterId: string;
+  recipientId: string;
+  status: 'pending' | 'accepted' | 'rejected';
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 const mockUsers = new Map<string, MockUser>();
 let mockMessages: MockMessage[] = [];
+let mockConnections: MockConnection[] = [];
 let msgCounter = 1;
+let connCounter = 1;
+
+function seedConnection(
+  requesterId: string,
+  recipientId: string,
+  status: MockConnection['status'] = 'accepted'
+): MockConnection {
+  const conn: MockConnection = {
+    id: `conn-${connCounter++}`,
+    requesterId,
+    recipientId,
+    status,
+    createdAt: new Date(Date.now() + connCounter),
+    updatedAt: new Date(Date.now() + connCounter),
+  };
+  mockConnections.push(conn);
+  return conn;
+}
 
 function matchesWhereUser(u: MockUser, where: Record<string, unknown> = {}): boolean {
   if (where.id && typeof where.id === 'object' && 'in' in where.id) {
@@ -130,6 +158,66 @@ vi.mock('../lib/prisma.js', () => ({
         return { count };
       }),
     },
+    connection: {
+      findMany: vi.fn(async ({ where }: {
+        where?: {
+          status?: MockConnection['status'];
+          OR?: Array<{ requesterId?: string; recipientId?: string }>;
+        };
+      }) => {
+        return mockConnections.filter((c) => {
+          if (where?.status && c.status !== where.status) return false;
+          if (where?.OR) {
+            return where.OR.some((clause) => {
+              if (clause.requesterId && c.requesterId !== clause.requesterId) return false;
+              if (clause.recipientId && c.recipientId !== clause.recipientId) return false;
+              return true;
+            });
+          }
+          return true;
+        });
+      }),
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
+        return mockConnections.find((c) => c.id === where.id) ?? null;
+      }),
+      count: vi.fn(async ({ where }: {
+        where?: {
+          status?: MockConnection['status'];
+          OR?: Array<{ requesterId?: string; recipientId?: string }>;
+        };
+      }) => {
+        return mockConnections.filter((c) => {
+          if (where?.status && c.status !== where.status) return false;
+          if (where?.OR) {
+            return where.OR.some((clause) => {
+              if (clause.requesterId && c.requesterId !== clause.requesterId) return false;
+              if (clause.recipientId && c.recipientId !== clause.recipientId) return false;
+              return true;
+            });
+          }
+          return true;
+        }).length;
+      }),
+      create: vi.fn(async ({ data }: {
+        data: { requesterId: string; recipientId: string; status: MockConnection['status'] };
+      }) => {
+        const conn = seedConnection(data.requesterId, data.recipientId, data.status);
+        return conn;
+      }),
+      update: vi.fn(async ({ where, data }: {
+        where: { id: string };
+        data: Partial<MockConnection>;
+      }) => {
+        const conn = mockConnections.find((c) => c.id === where.id);
+        if (!conn) throw new Error('Connection not found');
+        Object.assign(conn, data, { updatedAt: new Date() });
+        return conn;
+      }),
+      delete: vi.fn(async ({ where }: { where: { id: string } }) => {
+        mockConnections = mockConnections.filter((c) => c.id !== where.id);
+        return { id: where.id };
+      }),
+    },
   },
 }));
 
@@ -154,7 +242,9 @@ describe('Direct Chat API (/api/chat)', () => {
   beforeEach(() => {
     mockUsers.clear();
     mockMessages = [];
+    mockConnections = [];
     msgCounter = 1;
+    connCounter = 1;
 
     mockUsers.set('u-seeker', {
       id: 'u-seeker',
@@ -268,6 +358,7 @@ describe('Direct Chat API (/api/chat)', () => {
     const seeker = mockUsers.get('u-seeker')!;
     const recruiter = mockUsers.get('u-recruiter')!;
     const admin = mockUsers.get('u-admin')!;
+    seedConnection('u-seeker', 'u-recruiter', 'accepted');
 
     const sendRes = await request(app)
       .post('/api/chat/conversations/u-recruiter/messages')
@@ -309,6 +400,7 @@ describe('Direct Chat API (/api/chat)', () => {
     const app = createApp();
     const seeker = mockUsers.get('u-seeker')!;
     const admin = mockUsers.get('u-admin')!;
+    seedConnection('u-admin', 'u-seeker', 'accepted');
 
     await request(app)
       .post('/api/chat/conversations/u-seeker/messages')
@@ -377,6 +469,7 @@ describe('Direct Chat API (/api/chat)', () => {
   it('automatically strips mobile numbers and emails, blocks contact-only messages, and preserves salaries/dates', async () => {
     const app = createApp();
     const seeker = mockUsers.get('u-seeker')!;
+    seedConnection('u-seeker', 'u-recruiter', 'accepted');
 
     // Mixed text -> strips phone & email automatically
     const mixedRes = await request(app)
@@ -430,6 +523,7 @@ describe('Direct Chat API (/api/chat)', () => {
   it('strips numerical words, social platforms, abusive terms, and meetup phrases while keeping safe words', async () => {
     const app = createApp();
     const seeker = mockUsers.get('u-seeker')!;
+    seedConnection('u-seeker', 'u-recruiter', 'accepted');
 
     const mixedRes = await request(app)
       .post('/api/chat/conversations/u-recruiter/messages')
@@ -460,5 +554,85 @@ describe('Direct Chat API (/api/chat)', () => {
       });
     expect(safeWords.status).toBe(201);
     expect(safeWords.body.redacted).toBe(false);
+  });
+
+  it('blocks chatting with strangers until a connection request is sent and accepted', async () => {
+    const app = createApp();
+    const seeker = mockUsers.get('u-seeker')!;
+    const recruiter = mockUsers.get('u-recruiter')!;
+
+    // Stranger cannot send a message directly
+    const blocked = await request(app)
+      .post('/api/chat/conversations/u-recruiter/messages')
+      .set('Cookie', authCookie(seeker))
+      .send({ body: 'Hi stranger!' });
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.error.code).toBe('CONNECTION_REQUIRED');
+
+    // Seeker sends connection request
+    const reqRes = await request(app)
+      .post('/api/chat/connections/u-recruiter/request')
+      .set('Cookie', authCookie(seeker));
+    expect(reqRes.status).toBe(201);
+    expect(reqRes.body.connectionStatus).toBe('pending_sent');
+    const connId = reqRes.body.connectionId as string;
+
+    // Still cannot chat while pending
+    const stillBlocked = await request(app)
+      .post('/api/chat/conversations/u-recruiter/messages')
+      .set('Cookie', authCookie(seeker))
+      .send({ body: 'Still pending?' });
+    expect(stillBlocked.status).toBe(403);
+    expect(stillBlocked.body.error.code).toBe('CONNECTION_REQUIRED');
+
+    // Requester cannot accept their own request
+    const selfAccept = await request(app)
+      .post(`/api/chat/connections/${connId}/respond`)
+      .set('Cookie', authCookie(seeker))
+      .send({ action: 'accept' });
+    expect(selfAccept.status).toBe(403);
+
+    // Recruiter sees incoming pending count = 1
+    const recPeople = await request(app)
+      .get('/api/chat/people')
+      .set('Cookie', authCookie(recruiter));
+    expect(recPeople.body.pendingIncomingCount).toBe(1);
+
+    // Recruiter accepts request
+    const acceptRes = await request(app)
+      .post(`/api/chat/connections/${connId}/respond`)
+      .set('Cookie', authCookie(recruiter))
+      .send({ action: 'accept' });
+    expect(acceptRes.status).toBe(200);
+    expect(acceptRes.body.connectionStatus).toBe('accepted');
+
+    // Now chatting works
+    const chatRes = await request(app)
+      .post('/api/chat/conversations/u-recruiter/messages')
+      .set('Cookie', authCookie(seeker))
+      .send({ body: 'Thanks for connecting!' });
+    expect(chatRes.status).toBe(201);
+  });
+
+  it('returns public member profile with connections list and no PII', async () => {
+    const app = createApp();
+    const seeker = mockUsers.get('u-seeker')!;
+    seedConnection('u-seeker', 'u-recruiter', 'accepted');
+
+    const res = await request(app)
+      .get('/api/chat/members/u-recruiter/profile')
+      .set('Cookie', authCookie(seeker));
+
+    expect(res.status).toBe(200);
+    expect(res.body.profile.id).toBe('u-recruiter');
+    expect(res.body.profile.connectionStatus).toBe('accepted');
+    expect(res.body.profile.connectionsCount).toBe(1);
+    expect(res.body.profile.connections).toHaveLength(1);
+    expect(res.body.profile.connections[0].id).toBe('u-seeker');
+
+    const serialized = JSON.stringify(res.body);
+    expect(serialized).not.toContain('vikram@example.com');
+    expect(serialized).not.toContain('arth@example.com');
+    expect(serialized).not.toContain('passwordHash');
   });
 });
