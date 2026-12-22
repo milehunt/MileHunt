@@ -7,10 +7,15 @@ import {
   RefreshCw,
   Search,
   Send,
+  ShieldAlert,
   Users,
 } from 'lucide-react';
 import { api, ApiError, resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
+import {
+  getContactWarningMessage,
+  stripContactInfo,
+} from '../utils/contactFilter';
 import type {
   ChatConversationResponse,
   ChatMessage,
@@ -126,10 +131,34 @@ export function MessagesPage() {
   const [convLoading, setConvLoading] = useState(false);
   const [convError, setConvError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [contactWarning, setContactWarning] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
   const prevMsgCountRef = useRef(0);
   const convReqSeqRef = useRef(0);
+  const warningTimerRef = useRef<number | null>(null);
+
+  const triggerContactWarning = useCallback(
+    (removedPhone: boolean, removedEmail: boolean) => {
+      setContactWarning(getContactWarningMessage(removedPhone, removedEmail));
+      if (warningTimerRef.current !== null) {
+        window.clearTimeout(warningTimerRef.current);
+      }
+      warningTimerRef.current = window.setTimeout(() => {
+        setContactWarning(null);
+        warningTimerRef.current = null;
+      }, 5000);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (warningTimerRef.current !== null) {
+        window.clearTimeout(warningTimerRef.current);
+      }
+    };
+  }, []);
 
   const liveCountDisplay = chatLiveCount ?? chatPeople.filter((p) => p.isLiveProfile).length;
 
@@ -230,20 +259,48 @@ export function MessagesPage() {
     prevMsgCountRef.current = 0;
   };
 
+  const handleDraftChange = (raw: string) => {
+    const filtered = stripContactInfo(raw);
+    if (filtered.changed) {
+      setDraft(filtered.sanitized);
+      triggerContactWarning(filtered.removedPhone, filtered.removedEmail);
+      return;
+    }
+    setDraft(raw);
+  };
+
   const handleSend = async (e?: React.FormEvent) => {
     e?.preventDefault();
     if (!selectedPeerId || sending) return;
-    const text = draft.trim();
-    if (!text) return;
+    const filtered = stripContactInfo(draft);
+    if (filtered.changed) {
+      triggerContactWarning(filtered.removedPhone, filtered.removedEmail);
+    }
+    const text = filtered.sanitized.trim();
+    if (!text) {
+      if (filtered.changed) setDraft('');
+      return;
+    }
 
     setSending(true);
     try {
-      const res = await api.post<{ message: ChatMessage }>(
+      const res = await api.post<{
+        message: ChatMessage;
+        redacted?: boolean;
+        removedPhone?: boolean;
+        removedEmail?: boolean;
+      }>(
         `/api/chat/conversations/${encodeURIComponent(selectedPeerId)}/messages`,
         { body: text }
       );
       setMessages((prev) => [...prev, res.message]);
       setDraft('');
+      if (res.redacted) {
+        triggerContactWarning(
+          Boolean(res.removedPhone),
+          Boolean(res.removedEmail)
+        );
+      }
       void fetchChatPeople({ silent: true });
     } catch (err) {
       showToast(
@@ -575,37 +632,52 @@ export function MessagesPage() {
               </div>
 
               {/* Composer */}
-              <form
-                onSubmit={(e) => void handleSend(e)}
-                className="flex items-end gap-2 border-t border-[#E2E8F0] bg-white p-3 dark:border-[#262e3d] dark:bg-[#161b26]"
-              >
-                <textarea
-                  rows={1}
-                  value={draft}
-                  maxLength={MAX_MESSAGE_LENGTH}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && !e.shiftKey) {
-                      e.preventDefault();
-                      void handleSend();
-                    }
-                  }}
-                  placeholder={`Message ${displayPeer.name}...`}
-                  className="max-h-28 flex-1 resize-none rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-[#0E2239] placeholder:text-slate-400 focus:border-[#F25C19] focus:bg-white focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
-                />
-                <button
-                  type="submit"
-                  disabled={!draft.trim() || sending}
-                  aria-label="Send message"
-                  className="btn-orange inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full shadow-xs transition active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-50"
+              <div className="border-t border-[#E2E8F0] bg-white p-3 dark:border-[#262e3d] dark:bg-[#161b26]">
+                {contactWarning && (
+                  <div
+                    role="alert"
+                    className="mb-2 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300"
+                  >
+                    <ShieldAlert className="h-3.5 w-3.5 shrink-0" />
+                    <span>{contactWarning}</span>
+                  </div>
+                )}
+                <form
+                  onSubmit={(e) => void handleSend(e)}
+                  className="flex items-end gap-2"
                 >
-                  {sending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Send className="h-4 w-4" />
-                  )}
-                </button>
-              </form>
+                  <textarea
+                    rows={1}
+                    value={draft}
+                    maxLength={MAX_MESSAGE_LENGTH}
+                    onChange={(e) => handleDraftChange(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault();
+                        void handleSend();
+                      }
+                    }}
+                    placeholder={`Message ${displayPeer.name}...`}
+                    className="max-h-28 flex-1 resize-none rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-[#0E2239] placeholder:text-slate-400 focus:border-[#F25C19] focus:bg-white focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!draft.trim() || sending}
+                    aria-label="Send message"
+                    className="btn-orange inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full shadow-xs transition active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {sending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Send className="h-4 w-4" />
+                    )}
+                  </button>
+                </form>
+                <p className="mt-1.5 px-1 text-[10px] text-slate-400 dark:text-slate-500">
+                  Mobile numbers and email addresses are automatically removed
+                  for your safety.
+                </p>
+              </div>
             </>
           )}
         </section>

@@ -1,6 +1,10 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
+import {
+  getContactWarningMessage,
+  stripContactInfo,
+} from '../lib/contactFilter.js';
 import { prisma } from '../lib/prisma.js';
 import { requireAuth } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -338,11 +342,24 @@ export function createChatRouter() {
           );
         }
 
+        const filtered = stripContactInfo(parsed.data.body);
+        const finalBody = filtered.sanitized.trim();
+        if (!finalBody) {
+          throw new AppError(
+            400,
+            'CONTACT_INFO_BLOCKED',
+            getContactWarningMessage(
+              filtered.removedPhone,
+              filtered.removedEmail
+            )
+          );
+        }
+
         const created = await prisma.message.create({
           data: {
             senderId: meId,
             recipientId: peerId,
-            body: parsed.data.body,
+            body: finalBody,
           },
           select: {
             id: true,
@@ -357,6 +374,9 @@ export function createChatRouter() {
         void touchLastSeen(meId);
 
         res.status(201).json({
+          redacted: filtered.changed,
+          removedPhone: filtered.removedPhone,
+          removedEmail: filtered.removedEmail,
           message: {
             id: created.id,
             senderId: created.senderId,

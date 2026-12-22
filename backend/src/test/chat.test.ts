@@ -373,4 +373,57 @@ describe('Direct Chat API (/api/chat)', () => {
       ).status
     ).toBe(403);
   });
+
+  it('automatically strips mobile numbers and emails, blocks contact-only messages, and preserves salaries/dates', async () => {
+    const app = createApp();
+    const seeker = mockUsers.get('u-seeker')!;
+
+    // Mixed text -> strips phone & email automatically
+    const mixedRes = await request(app)
+      .post('/api/chat/conversations/u-recruiter/messages')
+      .set('Cookie', authCookie(seeker))
+      .send({
+        body: 'Hi call +91 98765 43210 or mail test.user@gmail.com today!',
+      });
+    expect(mixedRes.status).toBe(201);
+    expect(mixedRes.body.redacted).toBe(true);
+    expect(mixedRes.body.removedPhone).toBe(true);
+    expect(mixedRes.body.removedEmail).toBe(true);
+    expect(mixedRes.body.message.body).toBe('Hi call or mail today!');
+
+    // Obfuscated email & concatenation bypass
+    const obfRes = await request(app)
+      .post('/api/chat/conversations/u-recruiter/messages')
+      .set('Cookie', authCookie(seeker))
+      .send({ body: 'Ping me john at gmail dot com or 98765 a@b.com 43210 please' });
+    expect(obfRes.status).toBe(201);
+    expect(obfRes.body.redacted).toBe(true);
+    expect(obfRes.body.message.body).toBe('Ping me or please');
+
+    // Contact-only messages -> rejected with 400
+    const phoneOnly = await request(app)
+      .post('/api/chat/conversations/u-recruiter/messages')
+      .set('Cookie', authCookie(seeker))
+      .send({ body: '9876543210' });
+    expect(phoneOnly.status).toBe(400);
+    expect(phoneOnly.body.error.code).toBe('CONTACT_INFO_BLOCKED');
+
+    const emailOnly = await request(app)
+      .post('/api/chat/conversations/u-recruiter/messages')
+      .set('Cookie', authCookie(seeker))
+      .send({ body: 'arth@example.com' });
+    expect(emailOnly.status).toBe(400);
+    expect(emailOnly.body.error.code).toBe('CONTACT_INFO_BLOCKED');
+
+    // Normal numbers (salary, PIN, date) stay untouched
+    const safeRes = await request(app)
+      .post('/api/chat/conversations/u-recruiter/messages')
+      .set('Cookie', authCookie(seeker))
+      .send({ body: 'Budget is ₹12,00,000, PIN 400001, joining 2026-12-22.' });
+    expect(safeRes.status).toBe(201);
+    expect(safeRes.body.redacted).toBe(false);
+    expect(safeRes.body.message.body).toBe(
+      'Budget is ₹12,00,000, PIN 400001, joining 2026-12-22.'
+    );
+  });
 });
