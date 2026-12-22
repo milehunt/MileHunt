@@ -166,11 +166,12 @@ interface MileHuntState {
   commandPaletteOpen: boolean;
   postJobModalOpen: boolean;
   isMobileMenuOpen: boolean;
+  isNotificationsOpen: boolean;
+  seenNotificationIds: string[];
 
   appsBadgePopKey: number;
   toast: ToastMessage | null;
   theme: 'light' | 'dark';
-  unreadMessagesCount: number;
 
   setMode: (mode: AppMode) => void;
   toggleTheme: () => void;
@@ -279,6 +280,10 @@ interface MileHuntState {
   setPostJobModalOpen: (open: boolean) => void;
   setMobileMenuOpen: (open: boolean) => void;
   toggleMobileMenu: () => void;
+  setNotificationsOpen: (open: boolean) => void;
+  toggleNotifications: () => void;
+  markNotificationRead: (id: string) => void;
+  markAllNotificationsRead: (ids: string[]) => void;
 
   showToast: (message: string, type?: 'success' | 'error') => void;
   hideToast: () => void;
@@ -331,6 +336,9 @@ const USER_SCOPED_RESET = {
   compareModalOpen: false,
   drawerJobId: null,
   postJobModalOpen: false,
+  isMobileMenuOpen: false,
+  isNotificationsOpen: false,
+  seenNotificationIds: [] as string[],
 };
 
 let jobsReqSeq = 0;
@@ -350,6 +358,31 @@ function applyDocumentTheme(theme: 'light' | 'dark') {
   if (typeof document === 'undefined') return;
   document.documentElement.classList.toggle('dark', theme === 'dark');
   document.documentElement.setAttribute('data-theme', theme);
+}
+
+function seenStorageKey(userId?: string | null): string {
+  return `milehunt-seen-notifs:${userId || 'guest'}`;
+}
+
+function readSeenNotifications(userId?: string | null): string[] {
+  try {
+    const raw = localStorage.getItem(seenStorageKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((x): x is string => typeof x === 'string')
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSeenNotifications(userId: string | null | undefined, ids: string[]) {
+  try {
+    localStorage.setItem(seenStorageKey(userId), JSON.stringify(ids.slice(-100)));
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export const useMileHuntStore = create<MileHuntState>((set, get) => ({
@@ -430,11 +463,12 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   commandPaletteOpen: false,
   postJobModalOpen: false,
   isMobileMenuOpen: false,
+  isNotificationsOpen: false,
+  seenNotificationIds: readSeenNotifications(null),
 
   appsBadgePopKey: 0,
   toast: null,
   theme: readStoredTheme(),
-  unreadMessagesCount: 0,
 
   setMode: (mode) => set({ mode }),
   toggleTheme: () => {
@@ -460,6 +494,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         authInitialized: true,
         authLoading: false,
         mode: user.role === 'recruiter' ? 'recruiter' : 'seeker',
+        seenNotificationIds: readSeenNotifications(user.id),
       });
 
       const tasks: Promise<void>[] = [get().fetchProfile()];
@@ -493,6 +528,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       authInitialized: true,
       authLoading: false,
       mode: user.role === 'recruiter' ? 'recruiter' : 'seeker',
+      seenNotificationIds: readSeenNotifications(user.id),
     });
 
     const tasks: Promise<void>[] = [get().fetchProfile(), get().fetchMyPlan()];
@@ -533,6 +569,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       authLoading: false,
       mode: user.role === 'recruiter' ? 'recruiter' : 'seeker',
       profile: { ...EMPTY_PROFILE, name: user.name },
+      seenNotificationIds: readSeenNotifications(user.id),
     });
     const tasks: Promise<void>[] = [
       get().fetchProfile(),
@@ -1445,9 +1482,45 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   setCompareModalOpen: (compareModalOpen) => set({ compareModalOpen }),
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setPostJobModalOpen: (postJobModalOpen) => set({ postJobModalOpen }),
-  setMobileMenuOpen: (isMobileMenuOpen) => set({ isMobileMenuOpen }),
+  setMobileMenuOpen: (isMobileMenuOpen) =>
+    set((s) => ({
+      isMobileMenuOpen,
+      isNotificationsOpen: isMobileMenuOpen ? false : s.isNotificationsOpen,
+    })),
   toggleMobileMenu: () =>
-    set((s) => ({ isMobileMenuOpen: !s.isMobileMenuOpen })),
+    set((s) => {
+      const next = !s.isMobileMenuOpen;
+      return {
+        isMobileMenuOpen: next,
+        isNotificationsOpen: next ? false : s.isNotificationsOpen,
+      };
+    }),
+  setNotificationsOpen: (isNotificationsOpen) =>
+    set((s) => ({
+      isNotificationsOpen,
+      isMobileMenuOpen: isNotificationsOpen ? false : s.isMobileMenuOpen,
+    })),
+  toggleNotifications: () =>
+    set((s) => {
+      const next = !s.isNotificationsOpen;
+      return {
+        isNotificationsOpen: next,
+        isMobileMenuOpen: next ? false : s.isMobileMenuOpen,
+      };
+    }),
+  markNotificationRead: (id) => {
+    const { seenNotificationIds, user } = get();
+    if (seenNotificationIds.includes(id)) return;
+    const next = [...seenNotificationIds, id].slice(-100);
+    writeSeenNotifications(user?.id, next);
+    set({ seenNotificationIds: next });
+  },
+  markAllNotificationsRead: (ids) => {
+    const { seenNotificationIds, user } = get();
+    const merged = Array.from(new Set([...seenNotificationIds, ...ids])).slice(-100);
+    writeSeenNotifications(user?.id, merged);
+    set({ seenNotificationIds: merged });
+  },
 
   showToast: (message, type = 'success') =>
     set({ toast: { id: Date.now(), message, type } }),

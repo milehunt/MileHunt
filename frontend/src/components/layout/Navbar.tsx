@@ -1,8 +1,10 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { LogOut, Menu, Search } from 'lucide-react';
+import { Bell, LogOut, Menu, Search } from 'lucide-react';
 import { Logo } from '../common/Logo';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
+import { useNotificationsData } from '../../hooks/useNotificationsData';
+import { NotificationsDropdown } from './NotificationsPopover';
 
 const PROTECTED_PATHS = ['/recruiter', '/saved', '/applications', '/profile', '/admin'];
 
@@ -34,6 +36,9 @@ export function Navbar() {
   const showToast = useMileHuntStore((s) => s.showToast);
   const mobileMenuOpen = useMileHuntStore((s) => s.isMobileMenuOpen);
   const setMobileMenuOpen = useMileHuntStore((s) => s.setMobileMenuOpen);
+  const isNotificationsOpen = useMileHuntStore((s) => s.isNotificationsOpen);
+  const toggleNotifications = useMileHuntStore((s) => s.toggleNotifications);
+  const { unreadCount } = useNotificationsData();
 
   const savedCount = useMileHuntStore((s) => s.savedJobIds.length);
   const appsCount = useMileHuntStore((s) => s.applications.length);
@@ -199,6 +204,35 @@ export function Navbar() {
               ⌘K
             </kbd>
           </button>
+
+          {/* Notification Bell Icon + Popover (PC/tablet — phone uses the bottom bar bell) */}
+          <div className="relative hidden md:block">
+            <button
+              type="button"
+              data-notif-trigger="true"
+              onClick={toggleNotifications}
+              aria-label={
+                unreadCount > 0
+                  ? `Notifications (${unreadCount} unread)`
+                  : 'Notifications'
+              }
+              aria-expanded={isNotificationsOpen}
+              title="Status & Updates"
+              className={`relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border transition ${
+                isNotificationsOpen
+                  ? 'border-[#F25C19] bg-[#F25C19]/10 text-[#F25C19]'
+                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0E2239] hover:border-[#0E2239]/30 hover:bg-white'
+              }`}
+            >
+              <Bell className="h-4 w-4" />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F25C19] px-1 text-[10px] leading-none font-bold text-white ring-2 ring-white dark:ring-[#161b26]">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </button>
+            <NotificationsDropdown />
+          </div>
 
           {/* Locked Role Pill + User Profile + Logout (when logged in, tablet/desktop only) */}
           {isAuthenticated && user ? (

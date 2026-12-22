@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  Bell,
   Bookmark,
   Briefcase,
   ChevronRight,
@@ -10,7 +11,6 @@ import {
   LogOut,
   Mail,
   Menu,
-  MessageCircle,
   Moon,
   Send,
   ShieldCheck,
@@ -21,12 +21,12 @@ import {
 import { resolveApiUrl } from '../../lib/api';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
+import { useNotificationsData } from '../../hooks/useNotificationsData';
 
 const PROTECTED_PATHS = [
   '/recruiter',
   '/saved',
   '/applications',
-  '/messages',
   '/profile',
   '/admin',
 ];
@@ -64,13 +64,16 @@ export function MobileBottomNav() {
   const photoUrl = useMileHuntStore((s) => s.profile.photoUrl);
   const theme = useMileHuntStore((s) => s.theme);
   const toggleTheme = useMileHuntStore((s) => s.toggleTheme);
-  const unreadMessagesCount = useMileHuntStore((s) => s.unreadMessagesCount);
   const isMobileMenuOpen = useMileHuntStore((s) => s.isMobileMenuOpen);
   const setMobileMenuOpen = useMileHuntStore((s) => s.setMobileMenuOpen);
   const toggleMobileMenu = useMileHuntStore((s) => s.toggleMobileMenu);
+  const isNotificationsOpen = useMileHuntStore((s) => s.isNotificationsOpen);
+  const toggleNotifications = useMileHuntStore((s) => s.toggleNotifications);
+  const setNotificationsOpen = useMileHuntStore((s) => s.setNotificationsOpen);
   const setPlansModalOpen = useMileHuntStore((s) => s.setPlansModalOpen);
   const logout = useMileHuntStore((s) => s.logout);
   const showToast = useMileHuntStore((s) => s.showToast);
+  const { unreadCount } = useNotificationsData();
 
   const isDark = theme === 'dark';
   const resolvedPhoto = photoUrl ? resolveApiUrl(photoUrl) : '';
@@ -94,22 +97,25 @@ export function MobileBottomNav() {
     };
   }, [isMobileMenuOpen]);
 
-  const isHomeActive = location.pathname === '/';
+  const anySheetOpen = isMobileMenuOpen || isNotificationsOpen;
+  const isHomeActive = location.pathname === '/' && !anySheetOpen;
   const isApplyActive =
-    (isRecruiter && location.pathname === '/recruiter') ||
-    (isAdmin && location.pathname === '/admin') ||
-    location.pathname === '/applications' ||
-    location.pathname === '/jobs';
-  const isChatActive = location.pathname === '/messages';
-  const isProfileActive = location.pathname === '/profile';
+    ((isRecruiter && location.pathname === '/recruiter') ||
+      (isAdmin && location.pathname === '/admin') ||
+      location.pathname === '/applications' ||
+      location.pathname === '/jobs') &&
+    !anySheetOpen;
+  const isProfileActive = location.pathname === '/profile' && !anySheetOpen;
 
-  const closeAndNavigate = (path: string) => {
+  const closeSheetsAndNavigate = (path: string) => {
     setMobileMenuOpen(false);
+    setNotificationsOpen(false);
     navigate(path);
   };
 
   const handleApply = () => {
     setMobileMenuOpen(false);
+    setNotificationsOpen(false);
     if (!isAuthenticated || !user) {
       showToast('Please log in to view your applications', 'error');
       navigate('/login');
@@ -126,18 +132,9 @@ export function MobileBottomNav() {
     navigate('/applications');
   };
 
-  const handleChat = () => {
-    setMobileMenuOpen(false);
-    if (!isAuthenticated || !user) {
-      showToast('Please log in to access Chat', 'error');
-      navigate('/login');
-      return;
-    }
-    navigate('/messages');
-  };
-
   const handleProfile = () => {
     setMobileMenuOpen(false);
+    setNotificationsOpen(false);
     if (!isAuthenticated || !user) {
       navigate('/login');
       return;
@@ -149,11 +146,12 @@ export function MobileBottomNav() {
     const wasProtected = PROTECTED_PATHS.includes(location.pathname);
     await logout();
     setMobileMenuOpen(false);
+    setNotificationsOpen(false);
     navigate(wasProtected ? '/login' : '/');
   };
 
   const baseTabClass =
-    'flex min-h-[56px] w-full cursor-pointer flex-col items-center justify-center gap-1 px-0.5 py-1.5 text-[10px] leading-tight transition focus:outline-none select-none active:scale-[0.96]';
+    'flex min-h-[56px] w-full cursor-pointer flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] leading-tight transition focus:outline-none select-none active:scale-[0.96]';
 
   const labelClass = (active: boolean) =>
     active
@@ -162,8 +160,8 @@ export function MobileBottomNav() {
 
   const iconClass = (active: boolean) =>
     active
-      ? 'h-[19px] w-[19px] shrink-0 text-[#F25C19]'
-      : 'h-[19px] w-[19px] shrink-0 text-slate-500 dark:text-slate-400';
+      ? 'h-5 w-5 shrink-0 text-[#F25C19]'
+      : 'h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400';
 
   const sheetLinkClass = (path: string) =>
     `flex min-h-[44px] w-full cursor-pointer items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium transition ${
@@ -171,6 +169,36 @@ export function MobileBottomNav() {
         ? 'bg-[#F25C19]/10 font-semibold text-[#F25C19]'
         : 'text-[#0E2239] hover:bg-[#F8FAFC] dark:text-slate-100 dark:hover:bg-[#1f2736]'
     }`;
+
+  const renderThemeToggleRow = () => (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      aria-pressed={isDark}
+      className="flex min-h-[44px] w-full cursor-pointer items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[#0E2239] transition hover:bg-[#F8FAFC] dark:text-slate-100 dark:hover:bg-[#1f2736]"
+    >
+      <span className="flex items-center gap-3">
+        {isDark ? (
+          <Sun className="h-4 w-4 text-amber-400" />
+        ) : (
+          <Moon className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+        )}
+        <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
+      </span>
+      <span
+        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+          isDark ? 'bg-[#F25C19]' : 'bg-slate-200 dark:bg-slate-700'
+        }`}
+      >
+        <span
+          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+            isDark ? 'translate-x-6' : 'translate-x-1'
+          }`}
+        />
+      </span>
+    </button>
+  );
 
   return (
     <>
@@ -217,7 +245,7 @@ export function MobileBottomNav() {
                 </p>
                 <button
                   type="button"
-                  onClick={() => closeAndNavigate('/jobs')}
+                  onClick={() => closeSheetsAndNavigate('/jobs')}
                   className={sheetLinkClass('/jobs')}
                 >
                   <span className="flex items-center gap-3">
@@ -242,7 +270,7 @@ export function MobileBottomNav() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => closeAndNavigate('/about')}
+                  onClick={() => closeSheetsAndNavigate('/about')}
                   className={sheetLinkClass('/about')}
                 >
                   <span className="flex items-center gap-3">
@@ -253,7 +281,7 @@ export function MobileBottomNav() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => closeAndNavigate('/contact')}
+                  onClick={() => closeSheetsAndNavigate('/contact')}
                   className={sheetLinkClass('/contact')}
                 >
                   <span className="flex items-center gap-3">
@@ -264,8 +292,8 @@ export function MobileBottomNav() {
                 </button>
               </div>
 
-              {/* Logged-in User Section */}
-              {isAuthenticated && user && (
+              {/* Logged-in User Section (Dark / Light mode moved directly below Profile) */}
+              {isAuthenticated && user ? (
                 <div className="space-y-1 border-t border-[#E2E8F0] pt-3 dark:border-[#262e3d]">
                   <p className="px-3 pb-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase dark:text-slate-500">
                     Your Account
@@ -274,7 +302,7 @@ export function MobileBottomNav() {
                     <>
                       <button
                         type="button"
-                        onClick={() => closeAndNavigate('/saved')}
+                        onClick={() => closeSheetsAndNavigate('/saved')}
                         className={sheetLinkClass('/saved')}
                       >
                         <span className="flex items-center gap-3">
@@ -285,7 +313,7 @@ export function MobileBottomNav() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => closeAndNavigate('/applications')}
+                        onClick={() => closeSheetsAndNavigate('/applications')}
                         className={sheetLinkClass('/applications')}
                       >
                         <span className="flex items-center gap-3">
@@ -298,18 +326,7 @@ export function MobileBottomNav() {
                   )}
                   <button
                     type="button"
-                    onClick={() => closeAndNavigate('/messages')}
-                    className={sheetLinkClass('/messages')}
-                  >
-                    <span className="flex items-center gap-3">
-                      <MessageCircle className="h-4 w-4 text-[#F25C19]" />
-                      <span>Messages</span>
-                    </span>
-                    <ChevronRight className="h-4 w-4 text-slate-400" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => closeAndNavigate('/profile')}
+                    onClick={() => closeSheetsAndNavigate('/profile')}
                     className={sheetLinkClass('/profile')}
                   >
                     <span className="flex items-center gap-3">
@@ -318,10 +335,11 @@ export function MobileBottomNav() {
                     </span>
                     <ChevronRight className="h-4 w-4 text-slate-400" />
                   </button>
+                  {renderThemeToggleRow()}
                   {isRecruiter && (
                     <button
                       type="button"
-                      onClick={() => closeAndNavigate('/recruiter')}
+                      onClick={() => closeSheetsAndNavigate('/recruiter')}
                       className={sheetLinkClass('/recruiter')}
                     >
                       <span className="flex items-center gap-3">
@@ -334,7 +352,7 @@ export function MobileBottomNav() {
                   {isAdmin && (
                     <button
                       type="button"
-                      onClick={() => closeAndNavigate('/admin')}
+                      onClick={() => closeSheetsAndNavigate('/admin')}
                       className={sheetLinkClass('/admin')}
                     >
                       <span className="flex items-center gap-3">
@@ -344,6 +362,13 @@ export function MobileBottomNav() {
                       <ChevronRight className="h-4 w-4 text-slate-400" />
                     </button>
                   )}
+                </div>
+              ) : (
+                <div className="space-y-1 border-t border-[#E2E8F0] pt-3 dark:border-[#262e3d]">
+                  <p className="px-3 pb-1 text-[10px] font-bold tracking-wider text-slate-400 uppercase dark:text-slate-500">
+                    Appearance
+                  </p>
+                  {renderThemeToggleRow()}
                 </div>
               )}
 
@@ -390,14 +415,14 @@ export function MobileBottomNav() {
                   <div className="grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
-                      onClick={() => closeAndNavigate('/login')}
+                      onClick={() => closeSheetsAndNavigate('/login')}
                       className="font-nav min-h-[44px] cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-4 text-sm font-semibold text-[#0E2239] transition hover:border-[#0E2239] dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-100"
                     >
                       Log in
                     </button>
                     <button
                       type="button"
-                      onClick={() => closeAndNavigate('/register')}
+                      onClick={() => closeSheetsAndNavigate('/register')}
                       className="btn-orange font-nav min-h-[44px] cursor-pointer rounded-xl px-4 text-sm font-semibold shadow-sm"
                     >
                       Sign up
@@ -410,26 +435,24 @@ export function MobileBottomNav() {
         </div>
       )}
 
-      {/* Fixed 6-Item Mobile Bottom Navigation Bar */}
+      {/* Fixed 5-Item Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile Bottom Navigation"
         className="fixed inset-x-0 bottom-0 z-40 rounded-t-2xl border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_-8px_rgba(14,34,57,0.12)] backdrop-blur md:hidden dark:border-[#262e3d] dark:bg-[#161b26]/95 dark:shadow-[0_-6px_24px_-8px_rgba(0,0,0,0.55)]"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-6 items-stretch px-0.5">
+        <div className="mx-auto grid max-w-lg grid-cols-5 items-stretch px-1">
           {/* 1. Home */}
           <button
             type="button"
-            onClick={() => closeAndNavigate('/')}
+            onClick={() => closeSheetsAndNavigate('/')}
             aria-current={isHomeActive ? 'page' : undefined}
             className={baseTabClass}
           >
             <Home
-              className={iconClass(isHomeActive && !isMobileMenuOpen)}
-              strokeWidth={isHomeActive && !isMobileMenuOpen ? 2.4 : 1.9}
+              className={iconClass(isHomeActive)}
+              strokeWidth={isHomeActive ? 2.4 : 1.9}
             />
-            <span className={labelClass(isHomeActive && !isMobileMenuOpen)}>
-              Home
-            </span>
+            <span className={labelClass(isHomeActive)}>Home</span>
           </button>
 
           {/* 2. Apply */}
@@ -440,42 +463,36 @@ export function MobileBottomNav() {
             className={baseTabClass}
           >
             <Send
-              className={iconClass(isApplyActive && !isMobileMenuOpen)}
-              strokeWidth={isApplyActive && !isMobileMenuOpen ? 2.4 : 1.9}
+              className={iconClass(isApplyActive)}
+              strokeWidth={isApplyActive ? 2.4 : 1.9}
             />
-            <span className={labelClass(isApplyActive && !isMobileMenuOpen)}>
-              Apply
-            </span>
+            <span className={labelClass(isApplyActive)}>Apply</span>
           </button>
 
-          {/* 3. Chat */}
+          {/* 3. Alerts (Notification Bell) */}
           <button
             type="button"
-            onClick={handleChat}
-            aria-current={isChatActive ? 'page' : undefined}
+            onClick={toggleNotifications}
+            aria-label={
+              unreadCount > 0
+                ? `Alerts (${unreadCount} unread)`
+                : 'Alerts'
+            }
+            aria-expanded={isNotificationsOpen}
             className={baseTabClass}
           >
-            <span
-              className={`relative flex h-7 w-10 items-center justify-center rounded-xl transition ${
-                isChatActive && !isMobileMenuOpen
-                  ? 'bg-[#0E2239] text-white shadow-xs dark:bg-[#F25C19] dark:text-white'
-                  : 'bg-[#DCE8F2]/60 text-[#0E2239] dark:bg-slate-800 dark:text-slate-300'
-              }`}
-            >
-              <MessageCircle
-                className="h-[18px] w-[18px]"
-                strokeWidth={isChatActive && !isMobileMenuOpen ? 2.3 : 1.9}
+            <span className="relative flex h-6 w-6 items-center justify-center">
+              <Bell
+                className={iconClass(isNotificationsOpen)}
+                strokeWidth={isNotificationsOpen ? 2.4 : 1.9}
               />
-              {isAuthenticated && unreadMessagesCount > 0 && (
-                <span
-                  aria-label={`${unreadMessagesCount} unread messages`}
-                  className="absolute top-1 right-1 h-2 w-2 rounded-full bg-[#F25C19] ring-2 ring-white dark:ring-[#161b26]"
-                />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F25C19] px-1 text-[9px] leading-none font-bold text-white ring-2 ring-white dark:ring-[#161b26]">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
               )}
             </span>
-            <span className={labelClass(isChatActive && !isMobileMenuOpen)}>
-              Chat
-            </span>
+            <span className={labelClass(isNotificationsOpen)}>Alerts</span>
           </button>
 
           {/* 4. Profile */}
@@ -490,16 +507,16 @@ export function MobileBottomNav() {
                 src={resolvedPhoto}
                 alt={user?.name ?? 'Profile'}
                 onError={() => setFailedPhotoUrl(resolvedPhoto)}
-                className={`h-5 w-5 rounded-full object-cover ${
-                  isProfileActive && !isMobileMenuOpen
+                className={`h-6 w-6 rounded-full object-cover ${
+                  isProfileActive
                     ? 'ring-2 ring-[#F25C19]'
                     : 'ring-1 ring-slate-300 dark:ring-slate-600'
                 }`}
               />
             ) : isAuthenticated && user ? (
               <span
-                className={`flex h-5 w-5 items-center justify-center rounded-full bg-[#0E2239] font-display text-[9px] font-extrabold text-white dark:bg-[#F25C19] ${
-                  isProfileActive && !isMobileMenuOpen
+                className={`flex h-6 w-6 items-center justify-center rounded-full bg-[#0E2239] font-display text-[10px] font-extrabold text-white dark:bg-[#F25C19] ${
+                  isProfileActive
                     ? 'ring-2 ring-[#F25C19] ring-offset-1 dark:ring-white dark:ring-offset-[#161b26]'
                     : ''
                 }`}
@@ -508,34 +525,14 @@ export function MobileBottomNav() {
               </span>
             ) : (
               <User
-                className={iconClass(isProfileActive && !isMobileMenuOpen)}
-                strokeWidth={isProfileActive && !isMobileMenuOpen ? 2.4 : 1.9}
+                className={iconClass(isProfileActive)}
+                strokeWidth={isProfileActive ? 2.4 : 1.9}
               />
             )}
-            <span className={labelClass(isProfileActive && !isMobileMenuOpen)}>
-              Profile
-            </span>
+            <span className={labelClass(isProfileActive)}>Profile</span>
           </button>
 
-          {/* 5. Dark / Light */}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-pressed={isDark}
-            className={baseTabClass}
-          >
-            {isDark ? (
-              <Sun className="h-[19px] w-[19px] shrink-0 text-amber-400" strokeWidth={2} />
-            ) : (
-              <Moon className="h-[19px] w-[19px] shrink-0 text-slate-500" strokeWidth={1.9} />
-            )}
-            <span className="max-w-full truncate whitespace-nowrap font-medium text-slate-500 dark:text-slate-300">
-              {isDark ? 'Light' : 'Dark'}
-            </span>
-          </button>
-
-          {/* 6. Menu (toggles slide-up drawer) */}
+          {/* 5. Menu */}
           <button
             type="button"
             onClick={toggleMobileMenu}
@@ -544,10 +541,13 @@ export function MobileBottomNav() {
             className={baseTabClass}
           >
             {isMobileMenuOpen ? (
-              <X className="h-[19px] w-[19px] shrink-0 text-[#F25C19]" strokeWidth={2.4} />
+              <X
+                className="h-5 w-5 shrink-0 text-[#F25C19]"
+                strokeWidth={2.4}
+              />
             ) : (
               <Menu
-                className="h-[19px] w-[19px] shrink-0 text-slate-500 dark:text-slate-400"
+                className="h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400"
                 strokeWidth={1.9}
               />
             )}

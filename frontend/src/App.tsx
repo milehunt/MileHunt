@@ -9,6 +9,7 @@ import { JobDrawer } from './components/jobs/JobDrawer';
 import { Footer } from './components/layout/Footer';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { Navbar } from './components/layout/Navbar';
+import { NotificationsSheet } from './components/layout/NotificationsPopover';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { CommandPaletteModal } from './components/modals/CommandPaletteModal';
 import { PlansModal } from './components/modals/PlansModal';
@@ -29,9 +30,6 @@ const ApplicationsPage = lazy(() =>
   import('./pages/ApplicationsPage').then((m) => ({
     default: m.ApplicationsPage,
   }))
-);
-const MessagesPage = lazy(() =>
-  import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage }))
 );
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
@@ -111,6 +109,7 @@ function AppShell() {
   const setCommandPaletteOpen = useMileHuntStore((s) => s.setCommandPaletteOpen);
   const setPostJobModalOpen = useMileHuntStore((s) => s.setPostJobModalOpen);
   const setMobileMenuOpen = useMileHuntStore((s) => s.setMobileMenuOpen);
+  const setNotificationsOpen = useMileHuntStore((s) => s.setNotificationsOpen);
   const platformSettings = useMileHuntStore((s) => s.platformSettings);
   const user = useMileHuntStore((s) => s.user);
   const theme = useMileHuntStore((s) => s.theme);
@@ -134,7 +133,8 @@ function AppShell() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setMobileMenuOpen(false);
-  }, [pathname, setMobileMenuOpen]);
+    setNotificationsOpen(false);
+  }, [pathname, setMobileMenuOpen, setNotificationsOpen]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -151,6 +151,7 @@ function AppShell() {
         setCommandPaletteOpen(false);
         setPostJobModalOpen(false);
         setMobileMenuOpen(false);
+        setNotificationsOpen(false);
       }
     };
     document.addEventListener('keydown', onKeyDown);
@@ -163,6 +164,7 @@ function AppShell() {
     setCommandPaletteOpen,
     setPostJobModalOpen,
     setMobileMenuOpen,
+    setNotificationsOpen,
   ]);
 
   return (
@@ -214,14 +216,6 @@ function AppShell() {
             }
           />
           <Route
-            path="/messages"
-            element={
-              <ProtectedRoute authToastMessage="Please log in to access Chat">
-                <MessagesPage />
-              </ProtectedRoute>
-            }
-          />
-          <Route
             path="/profile"
             element={
               <ProtectedRoute authToastMessage="Please log in to view your profile">
@@ -265,6 +259,7 @@ function AppShell() {
       </Suspense>
 
       {!isAuthPage && <Footer />}
+      {!isAuthPage && <NotificationsSheet />}
       {!isAuthPage && <MobileBottomNav />}
       {(pathname === '/jobs' || pathname === '/saved') && <CompareDock />}
       <CompareModal />
