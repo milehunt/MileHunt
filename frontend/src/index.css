@@ -128,7 +128,8 @@ html.dark .divide-slate-100 > :not(:first-child) {
   border-color: #262e3d;
 }
 
-html.dark .text-\[\#0E2239\]:not([class*="dark:text-"]) {
+html.dark .text-\[\#0E2239\]:not([class*="dark:text-"]),
+html.dark .text-\[\#13294B\]:not([class*="dark:text-"]) {
   color: #f1f5f9;
 }
 

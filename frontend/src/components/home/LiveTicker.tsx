@@ -25,7 +25,7 @@ export function LiveTicker() {
 
   return (
     <div className="mt-0 flex justify-center">
-      <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-[#DCE8F2] bg-[#F8FAFC] px-3.5 py-1 text-xs font-medium text-[#13294B]">
+      <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-[#DCE8F2] bg-[#F8FAFC] px-3.5 py-1 text-xs font-medium text-[#13294B] dark:border-[#262e3d] dark:bg-[#161b26] dark:text-white">
         <span className="relative flex h-2 w-2 shrink-0">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#F25C19] opacity-75" />
           <span className="relative inline-flex h-2 w-2 rounded-full bg-[#F25C19]" />
