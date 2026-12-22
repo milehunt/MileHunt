@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, LogOut, Menu, Search, X } from 'lucide-react';
+import { Bell, LogOut, Menu, Moon, Search, Sun, X } from 'lucide-react';
 import { Logo } from '../common/Logo';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
@@ -39,6 +39,9 @@ export function Navbar() {
   const toggleMobileMenu = useMileHuntStore((s) => s.toggleMobileMenu);
   const isNotificationsOpen = useMileHuntStore((s) => s.isNotificationsOpen);
   const toggleNotifications = useMileHuntStore((s) => s.toggleNotifications);
+  const theme = useMileHuntStore((s) => s.theme);
+  const toggleTheme = useMileHuntStore((s) => s.toggleTheme);
+  const isDark = theme === 'dark';
   const { unreadCount } = useNotificationsData();
 
   const savedCount = useMileHuntStore((s) => s.savedJobIds.length);
@@ -204,6 +207,22 @@ export function Navbar() {
             <kbd className="hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 md:inline">
               ⌘K
             </kbd>
+          </button>
+
+          {/* Dark / Light Mode Toggle (PC/tablet — phone uses the Menu sheet) */}
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            aria-pressed={isDark}
+            title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-white md:flex dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-amber-400 dark:hover:border-amber-400/50"
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4 text-amber-400" />
+            ) : (
+              <Moon className="h-4 w-4" />
+            )}
           </button>
 
           {/* Notification Bell Icon + Popover (PC/tablet — phone uses the bottom bar bell) */}
