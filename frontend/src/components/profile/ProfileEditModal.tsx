@@ -1,4 +1,5 @@
 import { useEffect, type FormEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Loader2, X } from 'lucide-react';
 
 interface ProfileEditModalProps {
@@ -102,7 +103,7 @@ export function ProfileEditModal({
     </>
   );
 
-  return (
+  const modal = (
     <div
       role="dialog"
       aria-modal="true"
@@ -128,4 +129,8 @@ export function ProfileEditModal({
       )}
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modal, document.body)
+    : modal;
 }
