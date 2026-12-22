@@ -208,3 +208,14 @@ model PlatformSetting {
   announcementBanner String   @default("")
   updatedAt          DateTime @updatedAt
 }
+
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  adminId    String
+  adminEmail String
+  action     String
+  targetType String
+  targetId   String
+  details    String   @default("")
+  createdAt  DateTime @default(now())
+}

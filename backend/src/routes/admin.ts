@@ -1,0 +1,607 @@
+import crypto from 'node:crypto';
+import type { Prisma } from '@prisma/client';
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma.js';
+import { serializeJob } from '../lib/serializers.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { AppError } from '../middleware/errorHandler.js';
+
+const jobIdParamSchema = z.object({
+  id: z.coerce.number().int().positive('Job ID must be a positive integer'),
+});
+
+const stringIdParamSchema = z.object({
+  id: z.string().trim().min(1, 'ID is required').max(120),
+});
+
+const moderateJobSchema = z.object({
+  status: z.enum(['Pending', 'Live', 'Paused', 'Rejected']),
+});
+
+const featureJobSchema = z.object({
+  featured: z.boolean().optional(),
+});
+
+const verifyUserSchema = z.object({
+  verified: z.boolean().optional(),
+});
+
+const suspendUserSchema = z.object({
+  status: z.enum(['Active', 'Suspended']).optional(),
+});
+
+const listUsersQuerySchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  role: z.enum(['seeker', 'recruiter', 'admin']).optional(),
+  status: z.enum(['Active', 'Suspended']).optional(),
+});
+
+const reportStatusSchema = z.object({
+  status: z.enum(['Open', 'Reviewing', 'Resolved', 'Dismissed']),
+});
+
+const safeLinkUrlSchema = z
+  .string()
+  .trim()
+  .max(300)
+  .refine(
+    (val) => {
+      if (!val) return true;
+      if (val.startsWith('/') && !val.startsWith('//')) return true;
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    { message: 'URL must be a relative path or http(s) URL' }
+  );
+
+const createAdSchema = z.object({
+  title: z.string().trim().min(2, 'Title is required').max(120),
+  subtitle: z.string().trim().max(240).default(''),
+  imageUrl: safeLinkUrlSchema.default(''),
+  linkUrl: safeLinkUrlSchema.default('/jobs'),
+  active: z.boolean().default(true),
+});
+
+const updateAdSchema = z.object({
+  title: z.string().trim().min(2).max(120).optional(),
+  subtitle: z.string().trim().max(240).optional(),
+  imageUrl: safeLinkUrlSchema.optional(),
+  linkUrl: safeLinkUrlSchema.optional(),
+  active: z.boolean().optional(),
+});
+
+const updateSettingsSchema = z.object({
+  autoApproveJobs: z.boolean().optional(),
+  maintenanceMode: z.boolean().optional(),
+  announcementBanner: z.string().trim().max(300).optional(),
+});
+
+async function logAdminAction(
+  admin: { id: string; email: string },
+  action: string,
+  targetType: string,
+  targetId: string,
+  details = ''
+) {
+  await prisma.adminAuditLog.create({
+    data: {
+      adminId: admin.id,
+      adminEmail: admin.email,
+      action,
+      targetType,
+      targetId,
+      details,
+    },
+  });
+}
+
+export function createAdminRouter() {
+  const router = Router();
+
+  // Protect EVERY admin route with authentication + admin role
+  router.use(requireAuth, requireRole('admin'));
+
+  // ---- JOBS MODERATION ----
+  router.get('/jobs', async (_req, res, next) => {
+    try {
+      const jobs = await prisma.job.findMany({
+        orderBy: { createdAt: 'desc' },
+      });
+      res.json({ items: jobs.map(serializeJob) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/jobs/:id/moderate', async (req, res, next) => {
+    try {
+      const { id } = jobIdParamSchema.parse(req.params);
+      const { status } = moderateJobSchema.parse(req.body);
+
+      const existing = await prisma.job.findUnique({ where: { id } });
+      if (!existing) {
+        throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
+      }
+
+      const updated = await prisma.job.update({
+        where: { id },
+        data: { moderationStatus: status },
+      });
+
+      await logAdminAction(
+        req.user!,
+        'JOB_MODERATE',
+        'Job',
+        String(id),
+        `${existing.title}: ${existing.moderationStatus} -> ${status}`
+      );
+
+      res.json({ job: serializeJob(updated) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/jobs/:id/feature', async (req, res, next) => {
+    try {
+      const { id } = jobIdParamSchema.parse(req.params);
+      const body = featureJobSchema.parse(req.body ?? {});
+
+      const existing = await prisma.job.findUnique({ where: { id } });
+      if (!existing) {
+        throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
+      }
+
+      const nextFeatured = body.featured ?? !existing.featured;
+      const updated = await prisma.job.update({
+        where: { id },
+        data: { featured: nextFeatured },
+      });
+
+      await logAdminAction(
+        req.user!,
+        'JOB_FEATURE',
+        'Job',
+        String(id),
+        `${existing.title}: featured=${nextFeatured}`
+      );
+
+      res.json({ job: serializeJob(updated) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/jobs/:id', async (req, res, next) => {
+    try {
+      const { id } = jobIdParamSchema.parse(req.params);
+      const existing = await prisma.job.findUnique({ where: { id } });
+      if (!existing) {
+        throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
+      }
+
+      await prisma.job.delete({ where: { id } });
+      await logAdminAction(
+        req.user!,
+        'JOB_DELETE',
+        'Job',
+        String(id),
+        `Deleted "${existing.title}" at ${existing.company}`
+      );
+
+      res.json({ deleted: true, id });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ---- USERS MANAGEMENT ----
+  router.get('/users', async (req, res, next) => {
+    try {
+      const query = listUsersQuerySchema.parse(req.query);
+      const where: Prisma.UserWhereInput = {};
+      if (query.role) where.role = query.role;
+      if (query.status) where.status = query.status;
+      if (query.q) {
+        where.OR = [
+          { name: { contains: query.q, mode: 'insensitive' } },
+          { email: { contains: query.q, mode: 'insensitive' } },
+          { city: { contains: query.q, mode: 'insensitive' } },
+        ];
+      }
+
+      const users = await prisma.user.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          status: true,
+          verified: true,
+          city: true,
+          joinedAt: true,
+        },
+      });
+
+      res.json({ items: users });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/users/:id/verify', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const body = verifyUserSchema.parse(req.body ?? {});
+
+      const existing = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, email: true, verified: true },
+      });
+      if (!existing) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+      }
+
+      const nextVerified = body.verified ?? !existing.verified;
+      const updated = await prisma.user.update({
+        where: { id },
+        data: { verified: nextVerified },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          status: true,
+          verified: true,
+          city: true,
+          joinedAt: true,
+        },
+      });
+
+      await logAdminAction(
+        req.user!,
+        'USER_VERIFY',
+        'User',
+        id,
+        `${existing.email}: verified=${nextVerified}`
+      );
+
+      res.json({ user: updated });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/users/:id/suspend', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      if (id === req.user!.id) {
+        throw new AppError(
+          400,
+          'CANNOT_MODIFY_SELF',
+          'Admins cannot suspend their own account'
+        );
+      }
+
+      const body = suspendUserSchema.parse(req.body ?? {});
+      const existing = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, email: true, status: true },
+      });
+      if (!existing) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+      }
+
+      const nextStatus =
+        body.status ?? (existing.status === 'Active' ? 'Suspended' : 'Active');
+
+      const updated = await prisma.user.update({
+        where: { id },
+        data: { status: nextStatus },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          status: true,
+          verified: true,
+          city: true,
+          joinedAt: true,
+        },
+      });
+
+      await logAdminAction(
+        req.user!,
+        nextStatus === 'Suspended' ? 'USER_SUSPEND' : 'USER_UNSUSPEND',
+        'User',
+        id,
+        `${existing.email}: ${existing.status} -> ${nextStatus}`
+      );
+
+      res.json({ user: updated });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/users/:id', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      if (id === req.user!.id) {
+        throw new AppError(
+          400,
+          'CANNOT_MODIFY_SELF',
+          'Admins cannot delete their own account'
+        );
+      }
+
+      const existing = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, email: true },
+      });
+      if (!existing) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+      }
+
+      await prisma.user.delete({ where: { id } });
+      await logAdminAction(
+        req.user!,
+        'USER_DELETE',
+        'User',
+        id,
+        `Deleted user ${existing.email}`
+      );
+
+      res.json({ deleted: true, id });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ---- REPORTS ----
+  router.get('/reports', async (_req, res, next) => {
+    try {
+      const items = await prisma.report.findMany();
+      res.json({ items });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/reports/:id/status', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const { status } = reportStatusSchema.parse(req.body);
+
+      const existing = await prisma.report.findUnique({ where: { id } });
+      if (!existing) {
+        throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found');
+      }
+
+      const updated = await prisma.report.update({
+        where: { id },
+        data: { status },
+      });
+
+      await logAdminAction(
+        req.user!,
+        'REPORT_STATUS_UPDATE',
+        'Report',
+        id,
+        `${existing.status} -> ${status}`
+      );
+
+      res.json({ report: updated });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ---- AD BANNERS ----
+  router.get('/ads', async (_req, res, next) => {
+    try {
+      const items = await prisma.adBanner.findMany({
+        orderBy: { createdAt: 'desc' },
+      });
+      res.json({ items });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/ads', async (req, res, next) => {
+    try {
+      const data = createAdSchema.parse(req.body);
+      const ad = await prisma.adBanner.create({
+        data: {
+          id: `ad-${crypto.randomUUID()}`,
+          title: data.title,
+          subtitle: data.subtitle,
+          imageUrl: data.imageUrl,
+          linkUrl: data.linkUrl,
+          active: data.active,
+        },
+      });
+
+      await logAdminAction(
+        req.user!,
+        'AD_CREATE',
+        'AdBanner',
+        ad.id,
+        `Created ad "${ad.title}"`
+      );
+
+      res.status(201).json({ ad });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/ads/:id', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const data = updateAdSchema.parse(req.body);
+
+      const existing = await prisma.adBanner.findUnique({ where: { id } });
+      if (!existing) {
+        throw new AppError(404, 'AD_NOT_FOUND', 'Ad banner not found');
+      }
+
+      const ad = await prisma.adBanner.update({
+        where: { id },
+        data,
+      });
+
+      await logAdminAction(
+        req.user!,
+        'AD_UPDATE',
+        'AdBanner',
+        id,
+        `Updated ad "${ad.title}"`
+      );
+
+      res.json({ ad });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/ads/:id/toggle', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const existing = await prisma.adBanner.findUnique({ where: { id } });
+      if (!existing) {
+        throw new AppError(404, 'AD_NOT_FOUND', 'Ad banner not found');
+      }
+
+      const ad = await prisma.adBanner.update({
+        where: { id },
+        data: { active: !existing.active },
+      });
+
+      await logAdminAction(
+        req.user!,
+        'AD_TOGGLE',
+        'AdBanner',
+        id,
+        `${ad.title}: active=${ad.active}`
+      );
+
+      res.json({ ad });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/ads/:id', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const existing = await prisma.adBanner.findUnique({ where: { id } });
+      if (!existing) {
+        throw new AppError(404, 'AD_NOT_FOUND', 'Ad banner not found');
+      }
+
+      await prisma.adBanner.delete({ where: { id } });
+      await logAdminAction(
+        req.user!,
+        'AD_DELETE',
+        'AdBanner',
+        id,
+        `Deleted ad "${existing.title}"`
+      );
+
+      res.json({ deleted: true, id });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ---- PLATFORM SETTINGS ----
+  router.get('/settings', async (_req, res, next) => {
+    try {
+      const settings = await prisma.platformSetting.findUnique({
+        where: { id: 1 },
+      });
+      res.json({
+        settings: settings ?? {
+          id: 1,
+          autoApproveJobs: true,
+          maintenanceMode: false,
+          announcementBanner: '',
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/settings', async (req, res, next) => {
+    try {
+      const data = updateSettingsSchema.parse(req.body);
+      const existing = await prisma.platformSetting.findUnique({
+        where: { id: 1 },
+      });
+
+      const nextData = {
+        autoApproveJobs: data.autoApproveJobs ?? existing?.autoApproveJobs ?? true,
+        maintenanceMode: data.maintenanceMode ?? existing?.maintenanceMode ?? false,
+        announcementBanner:
+          data.announcementBanner ?? existing?.announcementBanner ?? '',
+      };
+
+      const settings = await prisma.platformSetting.upsert({
+        where: { id: 1 },
+        update: nextData,
+        create: { id: 1, ...nextData },
+      });
+
+      await logAdminAction(
+        req.user!,
+        'SETTINGS_UPDATE',
+        'PlatformSetting',
+        '1',
+        JSON.stringify(nextData)
+      );
+
+      res.json({ settings });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ---- SAMPLE TRANSACTIONS (no real payments) ----
+  router.get('/transactions', async (_req, res, next) => {
+    try {
+      const items = await prisma.transaction.findMany();
+      res.json({
+        items,
+        isSampleData: true,
+        notice: 'Sample data only — payments are not implemented yet.',
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ---- ADMIN ACTION AUDIT LOGS ----
+  router.get('/audit-logs', async (_req, res, next) => {
+    try {
+      const items = await prisma.adminAuditLog.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+      res.json({ items });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  return router;
+}

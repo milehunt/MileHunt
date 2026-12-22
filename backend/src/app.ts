@@ -5,10 +5,16 @@ import helmet from 'helmet';
 import { getEnv } from './lib/env.js';
 import { AppError, errorHandler } from './middleware/errorHandler.js';
 import type { AuthRateLimitOptions } from './middleware/rateLimit.js';
+import { createAdminRouter } from './routes/admin.js';
 import { createApplicationsRouter } from './routes/applications.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createJobsRouter } from './routes/jobs.js';
 import { createProfileRouter } from './routes/profile.js';
+import { createRecruiterRouter } from './routes/recruiter.js';
+import {
+  createPublicConfigRouter,
+  createReportsRouter,
+} from './routes/reports.js';
 import { createSavedJobsRouter } from './routes/savedJobs.js';
 import { createStatsRouter } from './routes/stats.js';
 
@@ -44,10 +50,14 @@ export function createApp(options: CreateAppOptions = {}) {
 
   app.use('/api/auth', createAuthRouter(options.authRateLimit));
   app.use('/api/stats', createStatsRouter());
+  app.use('/api/public', createPublicConfigRouter());
   app.use('/api/jobs', createJobsRouter());
   app.use('/api/saved-jobs', createSavedJobsRouter());
   app.use('/api/applications', createApplicationsRouter());
   app.use('/api/profile', createProfileRouter());
+  app.use('/api/recruiter', createRecruiterRouter());
+  app.use('/api/reports', createReportsRouter());
+  app.use('/api/admin', createAdminRouter());
 
   app.use((_req, res) => {
     res.status(404).json({
