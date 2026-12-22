@@ -1,69 +1,615 @@
-import { useNavigate } from 'react-router-dom';
-import { Briefcase, MessageCircle, Send } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  BadgeCheck,
+  Loader2,
+  MessageCircle,
+  RefreshCw,
+  Search,
+  Send,
+  Users,
+} from 'lucide-react';
+import { api, ApiError, resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
+import type {
+  ChatConversationResponse,
+  ChatMessage,
+  ChatPerson,
+  UserRole,
+} from '../types';
 
-export function MessagesPage() {
-  const navigate = useNavigate();
-  const user = useMileHuntStore((s) => s.user);
+const POLL_INTERVAL_MS = 5000;
+const MAX_MESSAGE_LENGTH = 1000;
 
-  const secondaryLabel =
-    user?.role === 'recruiter'
-      ? 'Recruiter Dashboard'
-      : user?.role === 'admin'
-        ? 'Admin Panel'
-        : 'My Applications';
-  const secondaryPath =
-    user?.role === 'recruiter'
-      ? '/recruiter'
-      : user?.role === 'admin'
-        ? '/admin'
-        : '/applications';
+function getInitials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'MH';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
+}
+
+function getRoleLabel(role: UserRole) {
+  if (role === 'admin') return 'Admin';
+  if (role === 'recruiter') return 'Recruiter';
+  return 'Seeker';
+}
+
+function getRoleBadgeClasses(role: UserRole) {
+  if (role === 'admin') {
+    return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+  }
+  if (role === 'recruiter') {
+    return 'bg-[#F25C19]/10 text-[#F25C19] border-[#F25C19]/25 dark:bg-[#F25C19]/15 dark:text-[#FF8A50] dark:border-[#F25C19]/30';
+  }
+  return 'bg-[#DCE8F2]/60 text-[#0E2239] border-[#CBD5E1] dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700';
+}
+
+function formatMessageTime(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toLocaleTimeString('en-IN', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function formatLastSeenTime(iso: string | null) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const now = new Date();
+  if (date.toDateString() === now.toDateString()) {
+    return formatMessageTime(iso);
+  }
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
+interface PersonAvatarProps {
+  person: {
+    name: string;
+    photoUrl: string;
+    isOnline: boolean;
+  };
+  size?: 'sm' | 'md';
+}
+
+function PersonAvatar({ person, size = 'md' }: PersonAvatarProps) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const resolved = person.photoUrl ? resolveApiUrl(person.photoUrl) : '';
+  const showPhoto = Boolean(resolved && failedUrl !== resolved);
+  const dim = size === 'sm' ? 'h-9 w-9 text-xs' : 'h-11 w-11 text-sm';
 
   return (
-    <main className="mx-auto w-full max-w-4xl flex-1 px-4 py-8 pb-16 sm:px-8 animate-fade-up">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-extrabold text-[#0E2239] sm:text-3xl">
-            Messages
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Direct recruiter conversations and interview updates
-          </p>
+    <div className="relative shrink-0">
+      {showPhoto ? (
+        <img
+          src={resolved}
+          alt={person.name}
+          onError={() => setFailedUrl(resolved)}
+          className={`${dim} rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700`}
+        />
+      ) : (
+        <div
+          className={`${dim} flex items-center justify-center rounded-full bg-[#0E2239] font-display font-extrabold text-white dark:bg-[#F25C19]`}
+        >
+          {getInitials(person.name)}
         </div>
+      )}
+      <span
+        title={person.isOnline ? 'Online recently' : 'Active profile'}
+        className={`absolute right-0 bottom-0 block h-3 w-3 rounded-full ring-2 ring-white dark:ring-[#161b26] ${
+          person.isOnline
+            ? 'bg-emerald-500'
+            : 'bg-slate-300 dark:bg-slate-600'
+        }`}
+      />
+    </div>
+  );
+}
+
+export function MessagesPage() {
+  const user = useMileHuntStore((s) => s.user);
+  const showToast = useMileHuntStore((s) => s.showToast);
+  const chatPeople = useMileHuntStore((s) => s.chatPeople);
+  const chatLiveCount = useMileHuntStore((s) => s.chatLiveCount);
+  const chatUnreadCount = useMileHuntStore((s) => s.chatUnreadCount);
+  const chatPeopleLoading = useMileHuntStore((s) => s.chatPeopleLoading);
+  const chatPeopleError = useMileHuntStore((s) => s.chatPeopleError);
+  const fetchChatPeople = useMileHuntStore((s) => s.fetchChatPeople);
+
+  const [query, setQuery] = useState('');
+  const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
+  const [peerInfo, setPeerInfo] = useState<ChatConversationResponse['peer'] | null>(
+    null
+  );
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [convLoading, setConvLoading] = useState(false);
+  const [convError, setConvError] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
+  const endRef = useRef<HTMLDivElement | null>(null);
+  const prevMsgCountRef = useRef(0);
+  const convReqSeqRef = useRef(0);
+
+  const liveCountDisplay = chatLiveCount ?? chatPeople.filter((p) => p.isLiveProfile).length;
+
+  const filteredPeople = useMemo(() => {
+    const trimmed = query.trim().toLowerCase();
+    if (!trimmed) return chatPeople;
+    return chatPeople.filter((p) => {
+      return (
+        p.name.toLowerCase().includes(trimmed) ||
+        p.city.toLowerCase().includes(trimmed) ||
+        p.headline.toLowerCase().includes(trimmed) ||
+        getRoleLabel(p.role).toLowerCase().includes(trimmed)
+      );
+    });
+  }, [chatPeople, query]);
+
+  const loadConversation = useCallback(
+    async (peerId: string, silent = false) => {
+      const reqId = ++convReqSeqRef.current;
+      try {
+        const data = await api.get<ChatConversationResponse>(
+          `/api/chat/conversations/${encodeURIComponent(peerId)}`
+        );
+        if (reqId !== convReqSeqRef.current) return;
+        setPeerInfo(data.peer);
+        setMessages(data.messages);
+        setConvError(null);
+        setConvLoading(false);
+        void fetchChatPeople({ silent: true });
+      } catch (err) {
+        if (reqId !== convReqSeqRef.current) return;
+        if (!silent) {
+          setConvLoading(false);
+          setConvError(
+            err instanceof ApiError
+              ? err.message
+              : 'Could not load this conversation.'
+          );
+        }
+      }
+    },
+    [fetchChatPeople]
+  );
+
+  const openAndFetchConversation = useCallback(
+    (peerId: string) => {
+      setConvLoading(true);
+      setConvError(null);
+      void loadConversation(peerId);
+    },
+    [loadConversation]
+  );
+
+  // Initial load of live people
+  useEffect(() => {
+    void fetchChatPeople();
+  }, [fetchChatPeople]);
+
+  // Gentle auto-refresh for live list & active thread while tab is visible
+  useEffect(() => {
+    const interval = window.setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      void fetchChatPeople({ silent: true });
+      if (selectedPeerId) {
+        void loadConversation(selectedPeerId, true);
+      }
+    }, POLL_INTERVAL_MS);
+    return () => window.clearInterval(interval);
+  }, [fetchChatPeople, loadConversation, selectedPeerId]);
+
+  // Auto-scroll when new messages arrive
+  useEffect(() => {
+    if (messages.length > prevMsgCountRef.current) {
+      endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+    prevMsgCountRef.current = messages.length;
+  }, [messages.length]);
+
+  const handleOpenChat = (person: ChatPerson) => {
+    if (person.isSelf) return;
+    setSelectedPeerId(person.id);
+    setPeerInfo(null);
+    setMessages([]);
+    setConvLoading(true);
+    setConvError(null);
+    prevMsgCountRef.current = 0;
+    setDraft('');
+    void loadConversation(person.id);
+  };
+
+  const handleCloseChat = () => {
+    convReqSeqRef.current += 1;
+    setSelectedPeerId(null);
+    setPeerInfo(null);
+    setMessages([]);
+    setConvLoading(false);
+    setConvError(null);
+    prevMsgCountRef.current = 0;
+  };
+
+  const handleSend = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!selectedPeerId || sending) return;
+    const text = draft.trim();
+    if (!text) return;
+
+    setSending(true);
+    try {
+      const res = await api.post<{ message: ChatMessage }>(
+        `/api/chat/conversations/${encodeURIComponent(selectedPeerId)}/messages`,
+        { body: text }
+      );
+      setMessages((prev) => [...prev, res.message]);
+      setDraft('');
+      void fetchChatPeople({ silent: true });
+    } catch (err) {
+      showToast(
+        err instanceof ApiError
+          ? err.message
+          : 'Could not send message. Please try again.',
+        'error'
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const activePersonSummary = chatPeople.find((p) => p.id === selectedPeerId);
+  const displayPeer = peerInfo ?? (activePersonSummary
+    ? {
+        id: activePersonSummary.id,
+        name: activePersonSummary.name,
+        role: activePersonSummary.role,
+        city: activePersonSummary.city,
+        headline: activePersonSummary.headline,
+        photoUrl: activePersonSummary.photoUrl,
+        verified: activePersonSummary.verified,
+        isOnline: activePersonSummary.isOnline,
+      }
+    : null);
+
+  return (
+    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-16 sm:px-6 md:py-8 animate-fade-up">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h1 className="font-display text-2xl font-extrabold text-[#0E2239] sm:text-3xl">
+                Chat
+              </h1>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300">
+                <span className="relative flex h-2 w-2">
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
+                </span>
+                {liveCountDisplay} live
+              </span>
+              {chatUnreadCount > 0 && (
+                <span className="rounded-full bg-[#F25C19] px-2 py-0.5 text-[11px] font-bold text-white">
+                  {chatUnreadCount} unread
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500 sm:text-sm">
+              Connect directly with live members on MileHunt
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            void fetchChatPeople();
+            if (selectedPeerId) openAndFetchConversation(selectedPeerId);
+          }}
+          disabled={chatPeopleLoading}
+          className="font-nav inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] disabled:opacity-60"
+        >
+          <RefreshCw
+            className={`h-3.5 w-3.5 ${chatPeopleLoading ? 'animate-spin' : ''}`}
+          />
+          <span>Refresh</span>
+        </button>
       </div>
 
-      <section className="mh-card mt-6 flex flex-col items-center rounded-3xl px-6 py-12 text-center sm:py-16">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#DCE8F2]/70 text-[#0E2239] dark:bg-slate-800 dark:text-[#F25C19]">
-          <MessageCircle className="h-8 w-8" />
-        </div>
-        <h2 className="mt-5 font-display text-lg font-extrabold text-[#0E2239] sm:text-xl">
-          No messages yet
-        </h2>
-        <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-500">
-          Real-time recruiter chat is not connected yet. Once messaging is
-          enabled, replies from verified hiring teams and interview scheduling
-          updates will appear here.
-        </p>
+      {/* Split Layout: Live People List (left) + Active Conversation (right) */}
+      <div className="mt-5 grid gap-4 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+        {/* People List Panel */}
+        <section
+          aria-label="Live people"
+          className={`mh-card flex flex-col overflow-hidden rounded-3xl ${
+            selectedPeerId ? 'hidden md:flex' : 'flex'
+          } md:h-[580px]`}
+        >
+          <div className="border-b border-[#E2E8F0] p-3.5 dark:border-[#262e3d]">
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search live people..."
+                className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 pr-3 pl-9 text-sm text-[#0E2239] placeholder:text-slate-400 focus:border-[#F25C19] focus:bg-white focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
+              />
+            </div>
+          </div>
 
-        <div className="mt-6 flex w-full max-w-sm flex-col gap-2.5 sm:flex-row sm:justify-center">
-          <button
-            type="button"
-            onClick={() => navigate('/jobs')}
-            className="btn-orange font-nav inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold shadow-sm"
-          >
-            <Briefcase className="h-4 w-4" />
-            <span>Browse Jobs</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(secondaryPath)}
-            className="font-nav inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-5 py-2.5 text-sm font-semibold text-[#0E2239] hover:border-[#0E2239]"
-          >
-            <Send className="h-4 w-4 text-[#F25C19]" />
-            <span>{secondaryLabel}</span>
-          </button>
-        </div>
-      </section>
+          <div className="flex-1 overflow-y-auto p-2">
+            {chatPeopleLoading && chatPeople.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 py-14 text-center">
+                <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
+                <p className="text-xs font-medium text-slate-500">
+                  Loading live people...
+                </p>
+              </div>
+            ) : chatPeopleError && chatPeople.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+                <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                  {chatPeopleError}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void fetchChatPeople()}
+                  className="cursor-pointer rounded-full border border-[#E2E8F0] bg-white px-4 py-1.5 text-xs font-semibold text-[#0E2239]"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : filteredPeople.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
+                <Users className="h-8 w-8 text-slate-300 dark:text-slate-600" />
+                <p className="text-sm font-bold text-[#0E2239]">
+                  {query.trim() ? 'No matches found' : 'No live people yet'}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {query.trim()
+                    ? 'Try a different name, city, or role.'
+                    : 'Verified members who join MileHunt will appear here.'}
+                </p>
+              </div>
+            ) : (
+              <ul className="space-y-1.5">
+                {filteredPeople.map((person) => {
+                  const isSelected = selectedPeerId === person.id;
+                  return (
+                    <li
+                      key={person.id}
+                      className={`flex items-center justify-between gap-3 rounded-2xl border p-3 transition ${
+                        isSelected
+                          ? 'border-[#F25C19]/40 bg-[#F25C19]/5 dark:border-[#F25C19]/40 dark:bg-[#F25C19]/10'
+                          : 'border-transparent hover:border-[#E2E8F0] hover:bg-[#F8FAFC] dark:hover:border-[#262e3d] dark:hover:bg-[#1b2230]'
+                      }`}
+                    >
+                      <div className="flex min-w-0 flex-1 items-center gap-3">
+                        <PersonAvatar person={person} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate text-sm font-bold text-[#0E2239]">
+                              {person.name}
+                            </p>
+                            {person.verified && (
+                              <BadgeCheck
+                                className="h-3.5 w-3.5 shrink-0 text-emerald-500"
+                                aria-label="Verified"
+                              />
+                            )}
+                            {person.unreadCount > 0 && (
+                              <span className="inline-flex h-4 min-w-[16px] shrink-0 items-center justify-center rounded-full bg-[#F25C19] px-1 text-[10px] font-bold text-white">
+                                {person.unreadCount}
+                              </span>
+                            )}
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                            <span
+                              className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${getRoleBadgeClasses(
+                                person.role
+                              )}`}
+                            >
+                              {getRoleLabel(person.role)}
+                            </span>
+                            <span className="truncate text-[11px] text-slate-500">
+                              {person.city || 'India'}
+                            </span>
+                          </div>
+                          {person.lastMessage ? (
+                            <p className="mt-1 truncate text-[11px] text-slate-500">
+                              {person.lastMessageFromMe ? 'You: ' : ''}
+                              {person.lastMessage}
+                              {person.lastMessageAt
+                                ? ` · ${formatLastSeenTime(person.lastMessageAt)}`
+                                : ''}
+                            </p>
+                          ) : person.headline ? (
+                            <p className="mt-1 truncate text-[11px] text-slate-500">
+                              {person.headline}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+
+                      {person.isSelf ? (
+                        <span className="shrink-0 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] font-semibold text-slate-500 dark:border-[#262e3d] dark:bg-slate-800 dark:text-slate-300">
+                          You
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenChat(person)}
+                          className="btn-orange font-nav inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold shadow-xs transition active:scale-[0.97]"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          <span>Chat</span>
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        {/* Conversation Panel */}
+        <section
+          aria-label="Conversation"
+          className={`mh-card flex min-h-[460px] flex-col overflow-hidden rounded-3xl md:h-[580px] ${
+            selectedPeerId ? 'flex' : 'hidden md:flex'
+          }`}
+        >
+          {!selectedPeerId || !displayPeer ? (
+            <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-[#DCE8F2]/60 text-[#0E2239] dark:bg-slate-800 dark:text-[#F25C19]">
+                <MessageCircle className="h-8 w-8" />
+              </div>
+              <h2 className="mt-4 font-display text-lg font-extrabold text-[#0E2239]">
+                Select someone to chat
+              </h2>
+              <p className="mt-1.5 max-w-xs text-xs leading-relaxed text-slate-500 sm:text-sm">
+                Tap the <strong>Chat</strong> button next to any live member to
+                start a real-time direct conversation.
+              </p>
+            </div>
+          ) : (
+            <>
+              {/* Thread Header */}
+              <div className="flex items-center gap-3 border-b border-[#E2E8F0] px-4 py-3 dark:border-[#262e3d]">
+                <button
+                  type="button"
+                  onClick={handleCloseChat}
+                  aria-label="Back to people list"
+                  className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#0E2239] md:hidden"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
+                <PersonAvatar person={displayPeer} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="truncate font-display text-sm font-extrabold text-[#0E2239] sm:text-base">
+                      {displayPeer.name}
+                    </h2>
+                    {displayPeer.verified && (
+                      <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-500" />
+                    )}
+                  </div>
+                  <p className="truncate text-[11px] text-slate-500">
+                    {displayPeer.isOnline ? (
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                        Online
+                      </span>
+                    ) : (
+                      'Active profile'
+                    )}
+                    {' · '}
+                    {getRoleLabel(displayPeer.role)}
+                    {displayPeer.city ? ` · ${displayPeer.city}` : ''}
+                  </p>
+                </div>
+              </div>
+
+              {/* Messages List */}
+              <div className="flex-1 space-y-2.5 overflow-y-auto bg-[#F8FAFC]/60 px-4 py-4 dark:bg-[#0f141c]/60">
+                {convLoading ? (
+                  <div className="flex h-full items-center justify-center py-12">
+                    <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
+                  </div>
+                ) : convError ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-3 py-12 text-center">
+                    <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                      {convError}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => openAndFetchConversation(selectedPeerId)}
+                      className="cursor-pointer rounded-full border border-[#E2E8F0] bg-white px-4 py-1.5 text-xs font-semibold text-[#0E2239]"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : messages.length === 0 ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-2 py-12 text-center">
+                    <MessageCircle className="h-8 w-8 text-slate-300 dark:text-slate-600" />
+                    <p className="text-sm font-bold text-[#0E2239]">
+                      Say hello to {displayPeer.name}
+                    </p>
+                    <p className="max-w-xs text-xs text-slate-500">
+                      Your messages are private and stored securely.
+                    </p>
+                  </div>
+                ) : (
+                  messages.map((msg) => {
+                    const isMine = msg.senderId === user?.id;
+                    return (
+                      <div
+                        key={msg.id}
+                        className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
+                      >
+                        <div
+                          className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-xs sm:max-w-[75%] ${
+                            isMine
+                              ? 'rounded-br-md bg-[#0E2239] text-white dark:bg-[#F25C19]'
+                              : 'rounded-bl-md border border-[#E2E8F0] bg-white text-[#0E2239] dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-100'
+                          }`}
+                        >
+                          <p className="break-words whitespace-pre-wrap">
+                            {msg.body}
+                          </p>
+                          <p
+                            className={`mt-1 text-right text-[10px] ${
+                              isMine
+                                ? 'text-white/70'
+                                : 'text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            {formatMessageTime(msg.createdAt)}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+                <div ref={endRef} />
+              </div>
+
+              {/* Composer */}
+              <form
+                onSubmit={(e) => void handleSend(e)}
+                className="flex items-end gap-2 border-t border-[#E2E8F0] bg-white p-3 dark:border-[#262e3d] dark:bg-[#161b26]"
+              >
+                <textarea
+                  rows={1}
+                  value={draft}
+                  maxLength={MAX_MESSAGE_LENGTH}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.shiftKey) {
+                      e.preventDefault();
+                      void handleSend();
+                    }
+                  }}
+                  placeholder={`Message ${displayPeer.name}...`}
+                  className="max-h-28 flex-1 resize-none rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-sm text-[#0E2239] placeholder:text-slate-400 focus:border-[#F25C19] focus:bg-white focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
+                />
+                <button
+                  type="submit"
+                  disabled={!draft.trim() || sending}
+                  aria-label="Send message"
+                  className="btn-orange inline-flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full shadow-xs transition active:scale-[0.95] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {sending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Send className="h-4 w-4" />
+                  )}
+                </button>
+              </form>
+            </>
+          )}
+        </section>
+      </div>
     </main>
   );
 }

@@ -118,6 +118,7 @@ function AppShell() {
   const theme = useMileHuntStore((s) => s.theme);
   const restoreSession = useMileHuntStore((s) => s.restoreSession);
   const fetchPublicConfig = useMileHuntStore((s) => s.fetchPublicConfig);
+  const fetchLiveStats = useMileHuntStore((s) => s.fetchLiveStats);
   const fetchJobs = useMileHuntStore((s) => s.fetchJobs);
 
   useEffect(() => {
@@ -128,10 +129,11 @@ function AppShell() {
   useEffect(() => {
     void restoreSession();
     void fetchPublicConfig();
+    void fetchLiveStats();
     if (pathname !== '/jobs') {
       void fetchJobs();
     }
-  }, [restoreSession, fetchPublicConfig, fetchJobs]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [restoreSession, fetchPublicConfig, fetchLiveStats, fetchJobs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });

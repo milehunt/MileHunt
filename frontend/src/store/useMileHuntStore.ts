@@ -8,6 +8,8 @@ import type {
   ApplicationItem,
   AuthUser,
   Candidate,
+  ChatPeopleResponse,
+  ChatPerson,
   Job,
   JobModerationStatus,
   JobPagination,
@@ -159,6 +161,12 @@ interface MileHuntState {
   liveStatsLoading: boolean;
   liveStatsError: string | null;
 
+  chatPeople: ChatPerson[];
+  chatLiveCount: number | null;
+  chatUnreadCount: number;
+  chatPeopleLoading: boolean;
+  chatPeopleError: string | null;
+
   drawerJobId: number | null;
   statsModalKey: StatsModalKey | null;
   plansModalOpen: boolean;
@@ -194,6 +202,7 @@ interface MileHuntState {
 
   fetchPublicConfig: () => Promise<void>;
   fetchLiveStats: () => Promise<void>;
+  fetchChatPeople: (options?: { silent?: boolean }) => Promise<void>;
   fetchOAuthProviders: () => Promise<void>;
   fetchPlans: () => Promise<void>;
   fetchMyPlan: () => Promise<void>;
@@ -339,6 +348,11 @@ const USER_SCOPED_RESET = {
   isMobileMenuOpen: false,
   isNotificationsOpen: false,
   seenNotificationIds: [] as string[],
+  chatPeople: [] as ChatPerson[],
+  chatLiveCount: null as number | null,
+  chatUnreadCount: 0,
+  chatPeopleLoading: false,
+  chatPeopleError: null as string | null,
 };
 
 let jobsReqSeq = 0;
@@ -456,6 +470,12 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   liveStatsLoading: false,
   liveStatsError: null,
 
+  chatPeople: [],
+  chatLiveCount: null,
+  chatUnreadCount: 0,
+  chatPeopleLoading: false,
+  chatPeopleError: null,
+
   drawerJobId: null,
   statsModalKey: null,
   plansModalOpen: false,
@@ -497,7 +517,10 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         seenNotificationIds: readSeenNotifications(user.id),
       });
 
-      const tasks: Promise<void>[] = [get().fetchProfile()];
+      const tasks: Promise<void>[] = [
+        get().fetchProfile(),
+        get().fetchChatPeople({ silent: true }),
+      ];
       if (user.role === 'seeker') {
         tasks.push(get().fetchSavedJobs(), get().fetchApplications());
       } else if (user.role === 'recruiter') {
@@ -531,7 +554,11 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       seenNotificationIds: readSeenNotifications(user.id),
     });
 
-    const tasks: Promise<void>[] = [get().fetchProfile(), get().fetchMyPlan()];
+    const tasks: Promise<void>[] = [
+      get().fetchProfile(),
+      get().fetchMyPlan(),
+      get().fetchChatPeople({ silent: true }),
+    ];
     if (user.role === 'seeker') {
       tasks.push(get().fetchSavedJobs(), get().fetchApplications());
     } else if (user.role === 'recruiter') {
@@ -575,6 +602,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       get().fetchProfile(),
       get().fetchMyPlan(),
       get().fetchLiveStats(),
+      get().fetchChatPeople({ silent: true }),
     ];
     if (user.role === 'seeker') {
       tasks.push(get().fetchSavedJobs(), get().fetchApplications());
@@ -676,6 +704,30 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         liveStatsLoading: false,
         liveStatsError: getErrorMessage(err, 'Unable to load live stats'),
       });
+    }
+  },
+
+  fetchChatPeople: async ({ silent = false } = {}) => {
+    if (!get().isAuthenticated) return;
+    if (!silent) {
+      set({ chatPeopleLoading: true, chatPeopleError: null });
+    }
+    try {
+      const data = await api.get<ChatPeopleResponse>('/api/chat/people');
+      set({
+        chatPeople: data.people,
+        chatLiveCount: data.liveCount,
+        chatUnreadCount: data.totalUnread,
+        chatPeopleLoading: false,
+        chatPeopleError: null,
+      });
+    } catch (err) {
+      if (!silent) {
+        set({
+          chatPeopleLoading: false,
+          chatPeopleError: getErrorMessage(err, 'Unable to load live people'),
+        });
+      }
     }
   },
 

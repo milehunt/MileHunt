@@ -253,3 +253,49 @@ export interface ToastMessage {
   message: string;
   type: 'success' | 'error';
 }
+
+export interface ChatPerson {
+  id: string;
+  name: string;
+  role: UserRole;
+  city: string;
+  headline: string;
+  photoUrl: string;
+  verified: boolean;
+  isSelf: boolean;
+  isLiveProfile: boolean;
+  isOnline: boolean;
+  unreadCount: number;
+  lastMessage: string | null;
+  lastMessageFromMe: boolean;
+  lastMessageAt: string | null;
+}
+
+export interface ChatMessage {
+  id: string;
+  senderId: string;
+  recipientId: string;
+  body: string;
+  readAt: string | null;
+  createdAt: string;
+}
+
+export interface ChatPeopleResponse {
+  liveCount: number;
+  totalUnread: number;
+  people: ChatPerson[];
+}
+
+export interface ChatConversationResponse {
+  peer: {
+    id: string;
+    name: string;
+    role: UserRole;
+    city: string;
+    headline: string;
+    photoUrl: string;
+    verified: boolean;
+    isOnline: boolean;
+  };
+  messages: ChatMessage[];
+}

@@ -8,6 +8,7 @@ import type { AuthRateLimitOptions } from './middleware/rateLimit.js';
 import { createAdminRouter } from './routes/admin.js';
 import { createApplicationsRouter } from './routes/applications.js';
 import { createAuthRouter } from './routes/auth.js';
+import { createChatRouter } from './routes/chat.js';
 import { createContactRouter } from './routes/contact.js';
 import { createJobsRouter } from './routes/jobs.js';
 import { createOAuthRouter } from './routes/oauth.js';
@@ -66,6 +67,7 @@ export function createApp(options: CreateAppOptions = {}) {
 
   app.use('/api/auth', createAuthRouter(options.authRateLimit));
   app.use('/api/auth', createOAuthRouter());
+  app.use('/api/chat', createChatRouter());
   app.use('/api/payments', createPaymentsRouter());
   app.use('/api/contact', createContactRouter(options.authRateLimit));
   app.use('/api/stats', createStatsRouter());

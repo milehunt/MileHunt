@@ -164,6 +164,7 @@ describe('MileHunt Store - API Client Integration', () => {
         })
       )
       .mockResolvedValueOnce(mockJsonResponse({ profile: { name: 'Aarav Sharma', skills: [] } }))
+      .mockResolvedValueOnce(mockJsonResponse({ liveCount: 2, totalUnread: 0, people: [] }))
       .mockResolvedValueOnce(mockJsonResponse({ items: [], savedJobIds: [] }))
       .mockResolvedValueOnce(mockJsonResponse({ items: [] }));
 

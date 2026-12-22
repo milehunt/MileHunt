@@ -74,6 +74,7 @@ model User {
   tokenVersion  Int        @default(0)
   plan          PlanCode   @default(free)
   planExpiresAt DateTime?
+  lastSeenAt    DateTime?
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
@@ -83,6 +84,8 @@ model User {
   applications        Application[]
   shortlists          RecruiterShortlist[] @relation("RecruiterShortlists")
   shortlistedBy       RecruiterShortlist[] @relation("ShortlistedSeeker")
+  sentMessages        Message[]            @relation("SentMessages")
+  receivedMessages    Message[]            @relation("ReceivedMessages")
   passwordResetTokens PasswordResetToken[]
   emailOtps           EmailOtp[]
   oauthAccounts       OAuthAccount[]
@@ -276,4 +279,18 @@ model ContactMessage {
   subject   String
   message   String
   createdAt DateTime @default(now())
+}
+
+model Message {
+  id          String    @id @default(cuid())
+  senderId    String
+  sender      User      @relation("SentMessages", fields: [senderId], references: [id], onDelete: Cascade)
+  recipientId String
+  recipient   User      @relation("ReceivedMessages", fields: [recipientId], references: [id], onDelete: Cascade)
+  body        String
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([senderId, recipientId, createdAt])
+  @@index([recipientId, readAt])
 }

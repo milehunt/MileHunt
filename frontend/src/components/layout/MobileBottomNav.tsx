@@ -73,7 +73,14 @@ export function MobileBottomNav() {
   const setPlansModalOpen = useMileHuntStore((s) => s.setPlansModalOpen);
   const logout = useMileHuntStore((s) => s.logout);
   const showToast = useMileHuntStore((s) => s.showToast);
+  const liveStats = useMileHuntStore((s) => s.liveStats);
+  const chatLiveCount = useMileHuntStore((s) => s.chatLiveCount);
   const { unreadCount } = useNotificationsData();
+
+  const livePeopleCount =
+    isAuthenticated && chatLiveCount !== null
+      ? chatLiveCount
+      : (liveStats?.counts.liveProfiles ?? 0);
 
   const isDark = theme === 'dark';
   const resolvedPhoto = photoUrl ? resolveApiUrl(photoUrl) : '';
@@ -522,13 +529,25 @@ export function MobileBottomNav() {
           <button
             type="button"
             onClick={handleChat}
+            aria-label={
+              livePeopleCount > 0
+                ? `Chat (${livePeopleCount} live)`
+                : 'Chat'
+            }
             aria-current={isChatActive ? 'page' : undefined}
             className={baseTabClass}
           >
-            <MessageCircle
-              className={iconClass(isChatActive)}
-              strokeWidth={isChatActive ? 2.4 : 1.9}
-            />
+            <span className="relative flex h-6 w-6 items-center justify-center">
+              <MessageCircle
+                className={iconClass(isChatActive)}
+                strokeWidth={isChatActive ? 2.4 : 1.9}
+              />
+              {livePeopleCount > 0 && (
+                <span className="absolute -top-1 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[9px] leading-none font-bold text-white ring-2 ring-white dark:ring-[#161b26]">
+                  {livePeopleCount > 99 ? '99+' : livePeopleCount}
+                </span>
+              )}
+            </span>
             <span className={labelClass(isChatActive)}>Chat</span>
           </button>
 
