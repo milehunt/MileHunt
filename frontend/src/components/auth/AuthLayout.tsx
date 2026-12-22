@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ShieldCheck, Sparkles } from 'lucide-react';
 import { Logo } from '../common/Logo';
 
 interface AuthLayoutProps {
@@ -54,18 +54,7 @@ export function AuthLayout({
           </svg>
 
           <div className="relative z-10">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-xs font-medium text-[#DCE8F2]">
-              <span className="font-nav tracking-wider uppercase">Formerly</span>
-              <span className="font-display font-bold line-through decoration-[#F25C19] decoration-2">
-                JobDekho
-              </span>
-              <ArrowRight className="h-3 w-3 text-[#F25C19]" />
-              <span className="font-display font-extrabold text-white">
-                Mile<span className="text-[#F25C19]">Hunt</span>
-              </span>
-            </div>
-
-            <div className="mt-6 inline-flex items-center gap-1.5 rounded-full bg-[#F25C19]/20 px-3 py-1 text-xs font-semibold text-[#FF6B1A]">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[#F25C19]/20 px-3 py-1 text-xs font-semibold text-[#FF6B1A]">
               <Sparkles className="h-3.5 w-3.5" />
               <span>{badgeText}</span>
             </div>

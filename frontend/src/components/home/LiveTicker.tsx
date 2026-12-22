@@ -24,7 +24,7 @@ export function LiveTicker() {
     items.length > 0 ? items[index % items.length] : 'No live activity yet';
 
   return (
-    <div className="mt-3 flex justify-center">
+    <div className="mt-0 flex justify-center">
       <div className="inline-flex max-w-full items-center gap-2 rounded-full border border-[#DCE8F2] bg-[#F8FAFC] px-3.5 py-1 text-xs font-medium text-[#13294B]">
         <span className="relative flex h-2 w-2 shrink-0">
           <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#F25C19] opacity-75" />

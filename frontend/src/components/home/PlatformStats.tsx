@@ -121,7 +121,7 @@ export function PlatformStats() {
       : 'Click any card to inspect live data';
 
   return (
-    <div className="mx-auto mt-12 w-full max-w-5xl">
+    <div className="mx-auto mt-8 w-full max-w-5xl sm:mt-10">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
         <h2 className="font-nav text-xs font-semibold tracking-widest text-slate-500 uppercase">
           Platform Stats
@@ -145,28 +145,28 @@ export function PlatformStats() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
           {cards.map((card, idx) => (
             <button
               key={card.key}
               type="button"
               onClick={() => openStatsModal(card.key)}
-              className="mh-card mh-hover group flex w-full cursor-pointer items-center justify-between gap-3 rounded-2xl p-5 text-left"
+              className="mh-card mh-hover group relative flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl p-4 text-center sm:aspect-auto sm:min-h-[120px] lg:flex-row lg:items-center lg:justify-between lg:gap-3 lg:p-5 lg:text-left"
             >
-              <div className="flex items-center gap-3.5">
+              <div className="flex flex-col items-center gap-2.5 lg:flex-row lg:gap-3.5">
                 {renderIcon(card.key)}
                 <div>
-                  <p className="font-display text-2xl font-extrabold text-[#0E2239]">
+                  <p className="font-display text-2xl font-extrabold text-[#0E2239] sm:text-3xl lg:text-2xl">
                     {liveStatsLoading
                       ? '—'
                       : (counts[idx] ?? 0).toLocaleString('en-IN')}
                   </p>
-                  <p className="text-xs font-medium text-slate-500">
+                  <p className="mt-0.5 text-xs leading-snug font-medium text-slate-500">
                     {card.label}
                   </p>
                 </div>
               </div>
-              <ArrowUpRight className="h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#F25C19]" />
+              <ArrowUpRight className="absolute top-3 right-3 h-4 w-4 text-slate-300 transition group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-[#F25C19] lg:static lg:shrink-0" />
             </button>
           ))}
         </div>
