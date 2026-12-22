@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { HashRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ConfettiCanvas } from './components/common/ConfettiCanvas';
 import { ToastContainer } from './components/common/ToastContainer';
 import { CompareDock } from './components/jobs/CompareDock';
@@ -166,9 +166,9 @@ function AppShell() {
 
 export function App() {
   return (
-    <BrowserRouter>
+    <HashRouter>
       <AppShell />
-    </BrowserRouter>
+    </HashRouter>
   );
 }
 
