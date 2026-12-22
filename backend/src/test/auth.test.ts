@@ -156,6 +156,28 @@ describe('Phase 2 - Authentication & Authorization', () => {
 
       expect(res.status).toBe(201);
       expect(getSetCookies(res)[0]).toContain('Secure');
+      expect(getSetCookies(res)[0]).toContain('SameSite=Lax');
+    });
+
+    it('uses SameSite=None; Secure automatically for cross-site *.onrender.com production origins', async () => {
+      const prevOrigin = process.env.FRONTEND_ORIGIN;
+      process.env.NODE_ENV = 'production';
+      process.env.FRONTEND_ORIGIN = 'https://milehunt-jg26.onrender.com';
+      try {
+        const app = createApp();
+        const res = await request(app).post('/api/auth/register').send({
+          name: 'Render User',
+          email: 'render@example.com',
+          password: 'StrongPassword@123',
+          role: 'seeker',
+        });
+
+        expect(res.status).toBe(201);
+        expect(getSetCookies(res)[0]).toContain('Secure');
+        expect(getSetCookies(res)[0]).toContain('SameSite=None');
+      } finally {
+        process.env.FRONTEND_ORIGIN = prevOrigin;
+      }
     });
 
     it('rejects registration with role=admin', async () => {

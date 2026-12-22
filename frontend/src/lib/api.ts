@@ -73,11 +73,13 @@ export async function apiRequest<T>(
     const code = errObj?.code ?? `HTTP_${response.status}`;
     const message =
       errObj?.message ??
-      (response.status === 401
-        ? 'Please log in to continue.'
-        : response.status === 403
-          ? 'You do not have permission to perform this action.'
-          : `Request failed (${response.status})`);
+      (response.status === 404 && !API_BASE_URL && path.startsWith('/api/')
+        ? 'API URL is not configured (set VITE_API_URL to your backend URL and redeploy).'
+        : response.status === 401
+          ? 'Please log in to continue.'
+          : response.status === 403
+            ? 'You do not have permission to perform this action.'
+            : `Request failed (${response.status})`);
 
     if (response.status === 401 && !skipUnauthorizedHandler) {
       unauthorizedHandler?.();

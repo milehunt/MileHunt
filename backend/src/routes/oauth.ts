@@ -1,7 +1,12 @@
 import crypto from 'node:crypto';
 import type { OAuthProvider, UserRole } from '@prisma/client';
 import { Router, type Request, type Response } from 'express';
-import { hashPassword, setSessionCookie, signSessionToken } from '../lib/auth.js';
+import {
+  hashPassword,
+  resolveCookieSameSite,
+  setSessionCookie,
+  signSessionToken,
+} from '../lib/auth.js';
 import { getEnv } from '../lib/env.js';
 import { prisma } from '../lib/prisma.js';
 
@@ -80,10 +85,11 @@ function parseRequestedRole(raw: unknown): 'seeker' | 'recruiter' | null {
 
 function setOAuthStateCookie(res: Response, value: string): void {
   const env = getEnv();
+  const sameSite = resolveCookieSameSite();
   res.cookie(OAUTH_STATE_COOKIE, value, {
     httpOnly: true,
-    secure: env.NODE_ENV === 'production',
-    sameSite: 'lax',
+    secure: env.NODE_ENV === 'production' || sameSite === 'none',
+    sameSite,
     maxAge: OAUTH_STATE_TTL_MS,
     path: '/',
   });
@@ -91,10 +97,11 @@ function setOAuthStateCookie(res: Response, value: string): void {
 
 function clearOAuthStateCookie(res: Response): void {
   const env = getEnv();
+  const sameSite = resolveCookieSameSite();
   res.clearCookie(OAUTH_STATE_COOKIE, {
     httpOnly: true,
-    secure: env.NODE_ENV === 'production',
-    sameSite: 'lax',
+    secure: env.NODE_ENV === 'production' || sameSite === 'none',
+    sameSite,
     path: '/',
   });
 }

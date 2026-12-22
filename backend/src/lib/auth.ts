@@ -98,12 +98,26 @@ export function verifySessionToken(token: string): SessionPayload {
   };
 }
 
+export function resolveCookieSameSite(): 'lax' | 'strict' | 'none' {
+  const env = getEnv();
+  if (env.COOKIE_SAME_SITE) return env.COOKIE_SAME_SITE;
+  if (
+    env.NODE_ENV === 'production' &&
+    env.FRONTEND_ORIGIN.startsWith('https://') &&
+    env.FRONTEND_ORIGIN.includes('.onrender.com')
+  ) {
+    return 'none';
+  }
+  return 'lax';
+}
+
 export function getSessionCookieOptions(): CookieOptions {
   const env = getEnv();
+  const sameSite = resolveCookieSameSite();
   return {
     httpOnly: true,
-    secure: env.NODE_ENV === 'production',
-    sameSite: 'lax',
+    secure: env.NODE_ENV === 'production' || sameSite === 'none',
+    sameSite,
     maxAge: parseDurationToMs(env.JWT_EXPIRES_IN),
     path: '/',
   };

@@ -13,6 +13,7 @@ const envSchema = z.object({
     .min(16, 'JWT_SECRET must be at least 16 characters long'),
   JWT_EXPIRES_IN: z.string().default('7d'),
   COOKIE_NAME: z.string().min(1).default('milehunt_token'),
+  COOKIE_SAME_SITE: z.enum(['lax', 'strict', 'none']).optional(),
   AUTH_RATE_LIMIT_WINDOW_MS: z.coerce
     .number()
     .int()
