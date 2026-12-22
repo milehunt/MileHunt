@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Download, Loader2, Plus, Search, Users } from 'lucide-react';
+import { Download, Loader2, Lock, Plus, Search, Users } from 'lucide-react';
 import { resolveApiUrl } from '../lib/api';
-import { useMileHuntStore } from '../store/useMileHuntStore';
+import { canUseChat, useMileHuntStore } from '../store/useMileHuntStore';
 
 const APP_STATUSES = [
   'Applied',
@@ -19,6 +19,11 @@ export function RecruiterDashboardPage() {
   const [activeJobId, setActiveJobId] = useState<number | null>(null);
 
   const recruiterJobs = useMileHuntStore((s) => s.recruiterJobs);
+  const user = useMileHuntStore((s) => s.user);
+  const selectedPlan = useMileHuntStore((s) => s.selectedPlan);
+  const currentPlan = useMileHuntStore((s) => s.currentPlan);
+  const openChatPaywall = useMileHuntStore((s) => s.openChatPaywall);
+  const canChat = canUseChat(user, selectedPlan, currentPlan);
   const recruiterJobsLoading = useMileHuntStore((s) => s.recruiterJobsLoading);
   const recruiterJobsError = useMileHuntStore((s) => s.recruiterJobsError);
   const fetchRecruiterJobs = useMileHuntStore((s) => s.fetchRecruiterJobs);
@@ -401,12 +406,22 @@ export function RecruiterDashboardPage() {
                   >
                     {shortlisted ? 'Shortlisted ✓' : 'Shortlist Candidate'}
                   </button>
-                  <a
-                    href={`mailto:${c.email}`}
-                    className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0E2239] hover:bg-[#F8FAFC]"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (!canChat) {
+                        openChatPaywall();
+                        return;
+                      }
+                      navigate(`/messages?peer=${encodeURIComponent(c.id)}`);
+                    }}
+                    className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0E2239] hover:bg-[#F8FAFC] dark:border-[#262e3d] dark:bg-[#161b26] dark:text-slate-100"
                   >
-                    Contact
-                  </a>
+                    {!canChat && (
+                      <Lock className="h-3.5 w-3.5 text-amber-500" />
+                    )}
+                    <span>Contact</span>
+                  </button>
                 </div>
               </div>
             );

@@ -118,6 +118,40 @@ function writeStoredSelectedPlan(
   }
 }
 
+export const PAID_EMPLOYER_PLAN_IDS = new Set([
+  'employer-growth',
+  'employer-pro',
+  'employer-enterprise',
+]);
+
+export const PAID_SEEKER_PLAN_IDS = new Set([
+  'seeker-career-boost',
+  'seeker-premium-elite',
+  'seeker-placement-plus',
+]);
+
+export function canUseChat(
+  user: AuthUser | null,
+  selectedPlan: SelectedPlanState | null,
+  currentPlan?: PlanCode
+): boolean {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+  if (user.role === 'recruiter') {
+    return (
+      currentPlan === 'recruiter_pass' ||
+      Boolean(selectedPlan && PAID_EMPLOYER_PLAN_IDS.has(selectedPlan.id))
+    );
+  }
+  if (user.role === 'seeker') {
+    return (
+      currentPlan === 'seeker_pass' ||
+      Boolean(selectedPlan && PAID_SEEKER_PLAN_IDS.has(selectedPlan.id))
+    );
+  }
+  return false;
+}
+
 const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   autoApproveJobs: true,
   maintenanceMode: false,
@@ -255,6 +289,7 @@ interface MileHuntState {
   drawerJobId: number | null;
   statsModalKey: StatsModalKey | null;
   plansModalOpen: boolean;
+  isChatPaywallOpen: boolean;
   compareModalOpen: boolean;
   commandPaletteOpen: boolean;
   postJobModalOpen: boolean;
@@ -380,6 +415,8 @@ interface MileHuntState {
   openStatsModal: (key: StatsModalKey) => void;
   closeStatsModal: () => void;
   setPlansModalOpen: (open: boolean) => void;
+  openChatPaywall: () => void;
+  closeChatPaywall: () => void;
   setCompareModalOpen: (open: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setPostJobModalOpen: (open: boolean) => void;
@@ -445,6 +482,7 @@ const USER_SCOPED_RESET = {
   compareModalOpen: false,
   drawerJobId: null,
   postJobModalOpen: false,
+  isChatPaywallOpen: false,
   isMobileMenuOpen: false,
   isNotificationsOpen: false,
   seenNotificationIds: [] as string[],
@@ -583,6 +621,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   drawerJobId: null,
   statsModalKey: null,
   plansModalOpen: false,
+  isChatPaywallOpen: false,
   compareModalOpen: false,
   commandPaletteOpen: false,
   postJobModalOpen: false,
@@ -1797,6 +1836,8 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   openStatsModal: (key) => set({ statsModalKey: key }),
   closeStatsModal: () => set({ statsModalKey: null }),
   setPlansModalOpen: (plansModalOpen) => set({ plansModalOpen }),
+  openChatPaywall: () => set({ isChatPaywallOpen: true }),
+  closeChatPaywall: () => set({ isChatPaywallOpen: false }),
   setCompareModalOpen: (compareModalOpen) => set({ compareModalOpen }),
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setPostJobModalOpen: (postJobModalOpen) => set({ postJobModalOpen }),
