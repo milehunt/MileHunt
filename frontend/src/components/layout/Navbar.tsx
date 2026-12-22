@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, LogOut, Menu, MessageCircle, Moon, Search, Sun, X } from 'lucide-react';
+import { Bell, Crown, LogOut, Menu, MessageCircle, Moon, Search, Sun, X } from 'lucide-react';
 import { Logo } from '../common/Logo';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
@@ -209,8 +209,29 @@ export function Navbar() {
           </button>
         </div>
 
-        {/* Right: ⌘K Search + Locked Role Badge + Auth Controls */}
-        <div className="flex items-center gap-2.5">
+        {/* Right: Golden Pro + ⌘K Search + Theme + Chat + Bell + Auth Controls */}
+        <div className="flex items-center gap-2 md:gap-2.5">
+          {/* Golden Pro Button — Desktop */}
+          <button
+            type="button"
+            onClick={() => setPlansModalOpen(true)}
+            className="hidden shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-500 px-3.5 py-1.5 text-sm font-semibold text-slate-950 shadow-sm transition hover:brightness-105 md:inline-flex"
+          >
+            <Crown className="h-3.5 w-3.5" />
+            <span>Pro</span>
+          </button>
+
+          {/* Golden Pro Button — Mobile (compact, left of Search icon) */}
+          <button
+            type="button"
+            onClick={() => setPlansModalOpen(true)}
+            aria-label="Open Subscription Plans"
+            className="inline-flex min-h-[32px] shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-full bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-500 px-2.5 py-1 text-xs font-semibold text-slate-950 shadow-sm transition hover:brightness-105 md:hidden"
+          >
+            <Crown className="h-3 w-3" />
+            <span>Pro</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}

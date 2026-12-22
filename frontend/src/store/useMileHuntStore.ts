@@ -72,6 +72,52 @@ const EMPTY_PROFILE: UserProfile = {
   },
 };
 
+export interface SelectedPlanState {
+  id: string;
+  name: string;
+  audience: 'employers' | 'seekers';
+  billingCycle: 'monthly' | 'annual';
+}
+
+function readStoredSelectedPlan(userId: string | null): SelectedPlanState | null {
+  if (!userId) return null;
+  try {
+    const raw = localStorage.getItem(`milehunt-selected-plan:${userId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<SelectedPlanState>;
+    if (
+      typeof parsed.id === 'string' &&
+      typeof parsed.name === 'string' &&
+      (parsed.audience === 'employers' || parsed.audience === 'seekers') &&
+      (parsed.billingCycle === 'monthly' || parsed.billingCycle === 'annual')
+    ) {
+      return parsed as SelectedPlanState;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredSelectedPlan(
+  userId: string | null,
+  plan: SelectedPlanState | null
+) {
+  if (!userId) return;
+  try {
+    if (!plan) {
+      localStorage.removeItem(`milehunt-selected-plan:${userId}`);
+    } else {
+      localStorage.setItem(
+        `milehunt-selected-plan:${userId}`,
+        JSON.stringify(plan)
+      );
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   autoApproveJobs: true,
   maintenanceMode: false,
@@ -193,6 +239,8 @@ interface MileHuntState {
   razorpayKeyId: string | null;
   currentPlan: PlanCode;
   currentPlanExpiresAt: string | null;
+  selectedPlan: SelectedPlanState | null;
+  selectSubscriptionPlan: (plan: SelectedPlanState) => void;
 
   liveStats: LivePlatformStats | null;
   liveStatsLoading: boolean;
@@ -392,6 +440,7 @@ const USER_SCOPED_RESET = {
   adminError: null,
   currentPlan: 'free' as PlanCode,
   currentPlanExpiresAt: null,
+  selectedPlan: null as SelectedPlanState | null,
   compareJobIds: [] as number[],
   compareModalOpen: false,
   drawerJobId: null,
@@ -519,6 +568,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   razorpayKeyId: null,
   currentPlan: 'free',
   currentPlanExpiresAt: null,
+  selectedPlan: null,
 
   liveStats: null,
   liveStatsLoading: false,
@@ -569,6 +619,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         authLoading: false,
         mode: user.role === 'recruiter' ? 'recruiter' : 'seeker',
         seenNotificationIds: readSeenNotifications(user.id),
+        selectedPlan: readStoredSelectedPlan(user.id),
       });
 
       const tasks: Promise<void>[] = [
@@ -606,6 +657,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       authLoading: false,
       mode: user.role === 'recruiter' ? 'recruiter' : 'seeker',
       seenNotificationIds: readSeenNotifications(user.id),
+      selectedPlan: readStoredSelectedPlan(user.id),
     });
 
     const tasks: Promise<void>[] = [
@@ -823,6 +875,14 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         oauthProvidersLoaded: true,
       });
     }
+  },
+
+  selectSubscriptionPlan: (plan) => {
+    const userId = get().user?.id ?? null;
+    writeStoredSelectedPlan(userId, plan);
+    set({ selectedPlan: plan });
+    const cycleLabel = plan.billingCycle === 'annual' ? 'Annual' : 'Monthly';
+    get().showToast(`${plan.name} (${cycleLabel}) selected!`);
   },
 
   fetchPlans: async () => {

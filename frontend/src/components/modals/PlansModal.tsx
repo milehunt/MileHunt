@@ -1,55 +1,164 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Check, Loader2, X } from 'lucide-react';
+import { Briefcase, Check, X } from 'lucide-react';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
-import type { PlanDefinition } from '../../types';
 
-interface RazorpayHandlerResponse {
-  razorpay_order_id: string;
-  razorpay_payment_id: string;
-  razorpay_signature: string;
+type PlanAudience = 'employers' | 'seekers';
+type BillingCycle = 'monthly' | 'annual';
+
+interface TierPlan {
+  id: string;
+  name: string;
+  subtitle?: string;
+  monthlyPriceInr: number;
+  annualMonthlyInr: number;
+  annualTotalInr?: number;
+  isCustom?: boolean;
+  mostPopular?: boolean;
+  features: string[];
+  ctaLabel: string;
+  isContactSales?: boolean;
 }
 
-interface RazorpayWindow extends Window {
-  Razorpay?: new (options: Record<string, unknown>) => {
-    open: () => void;
-    on: (event: string, handler: (err: unknown) => void) => void;
-  };
-}
+const EMPLOYER_PLANS: TierPlan[] = [
+  {
+    id: 'employer-free',
+    name: 'Free Starter',
+    subtitle: 'For small trials',
+    monthlyPriceInr: 0,
+    annualMonthlyInr: 0,
+    features: [
+      '15 Days Validity',
+      'Up to 25 Applicant Views',
+      'No Resume Access',
+      '1 User',
+      'Email Support',
+    ],
+    ctaLabel: 'Start Free',
+  },
+  {
+    id: 'employer-growth',
+    name: 'Growth',
+    monthlyPriceInr: 499,
+    annualMonthlyInr: 399,
+    annualTotalInr: 4788,
+    mostPopular: true,
+    features: [
+      '30 Days Validity',
+      'Unlimited Applicant Views',
+      '30 CV Unlocks / mo',
+      '1 Featured Job',
+      '2 Users',
+      'Email & Chat Support',
+    ],
+    ctaLabel: 'Choose Growth',
+  },
+  {
+    id: 'employer-pro',
+    name: 'Pro',
+    monthlyPriceInr: 1499,
+    annualMonthlyInr: 1199,
+    annualTotalInr: 14388,
+    features: [
+      '45 Days Validity',
+      'Unlimited Applicant Views',
+      '150 CV Unlocks / mo',
+      '5 Featured Jobs',
+      '5 Users',
+      'Dedicated Manager',
+    ],
+    ctaLabel: 'Choose Pro',
+  },
+  {
+    id: 'employer-enterprise',
+    name: 'Enterprise',
+    subtitle: 'or Custom pricing',
+    monthlyPriceInr: 3999,
+    annualMonthlyInr: 3199,
+    isCustom: true,
+    features: [
+      '60 Days Validity',
+      'Unlimited Applicant Views',
+      '500+ CV Unlocks / mo',
+      'Priority Placement',
+      'Unlimited Users',
+      'Dedicated Manager + API',
+    ],
+    ctaLabel: 'Contact Sales',
+    isContactSales: true,
+  },
+];
 
-function loadRazorpayScript(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if ((window as RazorpayWindow).Razorpay) {
-      resolve(true);
-      return;
-    }
-    const existing = document.querySelector(
-      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
-    ) as HTMLScriptElement | null;
-    if (existing) {
-      if (existing.dataset.failed === 'true') {
-        existing.remove();
-      } else {
-        existing.addEventListener('load', () => resolve(true), { once: true });
-        existing.addEventListener('error', () => {
-          existing.dataset.failed = 'true';
-          resolve(false);
-        }, { once: true });
-        return;
-      }
-    }
-    const script = document.createElement('script');
-    script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-    script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => {
-      script.dataset.failed = 'true';
-      script.remove();
-      resolve(false);
-    };
-    document.body.appendChild(script);
-  });
-}
+const SEEKER_PLANS: TierPlan[] = [
+  {
+    id: 'seeker-free',
+    name: 'Free Starter',
+    subtitle: 'For individual job seekers',
+    monthlyPriceInr: 0,
+    annualMonthlyInr: 0,
+    features: [
+      'Create 1 Professional CV / Profile',
+      'Apply up to 5 jobs per month',
+      'Standard Search & Filter',
+      'Basic Profile Visibility',
+      'Email Support',
+    ],
+    ctaLabel: 'Get Started',
+  },
+  {
+    id: 'seeker-career-boost',
+    name: 'Career Boost',
+    subtitle: 'For active job hunters',
+    monthlyPriceInr: 249,
+    annualMonthlyInr: 199,
+    annualTotalInr: 2388,
+    mostPopular: true,
+    features: [
+      'Unlimited Job Applications',
+      'Priority Application Review',
+      'Featured Candidate Tag (30 Days)',
+      'Profile View Notifications',
+      'AI Resume Reviewer & Cover Letter Builder',
+      'Direct Chat with Hiring Managers',
+    ],
+    ctaLabel: 'Upgrade Now',
+  },
+  {
+    id: 'seeker-premium-elite',
+    name: 'Premium Elite',
+    subtitle: 'Maximum visibility & mentorship',
+    monthlyPriceInr: 599,
+    annualMonthlyInr: 479,
+    annualTotalInr: 5748,
+    features: [
+      'Everything in Career Boost',
+      '1-on-1 Mock Interview Session',
+      'Top-tier Profile Placement to Recruiters',
+      'Access to Exclusive / Hidden Jobs',
+      'Salary Insights & Benchmark Reports',
+      'Dedicated Career Advisory Support',
+    ],
+    ctaLabel: 'Choose Premium',
+  },
+  {
+    id: 'seeker-placement-plus',
+    name: 'Placement Plus',
+    subtitle: 'Full career acceleration program',
+    monthlyPriceInr: 1299,
+    annualMonthlyInr: 1039,
+    annualTotalInr: 12468,
+    features: [
+      'Everything in Premium Elite',
+      'Guaranteed Recruiter Direct Referrals',
+      'Professional Resume Makeover',
+      'LinkedIn Profile Optimization',
+      'Mock Interviews & Skill Assessments',
+      'Priority WhatsApp & Call Support',
+    ],
+    ctaLabel: 'Choose Placement Plus',
+  },
+];
 
 export function PlansModal() {
   const open = useMileHuntStore((s) => s.plansModalOpen);
@@ -62,251 +171,304 @@ function PlansModalContent() {
   const setOpen = useMileHuntStore((s) => s.setPlansModalOpen);
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
   const user = useMileHuntStore((s) => s.user);
-  const plans = useMileHuntStore((s) => s.plans);
-  const plansLoading = useMileHuntStore((s) => s.plansLoading);
-  const plansError = useMileHuntStore((s) => s.plansError);
-  const paymentsConfigured = useMileHuntStore((s) => s.paymentsConfigured);
-  const razorpayKeyId = useMileHuntStore((s) => s.razorpayKeyId);
-  const currentPlan = useMileHuntStore((s) => s.currentPlan);
-  const fetchPlans = useMileHuntStore((s) => s.fetchPlans);
-  const fetchMyPlan = useMileHuntStore((s) => s.fetchMyPlan);
-  const createPaymentOrder = useMileHuntStore((s) => s.createPaymentOrder);
-  const verifyPayment = useMileHuntStore((s) => s.verifyPayment);
+  const selectedPlan = useMileHuntStore((s) => s.selectedPlan);
+  const selectSubscriptionPlan = useMileHuntStore(
+    (s) => s.selectSubscriptionPlan
+  );
   const showToast = useMileHuntStore((s) => s.showToast);
 
-  const [busyPlan, setBusyPlan] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const isAdmin = isAuthenticated && user?.role === 'admin';
+  const isRecruiter = isAuthenticated && user?.role === 'recruiter';
+
+  const [adminAudience, setAdminAudience] = useState<PlanAudience>('employers');
+  const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
+
+  const activeAudience: PlanAudience = isAdmin
+    ? adminAudience
+    : isRecruiter
+      ? 'employers'
+      : 'seekers';
+
+  const plans = activeAudience === 'employers' ? EMPLOYER_PLANS : SEEKER_PLANS;
 
   useEffect(() => {
-    void fetchPlans();
-    if (isAuthenticated) {
-      void fetchMyPlan();
-    }
-  }, [isAuthenticated, fetchPlans, fetchMyPlan]);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
 
-  const isTestMode = Boolean(razorpayKeyId?.startsWith('rzp_test_'));
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [setOpen]);
 
-  const handleSelectPlan = async (plan: PlanDefinition) => {
-    setError(null);
-    if (plan.code === 'free') {
+  const handlePlanAction = (plan: TierPlan) => {
+    if (plan.isContactSales) {
       setOpen(false);
+      navigate('/contact');
       return;
     }
+
     if (!isAuthenticated || !user) {
       setOpen(false);
-      showToast('Please log in to subscribe to a plan.', 'error');
+      showToast('Please log in to select a subscription plan.', 'error');
       navigate('/login');
       return;
     }
-    if (!paymentsConfigured) {
-      setError('Razorpay payments are not configured on the server yet.');
-      return;
-    }
 
-    setBusyPlan(plan.code);
-    try {
-      const sdkReady = await loadRazorpayScript();
-      if (!sdkReady || !(window as RazorpayWindow).Razorpay) {
-        setError('Could not load Razorpay Checkout. Check your connection.');
-        return;
-      }
-
-      const order = await createPaymentOrder(plan.code);
-      const RazorpayCtor = (window as RazorpayWindow).Razorpay!;
-
-      const checkout = new RazorpayCtor({
-        key: order.keyId,
-        amount: order.amountPaise,
-        currency: order.currency,
-        name: 'MileHunt',
-        description: `${order.plan.name} (${order.plan.interval})`,
-        order_id: order.orderId,
-        prefill: {
-          name: user.name,
-          email: user.email,
-        },
-        theme: { color: '#F25C19' },
-        handler: async (response: RazorpayHandlerResponse) => {
-          try {
-            await verifyPayment(response);
-            setOpen(false);
-          } catch (err) {
-            setError(
-              err instanceof Error
-                ? err.message
-                : 'Payment signature verification failed.'
-            );
-          }
-        },
-      });
-
-      checkout.on('payment.failed', () => {
-        setError('Payment failed or was cancelled.');
-      });
-      checkout.open();
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to start payment checkout.'
-      );
-    } finally {
-      setBusyPlan(null);
-    }
+    selectSubscriptionPlan({
+      id: plan.id,
+      name: plan.name,
+      audience: activeAudience,
+      billingCycle,
+    });
   };
 
-  return (
+  const modal = (
     <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Subscription Plans"
       onClick={() => setOpen(false)}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E2239]/45 p-4 backdrop-blur-xs"
+      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-[#0E2239]/50 p-3 backdrop-blur-xs sm:p-5 dark:bg-black/70"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="mh-card flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl animate-fade-up"
+        className="animate-fade-up flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-[#262e3d] dark:bg-[#0f141c]"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] px-6 py-4">
-          <div>
-            <h2 className="font-display text-xl font-extrabold text-[#0E2239]">
-              MileHunt Plans
-            </h2>
-            <p className="text-xs text-slate-500">
-              {paymentsConfigured
-                ? isTestMode
-                  ? 'Secure payments via Razorpay (Test Mode)'
-                  : 'Secure payments via Razorpay'
-                : 'Payments are not configured on the server yet.'}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            aria-label="Close plans"
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        {error && (
-          <div
-            role="alert"
-            className="mx-6 mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs font-semibold text-rose-700"
-          >
-            {error}
-          </div>
-        )}
-
-        <div className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-6 sm:grid-cols-3">
-          {plansLoading ? (
-            <div className="col-span-full flex flex-col items-center gap-2 py-8 text-center">
-              <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
-              <p className="text-xs font-medium text-slate-500">
-                Loading plans...
+        {/* Top Header Row */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 sm:px-7 dark:border-[#262e3d] dark:bg-[#161b26]">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-[#4F46E5] dark:bg-indigo-500/15 dark:text-indigo-400">
+              <Briefcase className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="font-display text-lg font-extrabold text-[#0E2239] sm:text-xl dark:text-white">
+                Subscription Plans
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {activeAudience === 'employers'
+                  ? 'Employer hiring plans built for growing teams'
+                  : 'Career acceleration plans for job seekers'}
               </p>
             </div>
-          ) : plansError ? (
-            <div className="col-span-full flex flex-col items-center gap-3 py-8 text-center">
-              <p className="text-xs font-semibold text-rose-700">{plansError}</p>
-              <button
-                type="button"
-                onClick={() => void fetchPlans()}
-                className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0E2239] hover:border-[#0E2239]"
+          </div>
+
+          <div className="flex items-center gap-3">
+            {/* Admin-only segmented toggle */}
+            {isAdmin && (
+              <div
+                role="tablist"
+                aria-label="Plan audience"
+                className="inline-flex rounded-full border border-slate-200 bg-slate-100 p-1 dark:border-[#262e3d] dark:bg-[#0f141c]"
               >
-                Retry
-              </button>
-            </div>
-          ) : plans.length === 0 ? (
-            <div className="col-span-full py-8 text-center text-xs font-medium text-slate-500">
-              No plans available right now.
-            </div>
-          ) : (
-            plans.map((plan) => {
-              const isCurrent = currentPlan === plan.code;
-              const isPopular = plan.code === 'seeker_pass';
-              const isBusy = busyPlan === plan.code;
-              const roleMismatch =
-                isAuthenticated &&
-                user &&
-                ((plan.code === 'seeker_pass' && user.role !== 'seeker') ||
-                  (plan.code === 'recruiter_pass' && user.role !== 'recruiter'));
-              return (
-                <div
-                  key={plan.code}
-                  className={`flex flex-col justify-between rounded-2xl p-5 ${
-                    isPopular
-                      ? 'border-2 border-[#F25C19] bg-[#F25C19]/[0.03] shadow-sm'
-                      : 'border border-[#E2E8F0] bg-white'
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={adminAudience === 'employers'}
+                  onClick={() => setAdminAudience('employers')}
+                  className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                    adminAudience === 'employers'
+                      ? 'bg-[#4F46E5] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-[#0E2239] dark:text-slate-300 dark:hover:text-white'
                   }`}
                 >
-                  <div>
-                    {isPopular && (
-                      <span className="rounded-full bg-[#F25C19] px-2 py-0.5 text-[10px] font-bold text-white uppercase">
-                        Most Popular
+                  Employers
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={adminAudience === 'seekers'}
+                  onClick={() => setAdminAudience('seekers')}
+                  className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                    adminAudience === 'seekers'
+                      ? 'bg-[#4F46E5] text-white shadow-xs'
+                      : 'text-slate-600 hover:text-[#0E2239] dark:text-slate-300 dark:hover:text-white'
+                  }`}
+                >
+                  Job Seekers
+                </button>
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              aria-label="Close plans"
+              className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-slate-100 text-slate-600 transition hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Content */}
+        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-6 sm:px-7">
+          {/* Billing Cycle Toggle */}
+          <div className="mb-8 flex flex-wrap items-center justify-center gap-3">
+            <span
+              className={`text-sm font-semibold transition ${
+                billingCycle === 'monthly'
+                  ? 'text-[#0E2239] dark:text-white'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              Monthly
+            </span>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={billingCycle === 'annual'}
+              aria-label="Toggle annual billing"
+              onClick={() =>
+                setBillingCycle((c) => (c === 'monthly' ? 'annual' : 'monthly'))
+              }
+              className={`relative inline-flex h-7 w-13 cursor-pointer items-center rounded-full transition-colors ${
+                billingCycle === 'annual'
+                  ? 'bg-[#4F46E5]'
+                  : 'bg-slate-300 dark:bg-slate-700'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform ${
+                  billingCycle === 'annual' ? 'translate-x-7' : 'translate-x-1'
+                }`}
+              />
+            </button>
+
+            <span
+              className={`text-sm font-semibold transition ${
+                billingCycle === 'annual'
+                  ? 'text-[#0E2239] dark:text-white'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              Annual
+            </span>
+
+            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+              Save 20%
+            </span>
+          </div>
+
+          {/* 4-Card Responsive Grid */}
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {plans.map((plan) => {
+              const price =
+                billingCycle === 'annual'
+                  ? plan.annualMonthlyInr
+                  : plan.monthlyPriceInr;
+              const isCurrent =
+                isAuthenticated &&
+                selectedPlan?.id === plan.id &&
+                selectedPlan?.billingCycle === billingCycle;
+
+              return (
+                <div
+                  key={plan.id}
+                  className={`relative flex h-full flex-col rounded-2xl p-5 transition ${
+                    plan.mostPopular
+                      ? 'border-2 border-[#4F46E5] bg-indigo-50/30 shadow-md shadow-indigo-500/10 dark:border-indigo-400 dark:bg-[#161b26] dark:shadow-indigo-500/10'
+                      : 'border border-slate-200 bg-white shadow-xs dark:border-[#262e3d] dark:bg-[#161b26]'
+                  }`}
+                >
+                  {plan.mostPopular && (
+                    <span className="absolute -top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-[#4F46E5] px-3 py-0.5 text-[10px] font-bold tracking-wide text-white shadow-xs dark:bg-indigo-500">
+                      Most Popular
+                    </span>
+                  )}
+
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="font-display text-lg font-extrabold text-[#0E2239] dark:text-white">
+                        {plan.name}
+                      </h3>
+                      {plan.subtitle && (
+                        <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                          {plan.subtitle}
+                        </p>
+                      )}
+                    </div>
+                    {isCurrent && (
+                      <span className="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
+                        Current Plan
                       </span>
                     )}
-                    <h3
-                      className={`${isPopular ? 'mt-2' : ''} font-display text-base font-bold text-[#0E2239]`}
-                    >
-                      {plan.name}
-                    </h3>
-                    <p
-                      className={`mt-1 font-display text-2xl font-extrabold ${
-                        isPopular ? 'text-[#F25C19]' : 'text-[#0E2239]'
-                      }`}
-                    >
-                      ₹{plan.priceInr}{' '}
-                      <span className="text-xs font-normal text-slate-500">
-                        {plan.interval}
-                      </span>
-                    </p>
-                    <p className="mt-2 text-xs text-slate-600">
-                      {plan.description}
-                    </p>
-                    <ul className="mt-3 space-y-1.5 text-[11px] text-slate-600">
-                      {plan.benefits.map((b) => (
-                        <li key={b} className="flex items-start gap-1.5">
-                          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
-                          <span>{b}</span>
-                        </li>
-                      ))}
-                    </ul>
                   </div>
+
+                  {/* Price Block */}
+                  <div className="mt-4">
+                    <div className="flex flex-wrap items-baseline gap-1">
+                      <span className="font-display text-2xl font-extrabold text-[#0E2239] dark:text-white">
+                        {plan.isCustom
+                          ? `Custom / ₹${price.toLocaleString('en-IN')}+`
+                          : `₹${price.toLocaleString('en-IN')}`}
+                      </span>
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                        / month
+                      </span>
+                    </div>
+                    {billingCycle === 'annual' && price > 0 ? (
+                      <p className="mt-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                        {plan.annualTotalInr
+                          ? `Billed annually (₹${plan.annualTotalInr.toLocaleString('en-IN')} / yr)`
+                          : 'Billed annually'}
+                      </p>
+                    ) : (
+                      <p className="mt-1 text-[11px] text-transparent select-none">
+                        &nbsp;
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Features List */}
+                  <ul className="mt-5 flex-1 space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
+                    {plan.features.map((feature) => (
+                      <li key={feature} className="flex items-start gap-2">
+                        <Check
+                          className={`mt-0.5 h-4 w-4 shrink-0 ${
+                            plan.mostPopular
+                              ? 'text-[#4F46E5] dark:text-indigo-400'
+                              : 'text-emerald-600 dark:text-emerald-400'
+                          }`}
+                        />
+                        <span className="leading-snug">{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {/* Bottom-aligned CTA */}
                   <button
                     type="button"
-                    disabled={
-                      isCurrent ||
-                      isBusy ||
-                      Boolean(roleMismatch) ||
-                      (plan.code !== 'free' && !paymentsConfigured)
-                    }
-                    onClick={() => void handleSelectPlan(plan)}
-                    className={`mt-5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${
-                      isPopular
-                        ? 'btn-orange font-nav'
-                        : plan.code === 'recruiter_pass'
-                          ? 'bg-[#0E2239] text-white hover:bg-[#13294B]'
-                          : 'border border-[#E2E8F0] text-[#0E2239] hover:bg-[#F8FAFC]'
+                    disabled={isCurrent}
+                    onClick={() => handlePlanAction(plan)}
+                    className={`mt-6 flex min-h-[42px] w-full cursor-pointer items-center justify-center rounded-xl px-4 text-xs font-bold transition active:scale-[0.98] disabled:cursor-default disabled:opacity-80 ${
+                      isCurrent
+                        ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                        : plan.mostPopular
+                          ? 'bg-[#4F46E5] text-white shadow-sm hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400'
+                          : 'border border-slate-300 bg-white text-[#0E2239] hover:border-[#4F46E5] hover:text-[#4F46E5] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100 dark:hover:border-indigo-400 dark:hover:text-indigo-300'
                     }`}
                   >
-                    {isBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                    <span>
-                      {isCurrent
-                        ? 'Current Plan'
-                        : plan.code === 'free'
-                          ? 'Free Tier'
-                          : roleMismatch
-                            ? plan.code === 'seeker_pass'
-                              ? 'Seekers Only'
-                              : 'Recruiters Only'
-                            : `Upgrade to ${plan.name}`}
-                    </span>
+                    {isCurrent ? 'Current Plan' : plan.ctaLabel}
                   </button>
                 </div>
               );
-            })
-          )}
+            })}
+          </div>
         </div>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined'
+    ? createPortal(modal, document.body)
+    : modal;
 }
