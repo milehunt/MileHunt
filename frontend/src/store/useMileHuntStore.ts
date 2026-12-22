@@ -168,8 +168,11 @@ interface MileHuntState {
 
   appsBadgePopKey: number;
   toast: ToastMessage | null;
+  theme: 'light' | 'dark';
+  unreadMessagesCount: number;
 
   setMode: (mode: AppMode) => void;
+  toggleTheme: () => void;
   restoreSession: () => Promise<void>;
   login: (payload: LoginPayload) => Promise<AuthUser>;
   register: (payload: RegisterPayload) => Promise<RegisterResult>;
@@ -331,6 +334,21 @@ let jobsReqSeq = 0;
 let applicantsReqSeq = 0;
 let candidatesReqSeq = 0;
 
+function readStoredTheme(): 'light' | 'dark' {
+  try {
+    const value = localStorage.getItem('milehunt-theme');
+    return value === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
+function applyDocumentTheme(theme: 'light' | 'dark') {
+  if (typeof document === 'undefined') return;
+  document.documentElement.classList.toggle('dark', theme === 'dark');
+  document.documentElement.setAttribute('data-theme', theme);
+}
+
 export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   mode: 'seeker',
   user: null,
@@ -411,8 +429,20 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
 
   appsBadgePopKey: 0,
   toast: null,
+  theme: readStoredTheme(),
+  unreadMessagesCount: 0,
 
   setMode: (mode) => set({ mode }),
+  toggleTheme: () => {
+    const next: 'light' | 'dark' = get().theme === 'dark' ? 'light' : 'dark';
+    applyDocumentTheme(next);
+    try {
+      localStorage.setItem('milehunt-theme', next);
+    } catch {
+      // Ignore storage quota/privacy mode errors
+    }
+    set({ theme: next });
+  },
 
   restoreSession: async () => {
     set({ authLoading: true });

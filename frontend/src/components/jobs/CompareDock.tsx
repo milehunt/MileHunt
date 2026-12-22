@@ -16,7 +16,7 @@ export function CompareDock() {
   if (selectedJobs.length === 0) return null;
 
   return (
-    <div className="fixed bottom-4 left-1/2 z-40 w-full max-w-2xl -translate-x-1/2 px-3 animate-fade-up">
+    <div className="fixed bottom-20 left-1/2 z-40 w-full max-w-2xl -translate-x-1/2 px-3 md:bottom-4 animate-fade-up">
       <div className="mh-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border-[#0E2239]/20 px-4 py-3 shadow-2xl">
         <div className="flex flex-wrap items-center gap-2">
           {selectedJobs.map((job) => (

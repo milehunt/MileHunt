@@ -10,6 +10,7 @@ export function Logo() {
       >
         {/* Deep Navy Binoculars Silhouette */}
         <path
+          className="mh-logo-binoculars"
           d="M12 10C12 6.686 14.686 4 18 4H24C26.761 4 29 6.239 29 9V13H35V9C35 6.239 37.239 4 40 4H46C49.314 4 52 6.686 52 10L57 24C58.657 31.18 53.208 39 45.8 39C40.1 39 35.4 34.7 34.8 29H29.2C28.6 34.7 23.9 39 18.2 39C10.792 39 5.343 31.18 7 24L12 10Z"
           fill="#0E2239"
         />
@@ -26,7 +27,7 @@ export function Logo() {
           fill="#FFFFFF"
         />
       </svg>
-      <span className="font-display text-xl font-extrabold tracking-tight text-[#0E2239]">
+      <span className="font-display text-xl font-extrabold tracking-tight text-[#0E2239] dark:text-[#f1f5f9]">
         Mile<span className="text-[#F25C19]">Hunt</span>
       </span>
     </span>

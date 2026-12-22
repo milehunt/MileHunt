@@ -271,4 +271,22 @@ describe('MileHunt Store - API Client Integration', () => {
       expect.objectContaining({ method: 'POST', credentials: 'include' })
     );
   });
+
+  it('toggles light/dark theme, updates documentElement, and persists preference in localStorage', () => {
+    localStorage.clear();
+    document.documentElement.classList.remove('dark');
+    useMileHuntStore.setState({ theme: 'light' });
+
+    useMileHuntStore.getState().toggleTheme();
+    expect(useMileHuntStore.getState().theme).toBe('dark');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+    expect(localStorage.getItem('milehunt-theme')).toBe('dark');
+
+    useMileHuntStore.getState().toggleTheme();
+    expect(useMileHuntStore.getState().theme).toBe('light');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('light');
+    expect(localStorage.getItem('milehunt-theme')).toBe('light');
+  });
 });

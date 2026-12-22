@@ -181,15 +181,27 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
-            className="font-nav inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-white"
+            aria-label="Search jobs"
+            className="font-nav inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-2 text-xs font-medium text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-white sm:px-3 sm:py-1.5"
             title="Command Palette (⌘K)"
           >
-            <Search className="h-3.5 w-3.5 text-[#F25C19]" />
+            <Search className="h-4 w-4 text-[#F25C19] sm:h-3.5 sm:w-3.5" />
             <span className="hidden sm:inline">Search</span>
-            <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500">
+            <kbd className="hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 sm:inline">
               ⌘K
             </kbd>
           </button>
+
+          {/* Compact mobile Log in CTA when logged out */}
+          {!isAuthenticated && (
+            <button
+              type="button"
+              onClick={() => navigate('/login')}
+              className="font-nav cursor-pointer rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239] sm:hidden"
+            >
+              Log in
+            </button>
+          )}
 
           {/* Locked Role Pill + User Profile + Logout (when logged in) */}
           {isAuthenticated && user ? (
@@ -256,13 +268,15 @@ export function Navbar() {
             </div>
           )}
 
-          {/* Mobile Menu Button */}
+          {/* Mobile Menu Button (shown for logged-in users on mobile and all users on tablet) */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen((v) => !v)}
             aria-label="Toggle Menu"
             aria-expanded={mobileMenuOpen}
-            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#0E2239] lg:hidden"
+            className={`${
+              isAuthenticated ? 'flex' : 'hidden md:flex'
+            } h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#0E2239] lg:hidden`}
           >
             <Menu className="h-5 w-5" />
           </button>

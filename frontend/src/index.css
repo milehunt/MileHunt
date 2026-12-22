@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --navy: #0E2239;
@@ -7,15 +8,31 @@
   --orange-bright: #FF6B1A;
   --ice: #DCE8F2;
   --ice-bg: #F8FAFC;
+  --surface: #FFFFFF;
+  --surface-muted: #F8FAFC;
+  --border-color: #E2E8F0;
+  --text-primary: #0E2239;
+  --text-muted: #64748B;
+}
+
+html.dark {
+  --ice-bg: #0f141c;
+  --surface: #161b26;
+  --surface-muted: #1b2230;
+  --border-color: #262e3d;
+  --text-primary: #f1f5f9;
+  --text-muted: #94a3b8;
+  color-scheme: dark;
 }
 
 html,
 body {
   font-family: 'Inter', sans-serif;
-  background-color: #F8FAFC;
-  color: #0E2239;
+  background-color: var(--ice-bg);
+  color: var(--text-primary);
   -webkit-font-smoothing: antialiased;
   overflow-x: clip;
+  transition: background-color 200ms ease, color 200ms ease;
 }
 
 .font-display {
@@ -30,9 +47,15 @@ body {
 
 /* Architectural Crisp Card Surface */
 .mh-card {
-  background: #FFFFFF;
-  border: 1px solid #E2E8F0;
+  background: var(--surface);
+  border: 1px solid var(--border-color);
   box-shadow: 0 4px 20px -6px rgba(14, 34, 57, 0.06);
+  transition: background-color 200ms ease, border-color 200ms ease,
+    box-shadow 200ms ease;
+}
+
+html.dark .mh-card {
+  box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.55);
 }
 
 .mh-hover {
@@ -45,6 +68,151 @@ body {
   transform: translateY(-3px);
   border-color: #CBD5E1;
   box-shadow: 0 14px 32px -10px rgba(14, 34, 57, 0.12);
+}
+
+html.dark .mh-hover:hover {
+  border-color: #384459;
+  box-shadow: 0 16px 34px -12px rgba(0, 0, 0, 0.65);
+}
+
+/* Global Calm Dark Slate/Navy Surface & Typography Overrides */
+html.dark body,
+html.dark main {
+  background-color: #0f141c;
+  color: #f1f5f9;
+}
+
+html.dark header,
+html.dark footer {
+  background-color: rgba(22, 27, 38, 0.95);
+  border-color: #262e3d;
+}
+
+html.dark .bg-white,
+html.dark .bg-white\/95 {
+  background-color: #161b26;
+}
+
+html.dark .bg-\[\#F8FAFC\],
+html.dark .bg-slate-50 {
+  background-color: #1b2230;
+}
+
+html.dark .bg-slate-100 {
+  background-color: #212938;
+}
+
+html.dark .bg-slate-200 {
+  background-color: #2a3344;
+}
+
+html.dark .bg-\[\#DCE8F2\]:not([class*="dark:bg-"]),
+html.dark .bg-\[\#DCE8F2\]\/30:not([class*="dark:bg-"]),
+html.dark .bg-\[\#DCE8F2\]\/40:not([class*="dark:bg-"]),
+html.dark .bg-\[\#DCE8F2\]\/60:not([class*="dark:bg-"]),
+html.dark .bg-\[\#DCE8F2\]\/65:not([class*="dark:bg-"]),
+html.dark .bg-\[\#DCE8F2\]\/70:not([class*="dark:bg-"]),
+html.dark .bg-\[\#DCE8F2\]\/80:not([class*="dark:bg-"]) {
+  background-color: rgba(38, 54, 78, 0.65);
+}
+
+html.dark .border-\[\#E2E8F0\]:not([class*="dark:border-"]),
+html.dark .border-\[\#CBD5E1\]:not([class*="dark:border-"]),
+html.dark .border-slate-100:not([class*="dark:border-"]),
+html.dark .border-slate-200:not([class*="dark:border-"]),
+html.dark .border-\[\#DCE8F2\]:not([class*="dark:border-"]) {
+  border-color: #262e3d;
+}
+
+html.dark .divide-slate-100 > :not(:first-child) {
+  border-color: #262e3d;
+}
+
+html.dark .text-\[\#0E2239\]:not([class*="dark:text-"]) {
+  color: #f1f5f9;
+}
+
+html.dark .text-slate-700:not([class*="dark:text-"]),
+html.dark .text-slate-600:not([class*="dark:text-"]) {
+  color: #cbd5e1;
+}
+
+html.dark .text-slate-500:not([class*="dark:text-"]),
+html.dark .text-slate-400:not([class*="dark:text-"]) {
+  color: #94a3b8;
+}
+
+html.dark input,
+html.dark textarea,
+html.dark select {
+  color: #f1f5f9;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: #64748b;
+}
+
+html.dark select option {
+  background-color: #161b26;
+  color: #f1f5f9;
+}
+
+html.dark .mh-logo-binoculars {
+  fill: #e2e8f0;
+}
+
+html.dark .hover\:bg-white:hover,
+html.dark .hover\:bg-\[\#F8FAFC\]:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .hover\:bg-slate-200:hover {
+  background-color: #242d3d;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-rose-50\/70 {
+  background-color: rgba(159, 18, 57, 0.22);
+}
+
+html.dark .border-rose-200 {
+  border-color: rgba(244, 63, 94, 0.35);
+}
+
+html.dark .text-rose-700,
+html.dark .text-rose-800 {
+  color: #fda4af;
+}
+
+html.dark .bg-emerald-50 {
+  background-color: rgba(6, 95, 70, 0.25);
+}
+
+html.dark .border-emerald-200 {
+  border-color: rgba(52, 211, 153, 0.3);
+}
+
+html.dark .text-emerald-700 {
+  color: #6ee7b7;
+}
+
+html.dark .bg-amber-50 {
+  background-color: rgba(146, 64, 14, 0.24);
+}
+
+html.dark .border-amber-200 {
+  border-color: rgba(251, 191, 36, 0.3);
+}
+
+html.dark .text-amber-800 {
+  color: #fcd34d;
+}
+
+html.dark .tilt-card::after {
+  background: radial-gradient(
+    320px circle at var(--glint-x, 50%) var(--glint-y, 50%),
+    rgba(148, 163, 184, 0.14),
+    rgba(22, 27, 38, 0) 62%
+  );
 }
 
 /* Primary Flame Orange CTA */
