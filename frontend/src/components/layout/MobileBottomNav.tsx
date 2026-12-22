@@ -10,7 +10,6 @@ import {
   Info,
   LogOut,
   Mail,
-  Menu,
   Moon,
   Send,
   ShieldCheck,
@@ -66,7 +65,6 @@ export function MobileBottomNav() {
   const toggleTheme = useMileHuntStore((s) => s.toggleTheme);
   const isMobileMenuOpen = useMileHuntStore((s) => s.isMobileMenuOpen);
   const setMobileMenuOpen = useMileHuntStore((s) => s.setMobileMenuOpen);
-  const toggleMobileMenu = useMileHuntStore((s) => s.toggleMobileMenu);
   const isNotificationsOpen = useMileHuntStore((s) => s.isNotificationsOpen);
   const toggleNotifications = useMileHuntStore((s) => s.toggleNotifications);
   const setNotificationsOpen = useMileHuntStore((s) => s.setNotificationsOpen);
@@ -435,12 +433,12 @@ export function MobileBottomNav() {
         </div>
       )}
 
-      {/* Fixed 5-Item Mobile Bottom Navigation Bar */}
+      {/* Fixed 4-Item Mobile Bottom Navigation Bar */}
       <nav
         aria-label="Mobile Bottom Navigation"
         className="fixed inset-x-0 bottom-0 z-40 rounded-t-2xl border-t border-slate-200 bg-white/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_-8px_rgba(14,34,57,0.12)] backdrop-blur md:hidden dark:border-[#262e3d] dark:bg-[#161b26]/95 dark:shadow-[0_-6px_24px_-8px_rgba(0,0,0,0.55)]"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5 items-stretch px-1">
+        <div className="mx-auto grid max-w-lg grid-cols-4 items-stretch px-1">
           {/* 1. Home */}
           <button
             type="button"
@@ -469,7 +467,7 @@ export function MobileBottomNav() {
             <span className={labelClass(isApplyActive)}>Apply</span>
           </button>
 
-          {/* 3. Profile (middle tab) */}
+          {/* 3. Profile */}
           <button
             type="button"
             onClick={handleProfile}
@@ -530,28 +528,6 @@ export function MobileBottomNav() {
               )}
             </span>
             <span className={labelClass(isNotificationsOpen)}>Alerts</span>
-          </button>
-
-          {/* 5. Menu */}
-          <button
-            type="button"
-            onClick={toggleMobileMenu}
-            aria-label={isMobileMenuOpen ? 'Close menu' : 'Open menu'}
-            aria-expanded={isMobileMenuOpen}
-            className={baseTabClass}
-          >
-            {isMobileMenuOpen ? (
-              <X
-                className="h-5 w-5 shrink-0 text-[#F25C19]"
-                strokeWidth={2.4}
-              />
-            ) : (
-              <Menu
-                className="h-5 w-5 shrink-0 text-slate-500 dark:text-slate-400"
-                strokeWidth={1.9}
-              />
-            )}
-            <span className={labelClass(isMobileMenuOpen)}>Menu</span>
           </button>
         </div>
       </nav>

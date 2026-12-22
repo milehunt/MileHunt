@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, LogOut, Menu, Search } from 'lucide-react';
+import { Bell, LogOut, Menu, Search, X } from 'lucide-react';
 import { Logo } from '../common/Logo';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
@@ -36,6 +36,7 @@ export function Navbar() {
   const showToast = useMileHuntStore((s) => s.showToast);
   const mobileMenuOpen = useMileHuntStore((s) => s.isMobileMenuOpen);
   const setMobileMenuOpen = useMileHuntStore((s) => s.setMobileMenuOpen);
+  const toggleMobileMenu = useMileHuntStore((s) => s.toggleMobileMenu);
   const isNotificationsOpen = useMileHuntStore((s) => s.isNotificationsOpen);
   const toggleNotifications = useMileHuntStore((s) => s.toggleNotifications);
   const { unreadCount } = useNotificationsData();
@@ -299,15 +300,23 @@ export function Navbar() {
             </div>
           )}
 
-          {/* Tablet Menu Button (strictly hidden on phones <768px and desktop >=1024px) */}
+          {/* Mobile & Tablet Menu Button (right of Search; hidden on desktop >=1024px) */}
           <button
             type="button"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            aria-label="Toggle Menu"
+            onClick={toggleMobileMenu}
+            aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
             aria-expanded={mobileMenuOpen}
-            className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#0E2239] md:flex lg:hidden"
+            className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border transition lg:hidden ${
+              mobileMenuOpen
+                ? 'border-[#F25C19] bg-[#F25C19]/10 text-[#F25C19]'
+                : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0E2239] hover:border-[#0E2239]/30 hover:bg-white'
+            }`}
           >
-            <Menu className="h-5 w-5" />
+            {mobileMenuOpen ? (
+              <X className="h-5 w-5" />
+            ) : (
+              <Menu className="h-5 w-5" />
+            )}
           </button>
         </div>
       </nav>
