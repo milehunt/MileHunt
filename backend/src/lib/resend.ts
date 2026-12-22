@@ -8,14 +8,17 @@ export async function sendOtpEmail(params: {
   code: string;
 }): Promise<void> {
   const env = getEnv();
+  const apiKey =
+    env.RESEND_API_KEY ||
+    (env.SMTP_HOST === 'smtp.resend.com' ? env.SMTP_PASS : '');
 
-  if (!env.RESEND_API_KEY) {
+  if (!apiKey) {
     console.error('Resend error: RESEND_API_KEY is not configured');
     throw new AppError(502, 'EMAIL_SEND_FAILED', 'Could not send code');
   }
 
   try {
-    const resend = new Resend(env.RESEND_API_KEY);
+    const resend = new Resend(apiKey);
     const { error } = await resend.emails.send({
       from: env.EMAIL_FROM,
       to: params.to,
