@@ -165,6 +165,7 @@ interface MileHuntState {
   compareModalOpen: boolean;
   commandPaletteOpen: boolean;
   postJobModalOpen: boolean;
+  isMobileMenuOpen: boolean;
 
   appsBadgePopKey: number;
   toast: ToastMessage | null;
@@ -276,6 +277,8 @@ interface MileHuntState {
   setCompareModalOpen: (open: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setPostJobModalOpen: (open: boolean) => void;
+  setMobileMenuOpen: (open: boolean) => void;
+  toggleMobileMenu: () => void;
 
   showToast: (message: string, type?: 'success' | 'error') => void;
   hideToast: () => void;
@@ -426,6 +429,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   compareModalOpen: false,
   commandPaletteOpen: false,
   postJobModalOpen: false,
+  isMobileMenuOpen: false,
 
   appsBadgePopKey: 0,
   toast: null,
@@ -1441,6 +1445,9 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   setCompareModalOpen: (compareModalOpen) => set({ compareModalOpen }),
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setPostJobModalOpen: (postJobModalOpen) => set({ postJobModalOpen }),
+  setMobileMenuOpen: (isMobileMenuOpen) => set({ isMobileMenuOpen }),
+  toggleMobileMenu: () =>
+    set((s) => ({ isMobileMenuOpen: !s.isMobileMenuOpen })),
 
   showToast: (message, type = 'success') =>
     set({ toast: { id: Date.now(), message, type } }),

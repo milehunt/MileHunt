@@ -110,6 +110,7 @@ function AppShell() {
   const setCompareModalOpen = useMileHuntStore((s) => s.setCompareModalOpen);
   const setCommandPaletteOpen = useMileHuntStore((s) => s.setCommandPaletteOpen);
   const setPostJobModalOpen = useMileHuntStore((s) => s.setPostJobModalOpen);
+  const setMobileMenuOpen = useMileHuntStore((s) => s.setMobileMenuOpen);
   const platformSettings = useMileHuntStore((s) => s.platformSettings);
   const user = useMileHuntStore((s) => s.user);
   const theme = useMileHuntStore((s) => s.theme);
@@ -132,7 +133,8 @@ function AppShell() {
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [pathname]);
+    setMobileMenuOpen(false);
+  }, [pathname, setMobileMenuOpen]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -148,6 +150,7 @@ function AppShell() {
         setCompareModalOpen(false);
         setCommandPaletteOpen(false);
         setPostJobModalOpen(false);
+        setMobileMenuOpen(false);
       }
     };
     document.addEventListener('keydown', onKeyDown);
@@ -159,6 +162,7 @@ function AppShell() {
     setCompareModalOpen,
     setCommandPaletteOpen,
     setPostJobModalOpen,
+    setMobileMenuOpen,
   ]);
 
   return (

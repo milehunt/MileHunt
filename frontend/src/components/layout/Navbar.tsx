@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { LogOut, Menu, Search } from 'lucide-react';
 import { Logo } from '../common/Logo';
@@ -26,7 +25,6 @@ function getRolePillClasses(role: UserRole) {
 }
 
 export function Navbar() {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -34,6 +32,8 @@ export function Navbar() {
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
   const logout = useMileHuntStore((s) => s.logout);
   const showToast = useMileHuntStore((s) => s.showToast);
+  const mobileMenuOpen = useMileHuntStore((s) => s.isMobileMenuOpen);
+  const setMobileMenuOpen = useMileHuntStore((s) => s.setMobileMenuOpen);
 
   const savedCount = useMileHuntStore((s) => s.savedJobIds.length);
   const appsCount = useMileHuntStore((s) => s.applications.length);
@@ -94,6 +94,14 @@ export function Navbar() {
 
         {/* Center: Minimalist Space Grotesk Nav Links */}
         <div className="hidden items-center gap-7 lg:flex">
+          <button
+            type="button"
+            onClick={() => navigate('/')}
+            className={navLinkClass('/')}
+          >
+            Home
+          </button>
+
           <button
             type="button"
             onClick={() => navigate('/jobs')}
@@ -182,30 +190,19 @@ export function Navbar() {
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
             aria-label="Search jobs"
-            className="font-nav inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-2 text-xs font-medium text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-white sm:px-3 sm:py-1.5"
+            className="font-nav inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-2 text-xs font-medium text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-white md:px-3 md:py-1.5"
             title="Command Palette (⌘K)"
           >
-            <Search className="h-4 w-4 text-[#F25C19] sm:h-3.5 sm:w-3.5" />
-            <span className="hidden sm:inline">Search</span>
-            <kbd className="hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 sm:inline">
+            <Search className="h-4 w-4 text-[#F25C19] md:h-3.5 md:w-3.5" />
+            <span className="hidden md:inline">Search</span>
+            <kbd className="hidden rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-500 md:inline">
               ⌘K
             </kbd>
           </button>
 
-          {/* Compact mobile Log in CTA when logged out */}
-          {!isAuthenticated && (
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              className="font-nav cursor-pointer rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239] sm:hidden"
-            >
-              Log in
-            </button>
-          )}
-
-          {/* Locked Role Pill + User Profile + Logout (when logged in) */}
+          {/* Locked Role Pill + User Profile + Logout (when logged in, tablet/desktop only) */}
           {isAuthenticated && user ? (
-            <div className="hidden items-center gap-2 sm:flex">
+            <div className="hidden items-center gap-2 md:flex">
               {/* Non-clickable locked role pill */}
               <span
                 className={`font-nav hidden rounded-full px-3 py-1 text-xs font-semibold xl:inline-flex ${getRolePillClasses(
@@ -250,7 +247,7 @@ export function Navbar() {
               </button>
             </div>
           ) : (
-            <div className="hidden items-center gap-2 sm:flex">
+            <div className="hidden items-center gap-2 md:flex">
               <button
                 type="button"
                 onClick={() => navigate('/login')}
@@ -268,24 +265,22 @@ export function Navbar() {
             </div>
           )}
 
-          {/* Mobile Menu Button (shown for logged-in users on mobile and all users on tablet) */}
+          {/* Tablet Menu Button (strictly hidden on phones <768px and desktop >=1024px) */}
           <button
             type="button"
-            onClick={() => setMobileMenuOpen((v) => !v)}
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
             aria-label="Toggle Menu"
             aria-expanded={mobileMenuOpen}
-            className={`${
-              isAuthenticated ? 'flex' : 'hidden md:flex'
-            } h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#0E2239] lg:hidden`}
+            className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#0E2239] md:flex lg:hidden"
           >
             <Menu className="h-5 w-5" />
           </button>
         </div>
       </nav>
 
-      {/* Mobile Dropdown Menu */}
+      {/* Tablet Dropdown Menu (phones use the slide-up sheet in MobileBottomNav) */}
       {mobileMenuOpen && (
-        <div className="border-t border-[#E2E8F0] bg-white px-4 py-3 lg:hidden animate-fade-up">
+        <div className="hidden border-t border-[#E2E8F0] bg-white px-4 py-3 md:block lg:hidden animate-fade-up">
           {isAuthenticated && user && (
             <div className="mb-3 flex items-center justify-between rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5">
               <button
