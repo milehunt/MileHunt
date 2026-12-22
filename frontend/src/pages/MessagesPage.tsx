@@ -380,9 +380,9 @@ export function MessagesPage() {
     : null);
 
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-4 pb-6 sm:px-6 md:py-8 md:pb-16 animate-fade-up">
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-4 pb-6 sm:px-6 md:min-h-0 md:overflow-hidden md:py-5 animate-fade-up">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div>
             <div className="flex items-center gap-2.5">
@@ -425,11 +425,11 @@ export function MessagesPage() {
       </div>
 
       {/* Split Layout: Live People List (left) + Active Conversation (right) */}
-      <div className="mt-4 grid gap-4 md:mt-5 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+      <div className="mt-4 grid gap-4 md:mt-5 md:min-h-0 md:flex-1 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         {/* People List Panel */}
         <section
           aria-label="Live people"
-          className={`mh-card h-[calc(100dvh-250px)] min-h-[340px] max-h-[620px] flex-col overflow-hidden rounded-3xl md:h-[580px] md:max-h-none ${
+          className={`mh-card h-[calc(100dvh-250px)] min-h-[340px] max-h-[620px] flex-col overflow-hidden rounded-3xl md:h-full md:min-h-0 md:max-h-none ${
             selectedPeerId ? 'hidden md:flex' : 'flex'
           }`}
         >
@@ -564,7 +564,7 @@ export function MessagesPage() {
         {/* Conversation Panel */}
         <section
           aria-label="Conversation"
-          className={`mh-card h-[calc(100dvh-250px)] min-h-[380px] max-h-[640px] flex-col overflow-hidden rounded-3xl md:h-[580px] md:max-h-none ${
+          className={`mh-card h-[calc(100dvh-250px)] min-h-[380px] max-h-[640px] flex-col overflow-hidden rounded-3xl md:h-full md:min-h-0 md:max-h-none ${
             selectedPeerId ? 'flex' : 'hidden md:flex'
           }`}
         >

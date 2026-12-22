@@ -105,6 +105,7 @@ const AUTH_ROUTES = ['/login', '/register', '/forgot-password', '/reset-password
 function AppShell() {
   const { pathname } = useLocation();
   const isAuthPage = AUTH_ROUTES.includes(pathname);
+  const isMessagesPage = pathname === '/messages';
 
   const closeJobDrawer = useMileHuntStore((s) => s.closeJobDrawer);
   const closeStatsModal = useMileHuntStore((s) => s.closeStatsModal);
@@ -180,7 +181,7 @@ function AppShell() {
     <div
       className={`flex min-h-screen w-full flex-col ${
         !isAuthPage ? 'pb-24 md:pb-0' : ''
-      }`}
+      } ${isMessagesPage ? 'md:h-dvh md:overflow-hidden' : ''}`}
     >
       <ConfettiCanvas />
       {!isAuthPage && platformSettings.announcementBanner && (
@@ -275,7 +276,11 @@ function AppShell() {
         </Routes>
       </Suspense>
 
-      {!isAuthPage && <Footer />}
+      {!isAuthPage && (
+        <div className={isMessagesPage ? 'md:hidden' : undefined}>
+          <Footer />
+        </div>
+      )}
       {!isAuthPage && <NotificationsSheet />}
       {!isAuthPage && <MobileBottomNav />}
       {(pathname === '/jobs' || pathname === '/saved') && <CompareDock />}
