@@ -224,6 +224,7 @@ export type StatsModalKey =
   | 'post-feed';
 
 export interface StatsPopupEntry {
+  userId?: string;
   primary: string;
   secondary: string;
   badge: string;

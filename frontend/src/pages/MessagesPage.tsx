@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   BadgeCheck,
@@ -113,6 +114,7 @@ function PersonAvatar({ person, size = 'md' }: PersonAvatarProps) {
 }
 
 export function MessagesPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const user = useMileHuntStore((s) => s.user);
   const showToast = useMileHuntStore((s) => s.showToast);
   const chatPeople = useMileHuntStore((s) => s.chatPeople);
@@ -122,13 +124,20 @@ export function MessagesPage() {
   const chatPeopleError = useMileHuntStore((s) => s.chatPeopleError);
   const fetchChatPeople = useMileHuntStore((s) => s.fetchChatPeople);
 
+  const initialPeerParam = searchParams.get('peer');
+  const initialPeerId =
+    initialPeerParam && initialPeerParam !== user?.id ? initialPeerParam : null;
+  const initialPeerRef = useRef<string | null>(initialPeerId);
+
   const [query, setQuery] = useState('');
-  const [selectedPeerId, setSelectedPeerId] = useState<string | null>(null);
+  const [selectedPeerId, setSelectedPeerId] = useState<string | null>(
+    initialPeerId
+  );
   const [peerInfo, setPeerInfo] = useState<ChatConversationResponse['peer'] | null>(
     null
   );
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [convLoading, setConvLoading] = useState(false);
+  const [convLoading, setConvLoading] = useState(Boolean(initialPeerId));
   const [convError, setConvError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [contactWarning, setContactWarning] = useState<string | null>(null);
@@ -224,10 +233,15 @@ export function MessagesPage() {
     [loadConversation]
   );
 
-  // Initial load of live people
+  // Initial load of live people (+ deep-linked ?peer= thread if opened from Active Profiles modal)
   useEffect(() => {
     void fetchChatPeople();
-  }, [fetchChatPeople]);
+    if (initialPeerRef.current) {
+      const peerId = initialPeerRef.current;
+      initialPeerRef.current = null;
+      void loadConversation(peerId);
+    }
+  }, [fetchChatPeople, loadConversation]);
 
   // Gentle auto-refresh for live list & active thread while tab is visible
   useEffect(() => {
@@ -252,6 +266,7 @@ export function MessagesPage() {
   const handleOpenChat = (person: ChatPerson) => {
     if (person.isSelf) return;
     setSelectedPeerId(person.id);
+    setSearchParams({ peer: person.id }, { replace: true });
     setPeerInfo(null);
     setMessages([]);
     setConvLoading(true);
@@ -264,6 +279,7 @@ export function MessagesPage() {
   const handleCloseChat = () => {
     convReqSeqRef.current += 1;
     setSelectedPeerId(null);
+    setSearchParams({}, { replace: true });
     setPeerInfo(null);
     setMessages([]);
     setConvLoading(false);

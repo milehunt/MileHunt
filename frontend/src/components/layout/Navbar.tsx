@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, LogOut, Menu, Moon, Search, Sun, X } from 'lucide-react';
+import { Bell, LogOut, Menu, MessageCircle, Moon, Search, Sun, X } from 'lucide-react';
 import { Logo } from '../common/Logo';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
@@ -41,7 +41,13 @@ export function Navbar() {
   const toggleNotifications = useMileHuntStore((s) => s.toggleNotifications);
   const theme = useMileHuntStore((s) => s.theme);
   const toggleTheme = useMileHuntStore((s) => s.toggleTheme);
+  const liveStats = useMileHuntStore((s) => s.liveStats);
+  const chatLiveCount = useMileHuntStore((s) => s.chatLiveCount);
   const isDark = theme === 'dark';
+  const livePeopleCount =
+    isAuthenticated && chatLiveCount !== null
+      ? chatLiveCount
+      : (liveStats?.counts.liveProfiles ?? 0);
   const { unreadCount } = useNotificationsData();
 
   const savedCount = useMileHuntStore((s) => s.savedJobIds.length);
@@ -67,6 +73,16 @@ export function Navbar() {
       return;
     }
     navigate(path);
+  };
+
+  const handleChatNav = () => {
+    setMobileMenuOpen(false);
+    if (!isAuthenticated || !user) {
+      showToast('Please log in to access Chat', 'error');
+      navigate('/login');
+      return;
+    }
+    navigate('/messages');
   };
 
   const handleLogout = async () => {
@@ -222,6 +238,34 @@ export function Navbar() {
               <Sun className="h-4 w-4 text-amber-400" />
             ) : (
               <Moon className="h-4 w-4" />
+            )}
+          </button>
+
+          {/* Chat Button with Live Count Badge (PC/tablet — phone uses the bottom bar Chat tab) */}
+          <button
+            type="button"
+            onClick={handleChatNav}
+            aria-label={
+              livePeopleCount > 0
+                ? `Chat (${livePeopleCount} live)`
+                : 'Chat'
+            }
+            title={
+              livePeopleCount > 0
+                ? `Live Chat (${livePeopleCount} live)`
+                : 'Live Chat'
+            }
+            className={`relative hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full border transition md:flex ${
+              isActive('/messages')
+                ? 'border-[#F25C19] bg-[#F25C19]/10 text-[#F25C19]'
+                : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#0E2239] hover:border-[#0E2239]/30 hover:bg-white dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-100'
+            }`}
+          >
+            <MessageCircle className="h-4 w-4" />
+            {livePeopleCount > 0 && (
+              <span className="absolute -top-1 -right-1 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-emerald-500 px-1 text-[10px] leading-none font-bold text-white ring-2 ring-white dark:ring-[#161b26]">
+                {livePeopleCount > 99 ? '99+' : livePeopleCount}
+              </span>
             )}
           </button>
 
@@ -451,6 +495,18 @@ export function Navbar() {
                 Admin Panel
               </button>
             )}
+            <button
+              type="button"
+              onClick={handleChatNav}
+              className="font-nav flex items-center justify-between rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-left text-sm text-[#0E2239]"
+            >
+              <span>Live Chat</span>
+              {livePeopleCount > 0 && (
+                <span className="rounded-full bg-emerald-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                  {livePeopleCount} live
+                </span>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => {

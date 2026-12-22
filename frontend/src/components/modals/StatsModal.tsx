@@ -1,16 +1,36 @@
-import { X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { MessageCircle, X } from 'lucide-react';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 
 export function StatsModal() {
+  const navigate = useNavigate();
   const statsModalKey = useMileHuntStore((s) => s.statsModalKey);
   const closeStatsModal = useMileHuntStore((s) => s.closeStatsModal);
   const liveStats = useMileHuntStore((s) => s.liveStats);
   const liveStatsLoading = useMileHuntStore((s) => s.liveStatsLoading);
   const liveStatsError = useMileHuntStore((s) => s.liveStatsError);
   const fetchLiveStats = useMileHuntStore((s) => s.fetchLiveStats);
+  const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
+  const user = useMileHuntStore((s) => s.user);
+  const showToast = useMileHuntStore((s) => s.showToast);
 
   if (!statsModalKey) return null;
   const data = liveStats?.popups[statsModalKey];
+  const isLiveProfilesModal = statsModalKey === 'live-profiles';
+
+  const handleOpenChat = (peerUserId?: string) => {
+    closeStatsModal();
+    if (!isAuthenticated || !user) {
+      showToast('Please log in to access Chat', 'error');
+      navigate('/login');
+      return;
+    }
+    if (peerUserId && peerUserId !== user.id) {
+      navigate(`/messages?peer=${encodeURIComponent(peerUserId)}`);
+      return;
+    }
+    navigate('/messages');
+  };
 
   return (
     <div
@@ -21,7 +41,7 @@ export function StatsModal() {
         onClick={(e) => e.stopPropagation()}
         className="mh-card flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-3xl animate-fade-up"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] px-5 py-4">
+        <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#E2E8F0] px-5 py-4">
           <div>
             <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
               {data?.title ?? 'Platform Stats'}
@@ -68,26 +88,65 @@ export function StatsModal() {
               </p>
             </div>
           ) : (
-            data.items.map((item, idx) => (
-              <div
-                key={`${item.primary}-${item.secondary}-${idx}`}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
-              >
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-bold text-[#0E2239]">
-                    {item.primary}
-                  </p>
-                  <p className="truncate text-xs text-slate-500">
-                    {item.secondary}
-                  </p>
+            data.items.map((item, idx) => {
+              const isSelf = Boolean(
+                isLiveProfilesModal && item.userId && user?.id === item.userId
+              );
+              return (
+                <div
+                  key={`${item.userId ?? item.primary}-${item.secondary}-${idx}`}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-bold text-[#0E2239]">
+                      {item.primary}
+                    </p>
+                    <p className="truncate text-xs text-slate-500">
+                      {item.secondary}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="rounded-full bg-[#DCE8F2]/80 px-2.5 py-1 text-xs font-semibold text-[#0E2239]">
+                      {item.badge}
+                    </span>
+                    {isLiveProfilesModal &&
+                      (isSelf ? (
+                        <span className="rounded-full border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-500 dark:border-[#262e3d] dark:bg-slate-800 dark:text-slate-300">
+                          You
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenChat(item.userId)}
+                          className="btn-orange font-nav inline-flex cursor-pointer items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold shadow-xs transition active:scale-[0.97]"
+                        >
+                          <MessageCircle className="h-3.5 w-3.5" />
+                          <span>Chat</span>
+                        </button>
+                      ))}
+                  </div>
                 </div>
-                <span className="shrink-0 rounded-full bg-[#DCE8F2]/80 px-2.5 py-1 text-xs font-semibold text-[#0E2239]">
-                  {item.badge}
-                </span>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
+
+        {isLiveProfilesModal && !liveStatsLoading && !liveStatsError && (
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-[#E2E8F0] bg-[#F8FAFC] px-5 py-3.5 dark:border-[#262e3d] dark:bg-[#161b26]">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" />
+              {liveStats?.counts.liveProfiles ?? 0} live members
+            </span>
+            <button
+              type="button"
+              onClick={() => handleOpenChat()}
+              className="btn-orange font-nav inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold shadow-xs transition active:scale-[0.97]"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span>Open Live Chat</span>
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

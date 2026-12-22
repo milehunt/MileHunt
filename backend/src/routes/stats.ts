@@ -60,6 +60,7 @@ export function createStatsRouter() {
           orderBy: { createdAt: 'desc' },
           take: 6,
           select: {
+            id: true,
             name: true,
             role: true,
             city: true,
@@ -127,6 +128,7 @@ export function createStatsRouter() {
             title: 'Active Profiles',
             subtitle: 'Active members currently on MileHunt',
             items: activeUsers.map((u) => ({
+              userId: u.id,
               primary: u.name,
               secondary: `${u.role === 'recruiter' ? 'Recruiter' : 'Job Seeker'} · ${u.city || 'India'}`,
               badge: u.verified ? 'Verified' : 'Active',
