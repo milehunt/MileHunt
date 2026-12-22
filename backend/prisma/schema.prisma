@@ -59,14 +59,16 @@ model User {
   verified     Boolean    @default(false)
   city         String     @default("")
   joinedAt     String     @default("")
+  tokenVersion Int        @default(0)
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 
-  profile      UserProfile?
-  postedJobs   Job[]                @relation("RecruiterJobs")
-  savedJobs    SavedJob[]
-  applications Application[]
-  shortlists   RecruiterShortlist[]
+  profile             UserProfile?
+  postedJobs          Job[]                @relation("RecruiterJobs")
+  savedJobs           SavedJob[]
+  applications        Application[]
+  shortlists          RecruiterShortlist[]
+  passwordResetTokens PasswordResetToken[]
 }
 
 model UserProfile {
@@ -218,4 +220,23 @@ model AdminAuditLog {
   targetId   String
   details    String   @default("")
   createdAt  DateTime @default(now())
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+}
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  subject   String
+  message   String
+  createdAt DateTime @default(now())
 }

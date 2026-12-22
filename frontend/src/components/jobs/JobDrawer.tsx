@@ -8,7 +8,6 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { USER_SKILLS } from '../../data/candidates';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { Job } from '../../types';
 import { computeMonthlyInHand } from '../../utils/salary';
@@ -16,7 +15,11 @@ import { computeMonthlyInHand } from '../../utils/salary';
 export function JobDrawer() {
   const drawerJobId = useMileHuntStore((s) => s.drawerJobId);
   const jobs = useMileHuntStore((s) => s.jobs);
-  const job = jobs.find((j) => j.id === drawerJobId) ?? null;
+  const savedJobs = useMileHuntStore((s) => s.savedJobs);
+  const job =
+    jobs.find((j) => j.id === drawerJobId) ??
+    savedJobs.find((j) => j.id === drawerJobId) ??
+    null;
 
   if (!job) return null;
   return <JobDrawerContent key={job.id} job={job} />;
@@ -25,6 +28,7 @@ export function JobDrawer() {
 function JobDrawerContent({ job }: { job: Job }) {
   const navigate = useNavigate();
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
+  const userSkills = useMileHuntStore((s) => s.profile.skills);
   const savedJobIds = useMileHuntStore((s) => s.savedJobIds);
   const applications = useMileHuntStore((s) => s.applications);
   const closeJobDrawer = useMileHuntStore((s) => s.closeJobDrawer);
@@ -40,10 +44,10 @@ function JobDrawerContent({ job }: { job: Job }) {
   const saved = isAuthenticated && savedJobIds.includes(job.id);
 
   const matchedSkills = job.skills.filter((s) =>
-    USER_SKILLS.some((u) => u.toLowerCase() === s.toLowerCase())
+    userSkills.some((u) => u.toLowerCase() === s.toLowerCase())
   );
   const missingSkills = job.skills.filter(
-    (s) => !USER_SKILLS.some((u) => u.toLowerCase() === s.toLowerCase())
+    (s) => !userSkills.some((u) => u.toLowerCase() === s.toLowerCase())
   );
 
   const handleSave = () => {
@@ -53,7 +57,7 @@ function JobDrawerContent({ job }: { job: Job }) {
       navigate('/login');
       return;
     }
-    toggleSaveJob(job.id);
+    void toggleSaveJob(job.id);
   };
 
   const handleApply = (e: MouseEvent<HTMLButtonElement>) => {
@@ -63,7 +67,7 @@ function JobDrawerContent({ job }: { job: Job }) {
       navigate('/login');
       return;
     }
-    applyToJob(job.id, { x: e.clientX, y: e.clientY });
+    void applyToJob(job.id, { x: e.clientX, y: e.clientY });
   };
 
   return (

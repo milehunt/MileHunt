@@ -63,15 +63,11 @@ function getPasswordStrength(password: string) {
 export function RegisterPage() {
   const navigate = useNavigate();
   const registerUser = useMileHuntStore((s) => s.register);
-  const socialAuth = useMileHuntStore((s) => s.socialAuth);
   const showToast = useMileHuntStore((s) => s.showToast);
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [socialLoading, setSocialLoading] = useState<'google' | 'linkedin' | null>(
-    null
-  );
 
   const {
     register,
@@ -123,15 +119,9 @@ export function RegisterPage() {
     }
   };
 
-  const handleSocialSignup = async (provider: 'google' | 'linkedin') => {
-    setFormError(null);
-    setSocialLoading(provider);
-    try {
-      const user = await socialAuth(provider, selectedRole);
-      redirectByRole(user.role);
-    } finally {
-      setSocialLoading(null);
-    }
+  const handleSocialSignup = (provider: 'google' | 'linkedin') => {
+    const label = provider === 'google' ? 'Google' : 'LinkedIn';
+    showToast(`${label} sign-up is demo-only and not connected yet.`, 'error');
   };
 
   return (
@@ -426,7 +416,7 @@ export function RegisterPage() {
           {/* Submit */}
           <button
             type="submit"
-            disabled={isSubmitting || socialLoading !== null}
+            disabled={isSubmitting}
             className="btn-orange font-nav flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold shadow-md shadow-[#F25C19]/20 transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting ? (
@@ -459,28 +449,20 @@ export function RegisterPage() {
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
-            disabled={isSubmitting || socialLoading !== null}
+            disabled={isSubmitting}
             onClick={() => handleSocialSignup('google')}
             className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60"
           >
-            {socialLoading === 'google' ? (
-              <Loader2 className="h-4 w-4 animate-spin text-[#F25C19]" />
-            ) : (
-              <span className="font-display font-extrabold text-[#F25C19]">G</span>
-            )}
+            <span className="font-display font-extrabold text-[#F25C19]">G</span>
             <span>Google (Demo)</span>
           </button>
           <button
             type="button"
-            disabled={isSubmitting || socialLoading !== null}
+            disabled={isSubmitting}
             onClick={() => handleSocialSignup('linkedin')}
             className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60"
           >
-            {socialLoading === 'linkedin' ? (
-              <Loader2 className="h-4 w-4 animate-spin text-[#0E2239]" />
-            ) : (
-              <span className="font-display font-extrabold text-[#0E2239]">in</span>
-            )}
+            <span className="font-display font-extrabold text-[#0E2239]">in</span>
             <span>LinkedIn (Demo)</span>
           </button>
         </div>

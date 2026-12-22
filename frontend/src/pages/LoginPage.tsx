@@ -20,19 +20,14 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 export function LoginPage() {
   const navigate = useNavigate();
   const login = useMileHuntStore((s) => s.login);
-  const socialAuth = useMileHuntStore((s) => s.socialAuth);
   const showToast = useMileHuntStore((s) => s.showToast);
 
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [socialLoading, setSocialLoading] = useState<'google' | 'linkedin' | null>(
-    null
-  );
 
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors, isSubmitting },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -66,26 +61,9 @@ export function LoginPage() {
     }
   };
 
-  const handleSocialLogin = async (provider: 'google' | 'linkedin') => {
-    setFormError(null);
-    setSocialLoading(provider);
-    try {
-      const user = await socialAuth(provider, 'seeker');
-      redirectByRole(user.role);
-    } finally {
-      setSocialLoading(null);
-    }
-  };
-
-  const fillDemo = (role: 'seeker' | 'recruiter' | 'admin') => {
-    const emailMap = {
-      seeker: 'seeker@milehunt.in',
-      recruiter: 'recruiter@milehunt.in',
-      admin: 'admin@milehunt.in',
-    };
-    setValue('email', emailMap[role], { shouldValidate: true });
-    setValue('password', 'Demo@1234', { shouldValidate: true });
-    setFormError(null);
+  const handleSocialLogin = (provider: 'google' | 'linkedin') => {
+    const label = provider === 'google' ? 'Google' : 'LinkedIn';
+    showToast(`${label} login is demo-only and not connected yet.`, 'error');
   };
 
   return (
@@ -102,34 +80,6 @@ export function LoginPage() {
           <p className="mt-1 text-sm text-slate-500">
             Enter your credentials to access your account
           </p>
-        </div>
-
-        {/* Quick Demo Credentials Bar */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#DCE8F2] bg-[#DCE8F2]/35 px-3.5 py-2.5 text-xs">
-          <span className="font-semibold text-[#0E2239]">Quick Demo Fill:</span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => fillDemo('seeker')}
-              className="cursor-pointer rounded-full bg-white px-2.5 py-1 font-semibold text-[#0E2239] shadow-2xs transition hover:border-[#0E2239] hover:text-[#F25C19]"
-            >
-              Job Seeker
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('recruiter')}
-              className="cursor-pointer rounded-full bg-[#0E2239] px-2.5 py-1 font-semibold text-white transition hover:bg-[#13294B]"
-            >
-              Recruiter
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('admin')}
-              className="cursor-pointer rounded-full bg-emerald-600 px-2.5 py-1 font-semibold text-white transition hover:bg-emerald-700"
-            >
-              Admin
-            </button>
-          </div>
         </div>
 
         {formError && (
@@ -243,7 +193,7 @@ export function LoginPage() {
           {/* Submit */}
           <button
             type="submit"
-            disabled={isSubmitting || socialLoading !== null}
+            disabled={isSubmitting}
             className="btn-orange font-nav flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold shadow-md shadow-[#F25C19]/20 transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting ? (
@@ -273,28 +223,20 @@ export function LoginPage() {
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
-            disabled={isSubmitting || socialLoading !== null}
+            disabled={isSubmitting}
             onClick={() => handleSocialLogin('google')}
             className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60"
           >
-            {socialLoading === 'google' ? (
-              <Loader2 className="h-4 w-4 animate-spin text-[#F25C19]" />
-            ) : (
-              <span className="font-display font-extrabold text-[#F25C19]">G</span>
-            )}
+            <span className="font-display font-extrabold text-[#F25C19]">G</span>
             <span>Google (Demo)</span>
           </button>
           <button
             type="button"
-            disabled={isSubmitting || socialLoading !== null}
+            disabled={isSubmitting}
             onClick={() => handleSocialLogin('linkedin')}
             className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60"
           >
-            {socialLoading === 'linkedin' ? (
-              <Loader2 className="h-4 w-4 animate-spin text-[#0E2239]" />
-            ) : (
-              <span className="font-display font-extrabold text-[#0E2239]">in</span>
-            )}
+            <span className="font-display font-extrabold text-[#0E2239]">in</span>
             <span>LinkedIn (Demo)</span>
           </button>
         </div>

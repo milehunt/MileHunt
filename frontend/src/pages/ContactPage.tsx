@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -14,7 +15,8 @@ const contactSchema = z.object({
 type ContactFormValues = z.infer<typeof contactSchema>;
 
 export function ContactPage() {
-  const showToast = useMileHuntStore((s) => s.showToast);
+  const submitContactMessage = useMileHuntStore((s) => s.submitContactMessage);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
     register,
@@ -26,11 +28,17 @@ export function ContactPage() {
   });
 
   const onSubmit = async (values: ContactFormValues) => {
-    await new Promise((r) => setTimeout(r, 500));
-    showToast(
-      `Demo preview: message from ${values.name} was not sent (no backend yet).`
-    );
-    reset();
+    setSubmitError(null);
+    try {
+      await submitContactMessage(values);
+      reset();
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to send message. Please try again.'
+      );
+    }
   };
 
   return (
@@ -94,18 +102,21 @@ export function ContactPage() {
 
         {/* Contact Form */}
         <section className="mh-card rounded-3xl p-6 sm:p-8 lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-              Send us a Message
-            </h2>
-            <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-              Demo Form
-            </span>
-          </div>
+          <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+            Send us a Message
+          </h2>
           <p className="mt-1 text-xs text-slate-500">
-            Demo preview: submissions are simulated locally and not sent to a
-            server.
+            Messages are saved and delivered directly to our support team.
           </p>
+
+          {submitError && (
+            <div
+              role="alert"
+              className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700"
+            >
+              {submitError}
+            </div>
+          )}
 
           <form
             onSubmit={handleSubmit(onSubmit)}

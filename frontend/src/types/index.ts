@@ -55,7 +55,9 @@ export interface UserProfile {
   education: EducationItem[];
   resumeName: string;
   resumeSize: string;
+  hasResume?: boolean;
   photoUrl: string;
+  openToWork?: boolean;
   links: {
     github: string;
     linkedin: string;
@@ -82,14 +84,61 @@ export interface Job {
   description: string;
   moderationStatus?: JobModerationStatus;
   featured?: boolean;
+  recruiterId?: string | null;
+  applicantsCount?: number;
+}
+
+export interface JobPagination {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
 }
 
 export interface ApplicationItem {
+  id?: string;
   jobId: number;
   status: string;
   stepIndex: number;
   appliedDate: string;
   note: string;
+  job?: Job;
+}
+
+export interface RecruiterApplicant {
+  id: string;
+  jobId: number;
+  userId: string;
+  status: string;
+  stepIndex: number;
+  appliedDate: string;
+  note: string;
+  applicant: {
+    id: string;
+    name: string;
+    email: string;
+    city: string;
+    verified: boolean;
+    headline: string;
+    location: string;
+    skills: string[];
+    openToWork: boolean;
+    resumeName: string;
+    resumeSize: string;
+    hasResume: boolean;
+    resumeUrl: string;
+  };
+}
+
+export interface AdminAuditLogItem {
+  id: string;
+  adminId: string;
+  adminEmail: string;
+  action: string;
+  targetType: string;
+  targetId: string;
+  details: string;
+  createdAt: string;
 }
 
 export interface Candidate {
@@ -107,7 +156,7 @@ export interface AdminUserRecord {
   id: string;
   name: string;
   email: string;
-  role: AppMode;
+  role: UserRole;
   status: 'Active' | 'Suspended';
   verified: boolean;
   joinedAt: string;

@@ -1,17 +1,44 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search } from 'lucide-react';
-import { CANDIDATES_DATA } from '../data/candidates';
+import { Download, Loader2, Plus, Search, Users } from 'lucide-react';
+import { resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
+
+const APP_STATUSES = [
+  'Applied',
+  'Under Review',
+  'Shortlisted',
+  'Interview Scheduled',
+  'Hired',
+  'Rejected',
+];
 
 export function RecruiterDashboardPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const [activeJobId, setActiveJobId] = useState<number | null>(null);
 
-  const jobsCount = useMileHuntStore(
-    (s) =>
-      s.jobs.filter((j) => (j.moderationStatus ?? 'Live') === 'Live').length
+  const recruiterJobs = useMileHuntStore((s) => s.recruiterJobs);
+  const recruiterJobsLoading = useMileHuntStore((s) => s.recruiterJobsLoading);
+  const recruiterJobsError = useMileHuntStore((s) => s.recruiterJobsError);
+  const fetchRecruiterJobs = useMileHuntStore((s) => s.fetchRecruiterJobs);
+  const closeJob = useMileHuntStore((s) => s.closeJob);
+
+  const selectedJobApplicants = useMileHuntStore(
+    (s) => s.selectedJobApplicants
   );
+  const applicantsLoading = useMileHuntStore((s) => s.applicantsLoading);
+  const applicantsError = useMileHuntStore((s) => s.applicantsError);
+  const fetchJobApplicants = useMileHuntStore((s) => s.fetchJobApplicants);
+  const updateApplicationStatus = useMileHuntStore(
+    (s) => s.updateApplicationStatus
+  );
+
+  const candidates = useMileHuntStore((s) => s.candidates);
+  const candidatesLoading = useMileHuntStore((s) => s.candidatesLoading);
+  const candidatesError = useMileHuntStore((s) => s.candidatesError);
+  const fetchCandidates = useMileHuntStore((s) => s.fetchCandidates);
+
   const shortlistedCandidateIds = useMileHuntStore(
     (s) => s.shortlistedCandidateIds
   );
@@ -22,13 +49,29 @@ export function RecruiterDashboardPage() {
   const setMode = useMileHuntStore((s) => s.setMode);
   const showToast = useMileHuntStore((s) => s.showToast);
 
-  const q = query.trim().toLowerCase();
-  const filteredCandidates = CANDIDATES_DATA.filter(
-    (c) =>
-      !q ||
-      `${c.name} ${c.role} ${c.city} ${c.skills.join(' ')}`
-        .toLowerCase()
-        .includes(q)
+  useEffect(() => {
+    void fetchRecruiterJobs();
+    void fetchCandidates();
+  }, [fetchRecruiterJobs, fetchCandidates]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchCandidates(query);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [query, fetchCandidates]);
+
+  const handleSelectJob = (jobId: number) => {
+    setActiveJobId(jobId);
+    void fetchJobApplicants(jobId);
+  };
+
+  const liveJobsCount = recruiterJobs.filter(
+    (j) => (j.moderationStatus ?? 'Live') === 'Live'
+  ).length;
+  const totalApplicants = recruiterJobs.reduce(
+    (sum, j) => sum + (j.applicantsCount ?? 0),
+    0
   );
 
   return (
@@ -43,8 +86,7 @@ export function RecruiterDashboardPage() {
             Recruiter Command Center
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Publish live jobs to the Seeker feed, search candidates, and
-            shortlist in one click
+            Publish live jobs, review applicants, and manage your shortlist
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
@@ -72,9 +114,9 @@ export function RecruiterDashboardPage() {
       {/* Recruiter KPI Cards */}
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <div className="mh-card rounded-2xl p-4">
-          <p className="text-xs font-semibold text-slate-500">Live Jobs</p>
+          <p className="text-xs font-semibold text-slate-500">My Live Jobs</p>
           <p className="mt-1 font-display text-2xl font-extrabold text-[#0E2239]">
-            {jobsCount}
+            {liveJobsCount}
           </p>
         </div>
         <div className="mh-card rounded-2xl p-4">
@@ -82,7 +124,7 @@ export function RecruiterDashboardPage() {
             Total Applicants
           </p>
           <p className="mt-1 font-display text-2xl font-extrabold text-[#0E2239]">
-            248
+            {totalApplicants}
           </p>
         </div>
         <div className="mh-card rounded-2xl p-4">
@@ -92,17 +134,170 @@ export function RecruiterDashboardPage() {
           </p>
         </div>
         <div className="mh-card rounded-2xl p-4">
-          <p className="text-xs font-semibold text-slate-500">
-            Hired via MileHunt
-          </p>
+          <p className="text-xs font-semibold text-slate-500">Posted Jobs</p>
           <p className="mt-1 font-display text-2xl font-extrabold text-emerald-600">
-            14
+            {recruiterJobs.length}
           </p>
         </div>
       </div>
 
+      {/* My Posted Jobs & Applicants */}
+      <section className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="mh-card rounded-3xl p-5 lg:col-span-5">
+          <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+            My Posted Jobs
+          </h2>
+          {recruiterJobsLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
+            </div>
+          ) : recruiterJobsError ? (
+            <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700">
+              <p className="font-semibold">{recruiterJobsError}</p>
+              <button
+                type="button"
+                onClick={() => void fetchRecruiterJobs()}
+                className="mt-2 cursor-pointer rounded-lg border border-rose-200 bg-white px-3 py-1 font-semibold text-[#0E2239]"
+              >
+                Retry
+              </button>
+            </div>
+          ) : recruiterJobs.length === 0 ? (
+            <div className="mt-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-6 text-center">
+              <p className="text-sm font-bold text-[#0E2239]">No jobs posted yet</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Click &quot;Post a Job&quot; to publish your first listing.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-2.5">
+              {recruiterJobs.map((job) => {
+                const selected = activeJobId === job.id;
+                return (
+                  <div
+                    key={job.id}
+                    className={`rounded-2xl border p-3.5 transition ${
+                      selected
+                        ? 'border-[#F25C19] bg-[#F25C19]/[0.04]'
+                        : 'border-[#E2E8F0] bg-[#F8FAFC]'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="truncate font-display text-sm font-bold text-[#0E2239]">
+                          {job.title}
+                        </p>
+                        <p className="truncate text-xs text-slate-500">
+                          {job.company} · {job.moderationStatus ?? 'Live'}
+                        </p>
+                      </div>
+                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#DCE8F2]/80 px-2.5 py-0.5 text-[11px] font-bold text-[#0E2239]">
+                        <Users className="h-3 w-3" />
+                        {job.applicantsCount ?? 0}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectJob(job.id)}
+                        className="cursor-pointer rounded-xl bg-[#0E2239] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#13294B]"
+                      >
+                        View Applicants
+                      </button>
+                      {(job.moderationStatus ?? 'Live') === 'Live' && (
+                        <button
+                          type="button"
+                          onClick={() => void closeJob(job.id)}
+                          className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-rose-300 hover:text-rose-600"
+                        >
+                          Close Job
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="mh-card rounded-3xl p-5 lg:col-span-7">
+          <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+            Applicants
+          </h2>
+          {activeJobId === null ? (
+            <div className="mt-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
+              <p className="text-xs font-medium text-slate-500">
+                Select a posted job on the left to inspect its applicants.
+              </p>
+            </div>
+          ) : applicantsLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
+            </div>
+          ) : applicantsError ? (
+            <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700">
+              {applicantsError}
+            </div>
+          ) : selectedJobApplicants.length === 0 ? (
+            <div className="mt-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
+              <p className="text-sm font-bold text-[#0E2239]">No applicants yet</p>
+              <p className="mt-1 text-xs text-slate-500">
+                Candidates who apply to this role will appear here.
+              </p>
+            </div>
+          ) : (
+            <div className="mt-4 space-y-3">
+              {selectedJobApplicants.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-display text-sm font-bold text-[#0E2239]">
+                        {item.applicant.name}
+                      </p>
+                      <p className="truncate text-xs text-slate-500">
+                        {item.applicant.headline || item.applicant.email} · Applied{' '}
+                        {item.appliedDate}
+                      </p>
+                    </div>
+                    <select
+                      aria-label={`Status for ${item.applicant.name}`}
+                      value={item.status}
+                      onChange={(e) =>
+                        void updateApplicationStatus(item.id, e.target.value)
+                      }
+                      className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0E2239]"
+                    >
+                      {APP_STATUSES.map((st) => (
+                        <option key={st} value={st}>
+                          {st}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {item.applicant.hasResume && (
+                    <a
+                      href={resolveApiUrl(item.applicant.resumeUrl)}
+                      className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#F25C19] hover:underline"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>
+                        Download {item.applicant.resumeName || 'Resume'}
+                      </span>
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
       {/* Searchable Candidates */}
-      <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
           Verified Candidate Discovery
         </h2>
@@ -119,7 +314,27 @@ export function RecruiterDashboardPage() {
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 lg:gap-5">
-        {filteredCandidates.length === 0 ? (
+        {candidatesLoading ? (
+          <div className="mh-card col-span-full flex flex-col items-center gap-2 rounded-3xl p-10 text-center">
+            <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
+            <p className="text-xs font-semibold text-slate-500">
+              Loading candidates...
+            </p>
+          </div>
+        ) : candidatesError ? (
+          <div className="mh-card col-span-full rounded-3xl border-rose-200 bg-rose-50/70 p-8 text-center">
+            <p className="text-sm font-semibold text-rose-700">
+              {candidatesError}
+            </p>
+            <button
+              type="button"
+              onClick={() => void fetchCandidates(query)}
+              className="btn-orange mt-4 cursor-pointer rounded-full px-5 py-2 text-xs font-semibold"
+            >
+              Retry
+            </button>
+          </div>
+        ) : candidates.length === 0 ? (
           <div className="mh-card col-span-full rounded-3xl p-10 text-center">
             <h3 className="font-display text-lg font-bold text-[#0E2239]">
               No matching candidates found
@@ -136,65 +351,69 @@ export function RecruiterDashboardPage() {
             </button>
           </div>
         ) : (
-          filteredCandidates.map((c) => {
-          const shortlisted = shortlistedCandidateIds.includes(c.id);
-          return (
-            <div
-              key={c.id}
-              className="mh-card mh-hover flex h-full flex-col justify-between rounded-3xl p-5"
-            >
-              <div>
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="min-w-0">
-                    <h3 className="truncate font-display text-base font-bold text-[#0E2239]">
-                      {c.name}
-                    </h3>
-                    <p className="mt-0.5 line-clamp-2 text-xs font-medium text-slate-500">
-                      {c.role}
-                    </p>
-                  </div>
-                  <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-emerald-700">
-                    {c.notice}
-                  </span>
-                </div>
-                <p className="mt-2.5 text-xs text-slate-600">
-                  {c.city} · {c.exp} ·{' '}
-                  <strong className="text-[#0E2239]">{c.ctc}</strong>
-                </p>
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {c.skills.map((s) => (
-                    <span
-                      key={s}
-                      className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
-                    >
-                      {s}
+          candidates.map((c) => {
+            const shortlisted = shortlistedCandidateIds.includes(c.id);
+            return (
+              <div
+                key={c.id}
+                className="mh-card mh-hover flex h-full flex-col justify-between rounded-3xl p-5"
+              >
+                <div>
+                  <div className="flex items-start justify-between gap-2.5">
+                    <div className="min-w-0">
+                      <h3 className="truncate font-display text-base font-bold text-[#0E2239]">
+                        {c.name}
+                      </h3>
+                      <p className="mt-0.5 line-clamp-2 text-xs font-medium text-slate-500">
+                        {c.role}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-emerald-700">
+                      {c.notice}
                     </span>
-                  ))}
+                  </div>
+                  <p className="mt-2.5 text-xs text-slate-600">
+                    {c.city} · {c.exp} ·{' '}
+                    <strong className="text-[#0E2239]">{c.ctc}</strong>
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {c.skills.map((s) => (
+                      <span
+                        key={s}
+                        className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
+                      >
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3.5">
+                  <button
+                    type="button"
+                    onClick={() => void toggleShortlistCandidate(c.id, c.name)}
+                    className={`min-h-[38px] flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold text-white transition ${
+                      shortlisted
+                        ? 'bg-emerald-600 hover:bg-emerald-700'
+                        : 'bg-[#0E2239] hover:bg-[#13294B]'
+                    }`}
+                  >
+                    {shortlisted ? 'Shortlisted ✓' : 'Shortlist Candidate'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      showToast(
+                        `Demo: direct candidate messaging for ${c.name} is not connected yet.`
+                      )
+                    }
+                    className="min-h-[38px] shrink-0 cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0E2239] hover:bg-[#F8FAFC]"
+                  >
+                    Contact (Demo)
+                  </button>
                 </div>
               </div>
-              <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3.5">
-                <button
-                  type="button"
-                  onClick={() => toggleShortlistCandidate(c.id, c.name)}
-                  className={`min-h-[38px] flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold text-white transition ${
-                    shortlisted
-                      ? 'bg-emerald-600 hover:bg-emerald-700'
-                      : 'bg-[#0E2239] hover:bg-[#13294B]'
-                  }`}
-                >
-                  {shortlisted ? 'Shortlisted ✓' : 'Shortlist Candidate'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => showToast(`Contact copied for ${c.name}`)}
-                  className="min-h-[38px] shrink-0 cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0E2239] hover:bg-[#F8FAFC]"
-                >
-                  Contact
-                </button>
-              </div>
-            </div>
-          );
-        })
+            );
+          })
         )}
       </div>
     </main>

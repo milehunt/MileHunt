@@ -8,6 +8,7 @@ import type { AuthRateLimitOptions } from './middleware/rateLimit.js';
 import { createAdminRouter } from './routes/admin.js';
 import { createApplicationsRouter } from './routes/applications.js';
 import { createAuthRouter } from './routes/auth.js';
+import { createContactRouter } from './routes/contact.js';
 import { createJobsRouter } from './routes/jobs.js';
 import { createProfileRouter } from './routes/profile.js';
 import { createRecruiterRouter } from './routes/recruiter.js';
@@ -25,6 +26,7 @@ export interface CreateAppOptions {
 export function createApp(options: CreateAppOptions = {}) {
   const env = getEnv();
   const app = express();
+  app.set('trust proxy', 1);
 
   app.use(helmet());
   app.use(
@@ -49,6 +51,7 @@ export function createApp(options: CreateAppOptions = {}) {
   });
 
   app.use('/api/auth', createAuthRouter(options.authRateLimit));
+  app.use('/api/contact', createContactRouter(options.authRateLimit));
   app.use('/api/stats', createStatsRouter());
   app.use('/api/public', createPublicConfigRouter());
   app.use('/api/jobs', createJobsRouter());

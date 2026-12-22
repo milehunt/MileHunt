@@ -5,18 +5,10 @@ export function StatsModal() {
   const statsModalKey = useMileHuntStore((s) => s.statsModalKey);
   const closeStatsModal = useMileHuntStore((s) => s.closeStatsModal);
   const liveStats = useMileHuntStore((s) => s.liveStats);
-  const adminUsers = useMileHuntStore((s) => s.adminUsers);
-  const jobs = useMileHuntStore((s) => s.jobs);
-  const applications = useMileHuntStore((s) => s.applications);
-  const getLiveStats = useMileHuntStore((s) => s.getLiveStats);
+  const liveStatsLoading = useMileHuntStore((s) => s.liveStatsLoading);
 
   if (!statsModalKey) return null;
-  void liveStats;
-  void adminUsers;
-  void jobs;
-  void applications;
-  const data = getLiveStats().popups[statsModalKey];
-  if (!data) return null;
+  const data = liveStats?.popups[statsModalKey];
 
   return (
     <div
@@ -30,9 +22,11 @@ export function StatsModal() {
         <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] px-5 py-4">
           <div>
             <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-              {data.title}
+              {data?.title ?? 'Platform Stats'}
             </h2>
-            <p className="text-xs text-slate-500">{data.subtitle}</p>
+            <p className="text-xs text-slate-500">
+              {data?.subtitle ?? 'Live platform data'}
+            </p>
           </div>
           <button
             type="button"
@@ -45,7 +39,11 @@ export function StatsModal() {
         </div>
 
         <div className="flex-1 space-y-2.5 overflow-y-auto p-5">
-          {data.items.length === 0 ? (
+          {liveStatsLoading ? (
+            <p className="py-6 text-center text-xs font-medium text-slate-500">
+              Loading live records...
+            </p>
+          ) : !data || data.items.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
               <p className="font-display text-sm font-bold text-[#0E2239]">
                 No entries yet

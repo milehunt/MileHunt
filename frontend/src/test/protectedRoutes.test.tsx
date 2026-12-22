@@ -42,57 +42,91 @@ function renderWithRoutes(initialPath: string) {
 
 describe('ProtectedRoute', () => {
   beforeEach(() => {
-    localStorage.clear();
-    useMileHuntStore.getState().logout();
+    useMileHuntStore.setState({
+      user: null,
+      isAuthenticated: false,
+      authInitialized: true,
+      authLoading: false,
+      toast: null,
+    });
   });
 
-  it('redirects unauthenticated users to /login', () => {
+  it('waits while session restore is pending instead of redirecting early', () => {
+    useMileHuntStore.setState({ authInitialized: false, authLoading: true });
+    renderWithRoutes('/saved');
+    expect(screen.getByText('Checking session...')).toBeInTheDocument();
+    expect(screen.queryByText('Login Page')).not.toBeInTheDocument();
+  });
+
+  it('redirects unauthenticated users to /login after session check completes', () => {
     renderWithRoutes('/saved');
     expect(screen.getByText('Login Page')).toBeInTheDocument();
   });
 
-  it('renders protected content for authenticated seekers', async () => {
-    await useMileHuntStore.getState().login({
-      email: 'seeker@milehunt.in',
-      password: 'Demo@1234',
+  it('renders protected content for authenticated seekers', () => {
+    useMileHuntStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 'u1',
+        name: 'Seeker',
+        email: 'seeker@milehunt.in',
+        role: 'seeker',
+      },
     });
-
     renderWithRoutes('/saved');
     expect(screen.getByText('Saved Jobs Content')).toBeInTheDocument();
   });
 
-  it('blocks seekers from recruiter-only routes and redirects to /jobs', async () => {
-    await useMileHuntStore.getState().login({
-      email: 'seeker@milehunt.in',
-      password: 'Demo@1234',
+  it('blocks seekers from recruiter-only routes and redirects to /jobs', () => {
+    useMileHuntStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 'u1',
+        name: 'Seeker',
+        email: 'seeker@milehunt.in',
+        role: 'seeker',
+      },
     });
-
     renderWithRoutes('/recruiter');
     expect(screen.getByText('Jobs Page')).toBeInTheDocument();
   });
 
-  it('blocks non-admin users from admin-only routes and redirects to /', async () => {
-    await useMileHuntStore.getState().login({
-      email: 'recruiter@milehunt.in',
-      password: 'Demo@1234',
+  it('blocks non-admin users from admin-only routes and redirects to /', () => {
+    useMileHuntStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 'u2',
+        name: 'Recruiter',
+        email: 'recruiter@milehunt.in',
+        role: 'recruiter',
+      },
     });
-
     renderWithRoutes('/admin');
     expect(screen.getByText('Home Page')).toBeInTheDocument();
   });
 
-  it('allows recruiters and admins to access their respective routes', async () => {
-    await useMileHuntStore.getState().login({
-      email: 'recruiter@milehunt.in',
-      password: 'Demo@1234',
+  it('allows recruiters and admins to access their respective routes', () => {
+    useMileHuntStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 'u2',
+        name: 'Recruiter',
+        email: 'recruiter@milehunt.in',
+        role: 'recruiter',
+      },
     });
     const { unmount } = renderWithRoutes('/recruiter');
     expect(screen.getByText('Recruiter Dashboard Content')).toBeInTheDocument();
     unmount();
 
-    await useMileHuntStore.getState().login({
-      email: 'admin@milehunt.in',
-      password: 'Demo@1234',
+    useMileHuntStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 'a1',
+        name: 'Admin',
+        email: 'admin@milehunt.in',
+        role: 'admin',
+      },
     });
     renderWithRoutes('/admin');
     expect(screen.getByText('Admin Dashboard Content')).toBeInTheDocument();

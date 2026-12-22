@@ -53,6 +53,11 @@ const ForgotPasswordPage = lazy(() =>
     default: m.ForgotPasswordPage,
   }))
 );
+const ResetPasswordPage = lazy(() =>
+  import('./pages/ResetPasswordPage').then((m) => ({
+    default: m.ResetPasswordPage,
+  }))
+);
 const AboutPage = lazy(() =>
   import('./pages/AboutPage').then((m) => ({ default: m.AboutPage }))
 );
@@ -89,7 +94,7 @@ function RouteLoadingFallback() {
   );
 }
 
-const AUTH_ROUTES = ['/login', '/register', '/forgot-password'];
+const AUTH_ROUTES = ['/login', '/register', '/forgot-password', '/reset-password'];
 
 function AppShell() {
   const { pathname } = useLocation();
@@ -102,6 +107,15 @@ function AppShell() {
   const setCommandPaletteOpen = useMileHuntStore((s) => s.setCommandPaletteOpen);
   const setPostJobModalOpen = useMileHuntStore((s) => s.setPostJobModalOpen);
   const platformSettings = useMileHuntStore((s) => s.platformSettings);
+  const restoreSession = useMileHuntStore((s) => s.restoreSession);
+  const fetchPublicConfig = useMileHuntStore((s) => s.fetchPublicConfig);
+  const fetchJobs = useMileHuntStore((s) => s.fetchJobs);
+
+  useEffect(() => {
+    void restoreSession();
+    void fetchPublicConfig();
+    void fetchJobs();
+  }, [restoreSession, fetchPublicConfig, fetchJobs]);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -203,6 +217,7 @@ function AppShell() {
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
           <Route path="/privacy" element={<PrivacyPolicyPage />} />

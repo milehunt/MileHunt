@@ -1,16 +1,22 @@
+import { useEffect } from 'react';
+import { Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { MatchRing } from '../components/common/MatchRing';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 
 export function SavedJobsPage() {
   const navigate = useNavigate();
-  const jobs = useMileHuntStore((s) => s.jobs);
-  const savedJobIds = useMileHuntStore((s) => s.savedJobIds);
+  const savedJobs = useMileHuntStore((s) => s.savedJobs);
+  const savedJobsLoading = useMileHuntStore((s) => s.savedJobsLoading);
+  const savedJobsError = useMileHuntStore((s) => s.savedJobsError);
   const applications = useMileHuntStore((s) => s.applications);
+  const fetchSavedJobs = useMileHuntStore((s) => s.fetchSavedJobs);
   const openJobDrawer = useMileHuntStore((s) => s.openJobDrawer);
   const toggleSaveJob = useMileHuntStore((s) => s.toggleSaveJob);
 
-  const savedJobs = jobs.filter((j) => savedJobIds.includes(j.id));
+  useEffect(() => {
+    void fetchSavedJobs();
+  }, [fetchSavedJobs]);
 
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 pb-16 sm:px-8 animate-fade-up">
@@ -33,7 +39,27 @@ export function SavedJobsPage() {
       </div>
 
       <div className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2">
-        {savedJobs.length === 0 ? (
+        {savedJobsLoading ? (
+          <div className="mh-card col-span-full flex flex-col items-center gap-2 rounded-3xl p-10 text-center">
+            <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
+            <p className="text-xs font-semibold text-slate-500">
+              Loading saved jobs...
+            </p>
+          </div>
+        ) : savedJobsError ? (
+          <div className="mh-card col-span-full rounded-3xl border-rose-200 bg-rose-50/70 p-8 text-center">
+            <p className="text-sm font-semibold text-rose-700">
+              {savedJobsError}
+            </p>
+            <button
+              type="button"
+              onClick={() => void fetchSavedJobs()}
+              className="btn-orange mt-4 cursor-pointer rounded-full px-5 py-2 text-xs font-semibold"
+            >
+              Retry
+            </button>
+          </div>
+        ) : savedJobs.length === 0 ? (
           <div className="mh-card col-span-full rounded-3xl p-10 text-center">
             <h2 className="font-display text-lg font-bold text-[#0E2239]">
               No saved jobs yet
@@ -85,7 +111,7 @@ export function SavedJobsPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => toggleSaveJob(job.id)}
+                    onClick={() => void toggleSaveJob(job.id)}
                     className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-slate-600 hover:border-rose-300 hover:text-rose-600"
                   >
                     Remove

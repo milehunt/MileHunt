@@ -1,19 +1,28 @@
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { X } from 'lucide-react';
+import { Loader2, X } from 'lucide-react';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 
-const postJobSchema = z.object({
-  title: z.string().min(2, 'Job title is required'),
-  company: z.string().min(2, 'Company is required'),
-  location: z.string().min(2, 'Location is required'),
-  minSalary: z.coerce.number().min(2).max(80),
-  maxSalary: z.coerce.number().min(3).max(100),
-  workMode: z.enum(['Hybrid', 'Remote', 'On-site']),
-  skills: z.string().min(2, 'Add at least one skill'),
-  description: z.string().min(5, 'Role overview is required'),
-});
+const postJobSchema = z
+  .object({
+    title: z.string().trim().min(3, 'Job title must be at least 3 characters'),
+    company: z.string().trim().min(2, 'Company is required'),
+    location: z.string().trim().min(2, 'Location is required'),
+    minSalary: z.coerce.number().min(2).max(500),
+    maxSalary: z.coerce.number().min(2).max(500),
+    workMode: z.enum(['Hybrid', 'Remote', 'On-site']),
+    skills: z.string().trim().min(2, 'Add at least one skill'),
+    description: z
+      .string()
+      .trim()
+      .min(10, 'Description must be at least 10 characters'),
+  })
+  .refine((d) => d.maxSalary >= d.minSalary, {
+    message: 'Max salary must be >= min salary',
+    path: ['maxSalary'],
+  });
 
 type PostJobFormValues = z.infer<typeof postJobSchema>;
 
@@ -21,12 +30,13 @@ export function PostJobModal() {
   const open = useMileHuntStore((s) => s.postJobModalOpen);
   const setOpen = useMileHuntStore((s) => s.setPostJobModalOpen);
   const postNewJob = useMileHuntStore((s) => s.postNewJob);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   const {
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isSubmitting },
   } = useForm<PostJobFormValues>({
     resolver: zodResolver(postJobSchema) as never,
     defaultValues: {
@@ -38,9 +48,16 @@ export function PostJobModal() {
 
   if (!open) return null;
 
-  const onSubmit = (values: PostJobFormValues) => {
-    postNewJob(values);
-    reset();
+  const onSubmit = async (values: PostJobFormValues) => {
+    setSubmitError(null);
+    try {
+      await postNewJob(values);
+      reset();
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : 'Unable to post job right now.'
+      );
+    }
   };
 
   return (
@@ -191,6 +208,12 @@ export function PostJobModal() {
             )}
           </div>
 
+          {submitError && (
+            <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+              {submitError}
+            </p>
+          )}
+
           <div className="flex justify-end gap-2 pt-2">
             <button
               type="button"
@@ -201,9 +224,11 @@ export function PostJobModal() {
             </button>
             <button
               type="submit"
-              className="btn-orange font-nav cursor-pointer rounded-xl px-5 py-2 text-xs font-semibold shadow-sm"
+              disabled={isSubmitting}
+              className="btn-orange font-nav inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-5 py-2 text-xs font-semibold shadow-sm disabled:opacity-60"
             >
-              Publish to Live Feed
+              {isSubmitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              <span>{isSubmitting ? 'Publishing...' : 'Publish to Live Feed'}</span>
             </button>
           </div>
         </form>

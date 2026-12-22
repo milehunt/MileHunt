@@ -1,40 +1,121 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMileHuntStore } from '../store/useMileHuntStore';
+import type { Job } from '../types';
 
-describe('MileHunt Store - Auth, Save, Apply & Withdraw', () => {
+const SAMPLE_JOB: Job = {
+  id: 1,
+  title: 'Software Engineer',
+  company: 'KiteStack',
+  monogram: 'KS',
+  location: 'Mumbai',
+  workMode: 'Hybrid',
+  salary: '₹8–14 LPA',
+  minSalary: 8,
+  maxSalary: 14,
+  experience: '0–2 yrs',
+  match: 95,
+  skills: ['React', 'Node.js'],
+  postedAgo: '2h ago',
+  hiringGroup: 'Mumbai Developers Direct',
+  description: 'Build fast SaaS web applications.',
+  moderationStatus: 'Live',
+  featured: false,
+};
+
+function mockJsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+describe('MileHunt Store - API Client Integration', () => {
   beforeEach(() => {
-    localStorage.clear();
-    useMileHuntStore.getState().logout();
+    vi.restoreAllMocks();
+    useMileHuntStore.setState({
+      user: null,
+      isAuthenticated: false,
+      authInitialized: true,
+      authLoading: false,
+      mode: 'seeker',
+      jobs: [SAMPLE_JOB],
+      savedJobIds: [],
+      savedJobs: [],
+      applications: [],
+      shortlistedCandidateIds: [],
+      toast: null,
+    });
   });
 
-  it('allows demo accounts to log in with Demo@1234 and rejects wrong password', async () => {
+  it('logs in via /api/auth/login with credentials: include and rejects invalid credentials', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        mockJsonResponse(
+          { error: { code: 'INVALID_CREDENTIALS', message: 'Invalid email or password' } },
+          401
+        )
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          user: {
+            id: 'u1',
+            name: 'Aarav Sharma',
+            email: 'seeker@milehunt.in',
+            role: 'seeker',
+          },
+        })
+      )
+      .mockResolvedValue(mockJsonResponse({ items: [], savedJobIds: [], profile: {} }));
+
     await expect(
       useMileHuntStore.getState().login({
         email: 'seeker@milehunt.in',
-        password: 'wrong-password',
+        password: 'wrong',
       })
-    ).rejects.toThrow('Incorrect password');
+    ).rejects.toThrow('Invalid email or password');
 
     const user = await useMileHuntStore.getState().login({
       email: 'seeker@milehunt.in',
-      password: 'Demo@1234',
+      password: 'ValidPassword@123',
     });
 
     expect(user.email).toBe('seeker@milehunt.in');
-    expect(user.role).toBe('seeker');
     expect(useMileHuntStore.getState().isAuthenticated).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/auth/login',
+      expect.objectContaining({ method: 'POST', credentials: 'include' })
+    );
   });
 
-  it('rejects unregistered non-demo emails', async () => {
-    await expect(
-      useMileHuntStore.getState().login({
-        email: 'stranger@example.com',
-        password: 'Password123',
-      })
-    ).rejects.toThrow('No account found with this email');
-  });
+  it('registers a new user via /api/auth/register and never writes tokens/passwords to localStorage', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        mockJsonResponse(
+          {
+            user: {
+              id: 'u2',
+              name: 'Priya Nair',
+              email: 'priya@example.com',
+              role: 'seeker',
+            },
+          },
+          201
+        )
+      )
+      .mockResolvedValue(
+        mockJsonResponse({
+          counts: { profilesRegistered: 1, liveProfiles: 1, candidatesHired: 0, livePosts: 1 },
+          popups: {
+            'profile-registered': { title: '', subtitle: '', items: [] },
+            'live-profiles': { title: '', subtitle: '', items: [] },
+            hired: { title: '', subtitle: '', items: [] },
+            'post-feed': { title: '', subtitle: '', items: [] },
+          },
+          ticker: [],
+        })
+      );
 
-  it('registers a new user, persists them, and prevents duplicate email registration', async () => {
     const user = await useMileHuntStore.getState().register({
       name: 'Priya Nair',
       email: 'priya@example.com',
@@ -43,107 +124,128 @@ describe('MileHunt Store - Auth, Save, Apply & Withdraw', () => {
     });
 
     expect(user.name).toBe('Priya Nair');
-    expect(user.role).toBe('seeker');
+    expect(useMileHuntStore.getState().isAuthenticated).toBe(true);
+    expect(localStorage.length).toBe(0);
+  });
+
+  it('restores session via /api/auth/me and clears session on 401 from protected endpoints', async () => {
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          user: {
+            id: 'u1',
+            name: 'Aarav Sharma',
+            email: 'seeker@milehunt.in',
+            role: 'seeker',
+          },
+        })
+      )
+      .mockResolvedValueOnce(mockJsonResponse({ profile: { name: 'Aarav Sharma', skills: [] } }))
+      .mockResolvedValueOnce(mockJsonResponse({ items: [], savedJobIds: [] }))
+      .mockResolvedValueOnce(mockJsonResponse({ items: [] }));
+
+    await useMileHuntStore.getState().restoreSession();
+    expect(useMileHuntStore.getState().authInitialized).toBe(true);
     expect(useMileHuntStore.getState().isAuthenticated).toBe(true);
 
-    await expect(
-      useMileHuntStore.getState().register({
-        name: 'Priya Duplicate',
-        email: 'priya@example.com',
-        password: 'Password@123',
+    // Simulate 401 on a protected endpoint
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      mockJsonResponse(
+        { error: { code: 'UNAUTHORIZED', message: 'Session expired' } },
+        401
+      )
+    );
+    await useMileHuntStore.getState().toggleSaveJob(1);
+    expect(useMileHuntStore.getState().isAuthenticated).toBe(false);
+    expect(useMileHuntStore.getState().user).toBeNull();
+  });
+
+  it('saves, unsaves, applies, and withdraws through the API', async () => {
+    useMileHuntStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 'u1',
+        name: 'Aarav',
+        email: 'a@example.com',
         role: 'seeker',
-      })
-    ).rejects.toThrow('An account with this email already exists');
+      },
+    });
 
-    useMileHuntStore.getState().logout();
-    const loggedIn = await useMileHuntStore.getState().login({
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(mockJsonResponse({ saved: true, jobId: 1 }, 201))
+      .mockResolvedValueOnce(mockJsonResponse({ saved: false, jobId: 1 }))
+      .mockResolvedValueOnce(
+        mockJsonResponse(
+          {
+            application: {
+              id: 'app-1',
+              jobId: 1,
+              status: 'Applied',
+              stepIndex: 0,
+              appliedDate: '22 Dec 2026',
+              note: 'Application sent',
+            },
+          },
+          201
+        )
+      )
+      .mockResolvedValueOnce(mockJsonResponse({ withdrawn: true, jobId: 1 }));
+
+    await useMileHuntStore.getState().toggleSaveJob(1);
+    expect(useMileHuntStore.getState().savedJobIds).toEqual([1]);
+
+    await useMileHuntStore.getState().toggleSaveJob(1);
+    expect(useMileHuntStore.getState().savedJobIds).toEqual([]);
+
+    await useMileHuntStore.getState().applyToJob(1);
+    expect(useMileHuntStore.getState().applications).toHaveLength(1);
+
+    await useMileHuntStore.getState().withdrawApplication(1);
+    expect(useMileHuntStore.getState().applications).toHaveLength(0);
+  });
+
+  it('calls real password reset and contact endpoints and clears session after reset', async () => {
+    useMileHuntStore.setState({
+      isAuthenticated: true,
+      user: {
+        id: 'u1',
+        name: 'Aarav',
+        email: 'a@example.com',
+        role: 'seeker',
+      },
+    });
+
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        mockJsonResponse({ ok: true, message: 'If an account exists, a link was sent.' })
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse({ ok: true, message: 'Password updated.' })
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse({ ok: true, message: 'Message sent.' }, 201)
+      );
+
+    await useMileHuntStore.getState().resetPassword('a@example.com');
+    expect(spy).toHaveBeenCalledWith(
+      '/api/auth/forgot-password',
+      expect.objectContaining({ method: 'POST', credentials: 'include' })
+    );
+
+    await useMileHuntStore.getState().resetPasswordConfirm('tok'.repeat(10), 'NewPass@123');
+    expect(useMileHuntStore.getState().isAuthenticated).toBe(false);
+    expect(useMileHuntStore.getState().user).toBeNull();
+
+    await useMileHuntStore.getState().submitContactMessage({
+      name: 'Priya',
       email: 'priya@example.com',
-      password: 'Password@123',
+      subject: 'Support query',
+      message: 'Need help with my account please.',
     });
-    expect(loggedIn.id).toBe(user.id);
-  });
-
-  it('saves and unsaves a job per user and persists in localStorage', async () => {
-    await useMileHuntStore.getState().register({
-      name: 'Rohan Das',
-      email: 'rohan@example.com',
-      password: 'Password@123',
-      role: 'seeker',
-    });
-
-    const jobId = useMileHuntStore.getState().jobs[0].id;
-    expect(useMileHuntStore.getState().savedJobIds).not.toContain(jobId);
-
-    useMileHuntStore.getState().toggleSaveJob(jobId);
-    expect(useMileHuntStore.getState().savedJobIds).toContain(jobId);
-
-    // Switching to another user isolates their saved jobs
-    await useMileHuntStore.getState().register({
-      name: 'Ananya Sen',
-      email: 'ananya@example.com',
-      password: 'Password@123',
-      role: 'seeker',
-    });
-    expect(useMileHuntStore.getState().savedJobIds).not.toContain(jobId);
-
-    // Switching back restores Rohan's saved jobs
-    await useMileHuntStore.getState().login({
-      email: 'rohan@example.com',
-      password: 'Password@123',
-    });
-    expect(useMileHuntStore.getState().savedJobIds).toContain(jobId);
-
-    useMileHuntStore.getState().toggleSaveJob(jobId);
-    expect(useMileHuntStore.getState().savedJobIds).not.toContain(jobId);
-  });
-
-  it('applies to a job and withdraws the application', async () => {
-    await useMileHuntStore.getState().register({
-      name: 'Kabir Mehta',
-      email: 'kabir@example.com',
-      password: 'Password@123',
-      role: 'seeker',
-    });
-
-    const jobId = useMileHuntStore.getState().jobs[0].id;
-    expect(useMileHuntStore.getState().applications).toHaveLength(0);
-
-    useMileHuntStore.getState().applyToJob(jobId);
-    expect(useMileHuntStore.getState().applications).toHaveLength(1);
-    expect(useMileHuntStore.getState().applications[0].jobId).toBe(jobId);
-
-    // Duplicate apply is ignored
-    useMileHuntStore.getState().applyToJob(jobId);
-    expect(useMileHuntStore.getState().applications).toHaveLength(1);
-
-    useMileHuntStore.getState().withdrawApplication(jobId);
-    expect(useMileHuntStore.getState().applications).toHaveLength(0);
-  });
-
-  it('computes real live platform stats without hardcoded placeholder numbers', async () => {
-    const before = useMileHuntStore.getState().getLiveStats();
-    expect(before.counts.profilesRegistered).toBe(
-      useMileHuntStore.getState().adminUsers.length
+    expect(spy).toHaveBeenCalledWith(
+      '/api/contact',
+      expect.objectContaining({ method: 'POST', credentials: 'include' })
     );
-    expect(before.counts.livePosts).toBe(
-      useMileHuntStore
-        .getState()
-        .jobs.filter((j) => (j.moderationStatus ?? 'Live') === 'Live').length
-    );
-    expect(before.counts.candidatesHired).toBe(0);
-    expect(before.counts.profilesRegistered).not.toBe(12480);
-
-    await useMileHuntStore.getState().register({
-      name: 'Live Count User',
-      email: 'livecount@example.com',
-      password: 'Password@123',
-      role: 'seeker',
-    });
-
-    const after = useMileHuntStore.getState().getLiveStats();
-    expect(after.counts.profilesRegistered).toBe(
-      before.counts.profilesRegistered + 1
-    );
-    expect(after.counts.liveProfiles).toBe(before.counts.liveProfiles + 1);
   });
 });

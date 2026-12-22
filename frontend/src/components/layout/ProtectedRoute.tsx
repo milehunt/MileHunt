@@ -1,4 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
+import { Loader2 } from 'lucide-react';
 import { Navigate } from 'react-router-dom';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
@@ -17,13 +18,15 @@ export function ProtectedRoute({
   authToastMessage = 'Please log in to access this page.',
 }: ProtectedRouteProps) {
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
+  const authInitialized = useMileHuntStore((s) => s.authInitialized);
   const user = useMileHuntStore((s) => s.user);
   const showToast = useMileHuntStore((s) => s.showToast);
 
   const roles = allowedRoles ?? (requiredRole ? [requiredRole] : undefined);
-  const needsAuth = !isAuthenticated || !user;
+  const waitingForSession = !authInitialized;
+  const needsAuth = !waitingForSession && (!isAuthenticated || !user);
   const wrongRole = Boolean(
-    !needsAuth && roles && user && !roles.includes(user.role)
+    !waitingForSession && !needsAuth && roles && user && !roles.includes(user.role)
   );
 
   const roleErrorMessage =
@@ -38,6 +41,19 @@ export function ProtectedRoute({
       showToast(roleErrorMessage, 'error');
     }
   }, [needsAuth, wrongRole, authToastMessage, roleErrorMessage, showToast]);
+
+  if (waitingForSession) {
+    return (
+      <div className="flex flex-1 items-center justify-center px-4 py-20">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <Loader2 className="h-8 w-8 animate-spin text-[#F25C19]" />
+          <p className="text-xs font-semibold text-slate-500">
+            Checking session...
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   if (needsAuth) {
     return <Navigate to="/login" replace />;

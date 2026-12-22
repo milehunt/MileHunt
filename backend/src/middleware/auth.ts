@@ -35,10 +35,11 @@ export async function requireAuth(
         email: true,
         role: true,
         status: true,
+        tokenVersion: true,
       },
     });
 
-    if (!user) {
+    if (!user || (user.tokenVersion ?? 0) !== payload.ver) {
       clearSessionCookie(res);
       next(new AppError(401, 'UNAUTHORIZED', 'Authentication required'));
       return;
@@ -95,9 +96,14 @@ export async function optionalAuth(
         email: true,
         role: true,
         status: true,
+        tokenVersion: true,
       },
     });
-    if (user && user.status !== 'Suspended') {
+    if (
+      user &&
+      user.status !== 'Suspended' &&
+      (user.tokenVersion ?? 0) === payload.ver
+    ) {
       req.user = {
         id: user.id,
         name: user.name,

@@ -1,5 +1,4 @@
 import { X } from 'lucide-react';
-import { USER_SKILLS } from '../../data/candidates';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import { MatchRing } from '../common/MatchRing';
 
@@ -7,6 +6,7 @@ export function CompareModal() {
   const compareModalOpen = useMileHuntStore((s) => s.compareModalOpen);
   const compareJobIds = useMileHuntStore((s) => s.compareJobIds);
   const jobs = useMileHuntStore((s) => s.jobs);
+  const userSkills = useMileHuntStore((s) => s.profile.skills);
   const setCompareModalOpen = useMileHuntStore((s) => s.setCompareModalOpen);
   const openJobDrawer = useMileHuntStore((s) => s.openJobDrawer);
 
@@ -57,7 +57,7 @@ export function CompareModal() {
           <div className={`grid grid-cols-1 gap-4 ${colClass}`}>
             {selectedJobs.map((job) => {
               const matched = job.skills.filter((s) =>
-                USER_SKILLS.some((u) => u.toLowerCase() === s.toLowerCase())
+                userSkills.some((u) => u.toLowerCase() === s.toLowerCase())
               );
               return (
                 <div
@@ -111,7 +111,7 @@ export function CompareModal() {
 
                   <div className="flex flex-wrap gap-1 pt-1">
                     {job.skills.map((s) => {
-                      const isMatch = USER_SKILLS.some(
+                      const isMatch = userSkills.some(
                         (u) => u.toLowerCase() === s.toLowerCase()
                       );
                       return (

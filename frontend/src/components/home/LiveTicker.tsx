@@ -1,18 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 
 export function LiveTicker() {
   const liveStats = useMileHuntStore((s) => s.liveStats);
-  const jobs = useMileHuntStore((s) => s.jobs);
-  const applications = useMileHuntStore((s) => s.applications);
-  const getLiveStats = useMileHuntStore((s) => s.getLiveStats);
-
-  const items = useMemo(() => {
-    void liveStats;
-    void jobs;
-    void applications;
-    return getLiveStats().ticker;
-  }, [liveStats, jobs, applications, getLiveStats]);
+  const items = liveStats?.ticker ?? [];
 
   const [index, setIndex] = useState(0);
   const [fading, setFading] = useState(false);

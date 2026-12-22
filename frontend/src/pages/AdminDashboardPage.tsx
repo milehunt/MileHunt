@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   BadgeCheck,
   Briefcase,
   Check,
   CreditCard,
+  History,
   LayoutDashboard,
+  Loader2,
   Megaphone,
   Pause,
   Pin,
@@ -31,6 +33,7 @@ type AdminTab =
   | 'reports'
   | 'ads'
   | 'revenue'
+  | 'audit'
   | 'settings';
 
 const ADMIN_TABS: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] =
@@ -41,6 +44,7 @@ const ADMIN_TABS: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[
     { id: 'reports', label: 'Reports', icon: ShieldAlert },
     { id: 'ads', label: 'Ads Manager', icon: Megaphone },
     { id: 'revenue', label: 'Plans & Revenue', icon: CreditCard },
+    { id: 'audit', label: 'Audit Log', icon: History },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
@@ -59,12 +63,17 @@ export function AdminDashboardPage() {
   const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'seeker' | 'recruiter'>('all');
   const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'Active' | 'Suspended'>('all');
 
-  const jobs = useMileHuntStore((s) => s.jobs);
+  const jobs = useMileHuntStore((s) => s.adminJobs);
   const adminUsers = useMileHuntStore((s) => s.adminUsers);
   const reports = useMileHuntStore((s) => s.reports);
   const adBanners = useMileHuntStore((s) => s.adBanners);
   const transactions = useMileHuntStore((s) => s.transactions);
+  const transactionsNotice = useMileHuntStore((s) => s.transactionsNotice);
+  const auditLogs = useMileHuntStore((s) => s.auditLogs);
   const platformSettings = useMileHuntStore((s) => s.platformSettings);
+  const adminLoading = useMileHuntStore((s) => s.adminLoading);
+  const adminError = useMileHuntStore((s) => s.adminError);
+  const fetchAdminData = useMileHuntStore((s) => s.fetchAdminData);
 
   const moderateJob = useMileHuntStore((s) => s.moderateJob);
   const toggleFeatureJob = useMileHuntStore((s) => s.toggleFeatureJob);
@@ -90,9 +99,12 @@ export function AdminDashboardPage() {
   const [adFormError, setAdFormError] = useState<string | null>(null);
 
   // Platform Settings Local State
-  const [bannerDraft, setBannerDraft] = useState(
-    platformSettings.announcementBanner
-  );
+  const [bannerDraft, setBannerDraft] = useState<string | null>(null);
+  const bannerValue = bannerDraft ?? platformSettings.announcementBanner;
+
+  useEffect(() => {
+    void fetchAdminData();
+  }, [fetchAdminData]);
 
   // KPI Metrics
   const seekersCount = adminUsers.filter((u) => u.role === 'seeker').length;
@@ -176,6 +188,26 @@ export function AdminDashboardPage() {
           </p>
         </div>
       </div>
+
+      {adminLoading && (
+        <div className="mb-6 flex items-center gap-2 rounded-2xl border border-[#DCE8F2] bg-white px-4 py-3 text-xs font-semibold text-[#0E2239]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#F25C19]" />
+          <span>Syncing live admin data...</span>
+        </div>
+      )}
+
+      {adminError && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+          <span>{adminError}</span>
+          <button
+            type="button"
+            onClick={() => void fetchAdminData()}
+            className="cursor-pointer rounded-lg border border-rose-200 bg-white px-3 py-1 text-[#0E2239]"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Mobile Scrollable Tabs */}
       <div className="no-scrollbar mb-6 flex items-center gap-2 overflow-x-auto pb-1 lg:hidden">
@@ -885,8 +917,11 @@ export function AdminDashboardPage() {
 
               <div className="mh-card rounded-3xl p-5 sm:p-6">
                 <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-                  Mock Transaction Log (Demo Only)
+                  Sample Transaction Log (Demo Only)
                 </h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  {transactionsNotice}
+                </p>
                 <div className="mt-4 overflow-x-auto">
                   <table className="w-full min-w-[540px] text-left text-xs">
                     <thead>
@@ -933,7 +968,47 @@ export function AdminDashboardPage() {
             </div>
           )}
 
-          {/* 7. PLATFORM SETTINGS TAB */}
+          {/* 7. AUDIT LOG TAB */}
+          {activeTab === 'audit' && (
+            <div className="mh-card rounded-3xl p-5 sm:p-6">
+              <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+                Admin Action Audit Log ({auditLogs.length})
+              </h2>
+              <div className="mt-4 space-y-2.5">
+                {auditLogs.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
+                    <p className="font-display text-sm font-bold text-[#0E2239]">
+                      No admin actions logged yet
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Moderation, user, report, ad, and settings changes appear here.
+                    </p>
+                  </div>
+                ) : (
+                  auditLogs.map((log) => (
+                    <div
+                      key={log.id}
+                      className="flex flex-col justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 sm:flex-row sm:items-center"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-display text-xs font-bold text-[#0E2239]">
+                          {log.action} · {log.targetType} #{log.targetId}
+                        </p>
+                        <p className="truncate text-xs text-slate-600">
+                          {log.details}
+                        </p>
+                      </div>
+                      <span className="shrink-0 text-[11px] font-medium text-slate-500">
+                        {log.adminEmail}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 8. PLATFORM SETTINGS TAB */}
           {activeTab === 'settings' && (
             <div className="mh-card space-y-5 rounded-3xl p-6">
               <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
@@ -1007,18 +1082,19 @@ export function AdminDashboardPage() {
                   <input
                     id="admin-announcement"
                     type="text"
-                    value={bannerDraft}
+                    value={bannerValue}
                     onChange={(e) => setBannerDraft(e.target.value)}
                     placeholder="e.g., New Mumbai Tech Hiring Drive starts this Friday!"
                     className="flex-1 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none"
                   />
                   <button
                     type="button"
-                    onClick={() =>
-                      updatePlatformSettings({
-                        announcementBanner: bannerDraft.trim(),
-                      })
-                    }
+                    onClick={() => {
+                      void updatePlatformSettings({
+                        announcementBanner: bannerValue.trim(),
+                      });
+                      setBannerDraft(null);
+                    }}
                     className="btn-orange font-nav min-h-[42px] cursor-pointer rounded-xl px-5 py-2 text-xs font-semibold"
                   >
                     Save Banner

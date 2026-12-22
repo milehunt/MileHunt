@@ -50,8 +50,13 @@ export function ForgotPasswordPage() {
       await resetPassword(values.email);
       setSubmittedEmail(values.email.trim());
       setCooldown(30);
-    } catch {
-      showToast('Failed to send reset link. Please try again.', 'error');
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Failed to send reset link. Please try again.',
+        'error'
+      );
     }
   };
 
@@ -76,17 +81,12 @@ export function ForgotPasswordPage() {
         {!submittedEmail ? (
           <>
             <div>
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h1 className="font-display text-2xl font-extrabold text-[#0E2239]">
-                  Forgot password?
-                </h1>
-                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                  Demo
-                </span>
-              </div>
+              <h1 className="font-display text-2xl font-extrabold text-[#0E2239]">
+                Forgot password?
+              </h1>
               <p className="mt-1 text-sm text-slate-500">
-                Demo preview: enter your email to simulate a reset request (no
-                email is actually sent).
+                Enter your email and we&apos;ll send a single-use reset link
+                that expires in 30 minutes.
               </p>
             </div>
 
@@ -161,14 +161,14 @@ export function ForgotPasswordPage() {
             </div>
 
             <h1 className="mt-4 font-display text-2xl font-extrabold text-[#0E2239]">
-              Reset preview complete
+              Check your email
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Demo mode: no real email was sent to{' '}
+              If an account exists for{' '}
               <span className="font-semibold text-[#0E2239]">
                 {submittedEmail}
               </span>
-              .
+              , we sent a password reset link that expires in 30 minutes.
             </p>
 
             <div className="mt-6 space-y-3">

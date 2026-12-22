@@ -1,4 +1,5 @@
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -10,9 +11,11 @@ import {
 import {
   Briefcase,
   Camera,
+  Download,
   FileText,
   Globe,
   GraduationCap,
+  Loader2,
   MapPin,
   Phone,
   Plus,
@@ -22,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { MatchRing } from '../components/common/MatchRing';
+import { resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type { EducationItem, ExperienceItem, UserProfile } from '../types';
 
@@ -31,26 +35,46 @@ function getInitials(name: string) {
   return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 export function ProfilePage() {
   const storedProfile = useMileHuntStore((s) => s.profile);
+  const profileLoading = useMileHuntStore((s) => s.profileLoading);
+  const profileError = useMileHuntStore((s) => s.profileError);
+  const fetchProfile = useMileHuntStore((s) => s.fetchProfile);
   const user = useMileHuntStore((s) => s.user);
   const updateProfile = useMileHuntStore((s) => s.updateProfile);
+  const uploadPhoto = useMileHuntStore((s) => s.uploadPhoto);
+  const uploadResume = useMileHuntStore((s) => s.uploadResume);
   const showToast = useMileHuntStore((s) => s.showToast);
 
-  const [form, setForm] = useState<UserProfile>(() => ({
-    ...storedProfile,
-    name: storedProfile.name || user?.name || 'Aarav Sharma',
-    skills: [...storedProfile.skills],
-    experience: [...storedProfile.experience],
-    education: [...storedProfile.education],
-    links: { ...storedProfile.links },
-  }));
+  const baseProfile = useMemo<UserProfile>(
+    () => ({
+      ...storedProfile,
+      name: storedProfile.name || user?.name || '',
+      skills: [...storedProfile.skills],
+      experience: [...storedProfile.experience],
+      education: [...storedProfile.education],
+      links: { ...storedProfile.links },
+    }),
+    [storedProfile, user?.name]
+  );
+
+  const [draft, setDraft] = useState<UserProfile | null>(null);
+  const form = draft ?? baseProfile;
+  const setForm = (
+    updater: UserProfile | ((prev: UserProfile) => UserProfile)
+  ) => {
+    setDraft((prev) => {
+      const current = prev ?? baseProfile;
+      return typeof updater === 'function' ? updater(current) : updater;
+    });
+  };
+  const [saving, setSaving] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadingResume, setUploadingResume] = useState(false);
+
+  useEffect(() => {
+    void fetchProfile();
+  }, [fetchProfile]);
 
   const [skillInput, setSkillInput] = useState('');
   const [draggingResume, setDraggingResume] = useState(false);
@@ -90,7 +114,7 @@ export function ProfilePage() {
     return Math.round((done / checks.length) * 100);
   }, [form]);
 
-  const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
@@ -101,16 +125,22 @@ export function ProfilePage() {
       showToast('Profile photo must be under 2 MB.', 'error');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setForm((prev) => ({ ...prev, photoUrl: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
+    setUploadingPhoto(true);
+    try {
+      const photoUrl = await uploadPhoto(file);
+      setForm((prev) => ({ ...prev, photoUrl }));
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Failed to upload photo.',
+        'error'
+      );
+    } finally {
+      setUploadingPhoto(false);
+      e.target.value = '';
+    }
   };
 
-  const handleResumeFile = (file: File | undefined) => {
+  const handleResumeFile = async (file: File | undefined) => {
     if (!file) return;
     const isPdfOrDoc =
       file.type === 'application/pdf' ||
@@ -126,12 +156,23 @@ export function ProfilePage() {
       showToast('Resume file size must be 2 MB or less.', 'error');
       return;
     }
-    setForm((prev) => ({
-      ...prev,
-      resumeName: file.name,
-      resumeSize: formatBytes(file.size),
-    }));
-    showToast(`Resume "${file.name}" attached`);
+    setUploadingResume(true);
+    try {
+      const result = await uploadResume(file);
+      setForm((prev) => ({
+        ...prev,
+        resumeName: result.resumeName,
+        resumeSize: result.resumeSize,
+        hasResume: result.hasResume,
+      }));
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Failed to upload resume.',
+        'error'
+      );
+    } finally {
+      setUploadingResume(false);
+    }
   };
 
   const handleResumeDrop = (e: DragEvent<HTMLDivElement>) => {
@@ -208,17 +249,53 @@ export function ProfilePage() {
     setShowEduForm(false);
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) {
       showToast('Full name is required.', 'error');
       return;
     }
-    updateProfile(form);
+    setSaving(true);
+    try {
+      await updateProfile(form);
+      setDraft(null);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Unable to save profile.',
+        'error'
+      );
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (profileLoading && !form.name) {
+    return (
+      <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-4 py-16">
+        <div className="flex flex-col items-center gap-2 text-center">
+          <Loader2 className="h-7 w-7 animate-spin text-[#F25C19]" />
+          <p className="text-xs font-semibold text-slate-500">
+            Loading profile...
+          </p>
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 pb-16 sm:px-8 animate-fade-up">
+      {profileError && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+          <span>{profileError}</span>
+          <button
+            type="button"
+            onClick={() => void fetchProfile()}
+            className="cursor-pointer rounded-lg border border-rose-200 bg-white px-3 py-1 text-[#0E2239]"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Profile Header Card */}
         <section className="mh-card rounded-3xl p-6 sm:p-8">
@@ -228,7 +305,7 @@ export function ProfilePage() {
               <div className="relative">
                 {form.photoUrl ? (
                   <img
-                    src={form.photoUrl}
+                    src={resolveApiUrl(form.photoUrl)}
                     alt={form.name}
                     className="h-20 w-20 rounded-full border-2 border-[#DCE8F2] object-cover"
                   />
@@ -240,11 +317,16 @@ export function ProfilePage() {
 
                 <button
                   type="button"
+                  disabled={uploadingPhoto}
                   onClick={() => photoInputRef.current?.click()}
                   aria-label="Upload profile photo"
-                  className="btn-orange absolute -right-1 -bottom-1 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-white shadow-sm"
+                  className="btn-orange absolute -right-1 -bottom-1 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-white shadow-sm disabled:opacity-60"
                 >
-                  <Camera className="h-3.5 w-3.5" />
+                  {uploadingPhoto ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Camera className="h-3.5 w-3.5" />
+                  )}
                 </button>
                 <input
                   ref={photoInputRef}
@@ -702,17 +784,26 @@ export function ProfilePage() {
             >
               <UploadCloud className="h-8 w-8 text-[#F25C19]" />
               <p className="mt-2 text-xs font-semibold text-[#0E2239]">
-                Drag &amp; drop your resume here, or{' '}
-                <span className="text-[#F25C19] underline">browse</span>
+                {uploadingResume ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#F25C19]" />
+                    Uploading resume...
+                  </span>
+                ) : (
+                  <>
+                    Drag &amp; drop your resume here, or{' '}
+                    <span className="text-[#F25C19] underline">browse</span>
+                  </>
+                )}
               </p>
               <p className="mt-1 text-[11px] text-slate-400">
-                PDF, DOC, DOCX up to 2 MB
+                PDF, DOC, DOCX up to 2 MB (private access only)
               </p>
               <input
                 ref={resumeInputRef}
                 type="file"
                 accept=".pdf,.doc,.docx,application/pdf"
-                onChange={(e) => handleResumeFile(e.target.files?.[0])}
+                onChange={(e) => void handleResumeFile(e.target.files?.[0])}
                 className="hidden"
               />
             </div>
@@ -730,20 +821,32 @@ export function ProfilePage() {
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setForm((prev) => ({
-                      ...prev,
-                      resumeName: '',
-                      resumeSize: '',
-                    }))
-                  }
-                  aria-label="Remove resume"
-                  className="cursor-pointer rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-rose-600"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-1">
+                  {form.hasResume && user?.id && (
+                    <a
+                      href={resolveApiUrl(`/api/profile/resumes/${user.id}`)}
+                      aria-label="Download resume"
+                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0E2239] hover:text-[#F25C19]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>Download</span>
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        resumeName: '',
+                        resumeSize: '',
+                      }))
+                    }
+                    aria-label="Remove resume"
+                    className="cursor-pointer rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-rose-600"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
             )}
           </section>
@@ -830,10 +933,15 @@ export function ProfilePage() {
         <div className="flex justify-end">
           <button
             type="submit"
-            className="btn-orange font-nav inline-flex cursor-pointer items-center gap-2 rounded-2xl px-6 py-3 text-sm font-semibold shadow-md shadow-[#F25C19]/20"
+            disabled={saving}
+            className="btn-orange font-nav inline-flex cursor-pointer items-center gap-2 rounded-2xl px-6 py-3 text-sm font-semibold shadow-md shadow-[#F25C19]/20 disabled:opacity-60"
           >
-            <Save className="h-4 w-4" />
-            <span>Save Profile Changes</span>
+            {saving ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="h-4 w-4" />
+            )}
+            <span>{saving ? 'Saving...' : 'Save Profile Changes'}</span>
           </button>
         </div>
       </form>

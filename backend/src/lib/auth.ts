@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { UserRole } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import type { CookieOptions, Response } from 'express';
@@ -47,11 +48,31 @@ export function parseDurationToMs(duration: string): number {
 export interface SessionPayload {
   sub: string;
   role: UserRole;
+  ver: number;
 }
 
-export function signSessionToken(user: SafeUser): string {
+export function generateResetToken(): {
+  rawToken: string;
+  tokenHash: string;
+  expiresAt: Date;
+} {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashResetToken(rawToken);
+  const expiresAt = new Date(Date.now() + 30 * 60 * 1000); // 30 minutes
+  return { rawToken, tokenHash, expiresAt };
+}
+
+export function hashResetToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+export function signSessionToken(user: SafeUser, tokenVersion = 0): string {
   const env = getEnv();
-  const payload: SessionPayload = { sub: user.id, role: user.role };
+  const payload: SessionPayload = {
+    sub: user.id,
+    role: user.role,
+    ver: tokenVersion,
+  };
   const expiresIn = Math.floor(parseDurationToMs(env.JWT_EXPIRES_IN) / 1000);
   const options: SignOptions = { expiresIn };
   return jwt.sign(payload, env.JWT_SECRET, options);
@@ -65,6 +86,7 @@ export function verifySessionToken(token: string): SessionPayload {
     typeof decoded !== 'object' ||
     typeof (decoded as { sub?: unknown }).sub !== 'string' ||
     typeof (decoded as { role?: unknown }).role !== 'string' ||
+    typeof (decoded as { ver?: unknown }).ver !== 'number' ||
     !VALID_ROLES.has((decoded as { role: string }).role)
   ) {
     throw new Error('Invalid session token payload');
@@ -72,6 +94,7 @@ export function verifySessionToken(token: string): SessionPayload {
   return {
     sub: (decoded as { sub: string }).sub,
     role: (decoded as { role: UserRole }).role,
+    ver: (decoded as { ver: number }).ver,
   };
 }
 

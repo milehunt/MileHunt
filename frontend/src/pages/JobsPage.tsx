@@ -1,8 +1,9 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowUpDown,
   Bookmark,
+  Loader2,
   Search,
   ShieldCheck,
 } from 'lucide-react';
@@ -24,6 +25,9 @@ export function JobsPage() {
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
   const user = useMileHuntStore((s) => s.user);
   const jobs = useMileHuntStore((s) => s.jobs);
+  const jobsLoading = useMileHuntStore((s) => s.jobsLoading);
+  const jobsError = useMileHuntStore((s) => s.jobsError);
+  const fetchJobs = useMileHuntStore((s) => s.fetchJobs);
   const keyword = useMileHuntStore((s) => s.keyword);
   const location = useMileHuntStore((s) => s.location);
   const activeFilter = useMileHuntStore((s) => s.activeFilter);
@@ -40,6 +44,13 @@ export function JobsPage() {
   const resetFeedFilters = useMileHuntStore((s) => s.resetFeedFilters);
   const toggleOpenToWork = useMileHuntStore((s) => s.toggleOpenToWork);
   const showToast = useMileHuntStore((s) => s.showToast);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void fetchJobs();
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [fetchJobs, keyword, location, activeFilter, sortBy]);
 
   const handleSavedOnlyClick = () => {
     if (!isAuthenticated) {
@@ -304,7 +315,28 @@ export function JobsPage() {
 
         {/* Center 2-Column Job Cards Grid */}
         <div className="w-full min-w-0">
-          {filteredJobs.length === 0 ? (
+          {jobsLoading ? (
+            <div className="mh-card flex flex-col items-center gap-2 rounded-3xl p-10 text-center">
+              <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
+              <p className="text-xs font-semibold text-slate-500">
+                Loading live jobs...
+              </p>
+            </div>
+          ) : jobsError ? (
+            <div className="mh-card rounded-3xl border-rose-200 bg-rose-50/70 p-8 text-center">
+              <h3 className="font-display text-base font-bold text-rose-800">
+                Could not load jobs
+              </h3>
+              <p className="mt-1 text-xs text-rose-700">{jobsError}</p>
+              <button
+                type="button"
+                onClick={() => void fetchJobs()}
+                className="btn-orange mt-4 cursor-pointer rounded-full px-6 py-2 text-xs font-semibold"
+              >
+                Retry
+              </button>
+            </div>
+          ) : filteredJobs.length === 0 ? (
             <div className="mh-card rounded-3xl p-10 text-center">
               <h3 className="font-display text-lg font-bold text-[#0E2239]">
                 No matching jobs found

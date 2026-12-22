@@ -6,3 +6,4 @@ process.env.JWT_EXPIRES_IN = '1h';
 process.env.COOKIE_NAME = 'milehunt_token';
 process.env.AUTH_RATE_LIMIT_WINDOW_MS = '60000';
 process.env.AUTH_RATE_LIMIT_MAX = '100';
+process.env.SUPPORT_EMAIL = 'support@milehunt.in';

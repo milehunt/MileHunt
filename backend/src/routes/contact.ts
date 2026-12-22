@@ -1,0 +1,80 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { sendEmail } from '../lib/email.js';
+import { getEnv } from '../lib/env.js';
+import { prisma } from '../lib/prisma.js';
+import {
+  createAuthRateLimiter,
+  type AuthRateLimitOptions,
+} from '../middleware/rateLimit.js';
+
+const contactSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Please enter your full name')
+    .max(100, 'Name is too long'),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address'),
+  subject: z
+    .string()
+    .trim()
+    .min(3, 'Subject is required')
+    .max(160, 'Subject is too long'),
+  message: z
+    .string()
+    .trim()
+    .min(10, 'Message must be at least 10 characters')
+    .max(4000, 'Message is too long'),
+});
+
+export function createContactRouter(rateLimitOptions?: AuthRateLimitOptions) {
+  const router = Router();
+  const contactLimiter = createAuthRateLimiter(rateLimitOptions);
+
+  router.post('/', contactLimiter, async (req, res, next) => {
+    try {
+      const data = contactSchema.parse(req.body);
+      const env = getEnv();
+
+      const saved = await prisma.contactMessage.create({
+        data: {
+          name: data.name,
+          email: data.email,
+          subject: data.subject,
+          message: data.message,
+        },
+        select: {
+          id: true,
+          createdAt: true,
+        },
+      });
+
+      await sendEmail({
+        to: env.SUPPORT_EMAIL,
+        replyTo: data.email,
+        subject: `[MileHunt Contact] ${data.subject}`,
+        text: [
+          `New contact message (#${saved.id})`,
+          `From: ${data.name} <${data.email}>`,
+          `Subject: ${data.subject}`,
+          '',
+          data.message,
+        ].join('\n'),
+      });
+
+      res.status(201).json({
+        ok: true,
+        message: 'Your message has been sent. Our support team will reply soon.',
+        id: saved.id,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  return router;
+}

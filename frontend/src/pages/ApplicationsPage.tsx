@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 
@@ -7,11 +9,23 @@ export function ApplicationsPage() {
   const navigate = useNavigate();
   const jobs = useMileHuntStore((s) => s.jobs);
   const applications = useMileHuntStore((s) => s.applications);
+  const applicationsLoading = useMileHuntStore((s) => s.applicationsLoading);
+  const applicationsError = useMileHuntStore((s) => s.applicationsError);
+  const fetchApplications = useMileHuntStore((s) => s.fetchApplications);
   const withdrawApplication = useMileHuntStore((s) => s.withdrawApplication);
 
-  const visibleApplications = applications.filter((app) =>
-    jobs.some((j) => j.id === app.jobId)
-  );
+  useEffect(() => {
+    void fetchApplications();
+  }, [fetchApplications]);
+
+  const visibleApplications = applications
+    .map((app) => ({
+      app,
+      job: app.job ?? jobs.find((j) => j.id === app.jobId) ?? null,
+    }))
+    .filter((x): x is { app: typeof x.app; job: NonNullable<typeof x.job> } =>
+      Boolean(x.job)
+    );
 
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 pb-16 sm:px-8 animate-fade-up">
@@ -34,7 +48,27 @@ export function ApplicationsPage() {
       </div>
 
       <div className="mt-6 space-y-4">
-        {visibleApplications.length === 0 ? (
+        {applicationsLoading ? (
+          <div className="mh-card flex flex-col items-center gap-2 rounded-3xl p-10 text-center">
+            <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
+            <p className="text-xs font-semibold text-slate-500">
+              Loading applications...
+            </p>
+          </div>
+        ) : applicationsError ? (
+          <div className="mh-card rounded-3xl border-rose-200 bg-rose-50/70 p-8 text-center">
+            <p className="text-sm font-semibold text-rose-700">
+              {applicationsError}
+            </p>
+            <button
+              type="button"
+              onClick={() => void fetchApplications()}
+              className="btn-orange mt-4 cursor-pointer rounded-full px-5 py-2 text-xs font-semibold"
+            >
+              Retry
+            </button>
+          </div>
+        ) : visibleApplications.length === 0 ? (
           <div className="mh-card rounded-3xl p-10 text-center">
             <h2 className="font-display text-lg font-bold text-[#0E2239]">
               No applications yet
@@ -51,61 +85,53 @@ export function ApplicationsPage() {
             </button>
           </div>
         ) : (
-          visibleApplications.map((app) => {
-            const job = jobs.find((j) => j.id === app.jobId);
-            if (!job) return null;
-            return (
-              <div key={app.jobId} className="mh-card rounded-3xl p-5">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-display text-lg font-bold text-[#0E2239]">
-                      {job.title}
-                    </h3>
-                    <p className="text-xs font-semibold text-slate-500">
-                      {job.company} · {job.location} · Applied {app.appliedDate}
+          visibleApplications.map(({ app, job }) => (
+            <div key={app.jobId} className="mh-card rounded-3xl p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h3 className="font-display text-lg font-bold text-[#0E2239]">
+                    {job.title}
+                  </h3>
+                  <p className="text-xs font-semibold text-slate-500">
+                    {job.company} · {job.location} · Applied {app.appliedDate}
+                  </p>
+                </div>
+                <span className="rounded-full bg-[#DCE8F2]/80 px-3 py-1 text-xs font-bold text-[#0E2239]">
+                  {app.status}
+                </span>
+              </div>
+
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {STEPS.map((step, i) => (
+                  <div key={step}>
+                    <div
+                      className={`h-1.5 rounded-full ${
+                        i <= app.stepIndex ? 'bg-[#F25C19]' : 'bg-slate-200'
+                      }`}
+                    />
+                    <p
+                      className={`mt-1 text-[11px] font-semibold ${
+                        i <= app.stepIndex ? 'text-[#0E2239]' : 'text-slate-400'
+                      }`}
+                    >
+                      {step}
                     </p>
                   </div>
-                  <span className="rounded-full bg-[#DCE8F2]/80 px-3 py-1 text-xs font-bold text-[#0E2239]">
-                    {app.status}
-                  </span>
-                </div>
-
-                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {STEPS.map((step, i) => (
-                    <div key={step}>
-                      <div
-                        className={`h-1.5 rounded-full ${
-                          i <= app.stepIndex ? 'bg-[#F25C19]' : 'bg-slate-200'
-                        }`}
-                      />
-                      <p
-                        className={`mt-1 text-[11px] font-semibold ${
-                          i <= app.stepIndex
-                            ? 'text-[#0E2239]'
-                            : 'text-slate-400'
-                        }`}
-                      >
-                        {step}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                  <p className="text-xs font-medium text-slate-600">
-                    {app.note}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => withdrawApplication(app.jobId)}
-                    className="cursor-pointer rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-                  >
-                    Withdraw
-                  </button>
-                </div>
+                ))}
               </div>
-            );
-          })
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                <p className="text-xs font-medium text-slate-600">{app.note}</p>
+                <button
+                  type="button"
+                  onClick={() => void withdrawApplication(app.jobId)}
+                  className="cursor-pointer rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                >
+                  Withdraw
+                </button>
+              </div>
+            </div>
+          ))
         )}
       </div>
     </main>
