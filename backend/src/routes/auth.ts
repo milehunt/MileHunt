@@ -231,9 +231,8 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
         if (!companyCheck.valid) {
           throw new AppError(
             400,
-            'PERSONAL_EMAIL_NOT_ALLOWED',
-            companyCheck.message ??
-              'Please enter your official company email address.'
+            'INVALID_EMAIL',
+            companyCheck.message ?? 'Please enter a valid email address.'
           );
         }
       }
@@ -470,7 +469,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           email: user.email,
           companyName,
           message:
-            'Your company email is verified. Your approval request has been sent to the Admin.',
+            'Your email is verified. Your approval request has been sent to the Admin.',
         });
         return;
       }
@@ -584,7 +583,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           throw new AppError(
             403,
             'EMAIL_NOT_VERIFIED',
-            'Please verify your work email address before logging in.',
+            'Please verify your email address before logging in.',
             { email: user.email }
           );
         }

@@ -72,7 +72,7 @@ export function buildApprovalRequestedEmail(params: {
     text: [
       `Hi ${params.name},`,
       '',
-      `Your work email (${params.email}) has been verified.`,
+      `Your email (${params.email}) has been verified.`,
       `Our team is reviewing your recruiter account request for ${params.companyName || 'your company'}.`,
       'Once approved, we will send you a confirmation email and you will be able to log in and post jobs.',
       '',
@@ -81,7 +81,7 @@ export function buildApprovalRequestedEmail(params: {
     html: wrapEmailLayout(
       'Approval Request Received',
       `<p style="margin:0 0 12px;font-size:14px;line-height:1.6;">Hi ${safeName},</p>
-       <p style="margin:0 0 12px;font-size:14px;line-height:1.6;">Your official work email (<strong>${safeEmail}</strong>) has been verified.</p>
+       <p style="margin:0 0 12px;font-size:14px;line-height:1.6;">Your email address (<strong>${safeEmail}</strong>) has been verified.</p>
        <p style="margin:0 0 16px;font-size:14px;line-height:1.6;">Our admin team is reviewing your recruiter account for <strong>${safeCompany}</strong>. Once approved, you will receive a confirmation email and can log in.</p>
        <span style="display:inline-block;padding:6px 12px;border-radius:999px;background:#fef3c7;color:#92400e;font-size:12px;font-weight:700;">Status: Pending Admin Approval</span>`
     ),

@@ -84,8 +84,7 @@ const registerSchema = z
           code: 'custom',
           path: ['email'],
           message:
-            emailCheck.message ??
-            'Please enter your official company email address.',
+            emailCheck.message ?? 'Please enter a valid email address.',
         });
       }
     }
@@ -418,7 +417,7 @@ function PendingApprovalStep({ email, companyName }: PendingApprovalProps) {
       </h1>
 
       <p className="mt-2.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-        Your company email is verified. Our team is reviewing your recruiter
+        Your email is verified. Our team is reviewing your recruiter
         account
         {companyName ? (
           <>
