@@ -1,13 +1,21 @@
 import { X } from 'lucide-react';
-import { STATS_POPUP_DATA } from '../../data/stats';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 
 export function StatsModal() {
   const statsModalKey = useMileHuntStore((s) => s.statsModalKey);
   const closeStatsModal = useMileHuntStore((s) => s.closeStatsModal);
+  const liveStats = useMileHuntStore((s) => s.liveStats);
+  const adminUsers = useMileHuntStore((s) => s.adminUsers);
+  const jobs = useMileHuntStore((s) => s.jobs);
+  const applications = useMileHuntStore((s) => s.applications);
+  const getLiveStats = useMileHuntStore((s) => s.getLiveStats);
 
   if (!statsModalKey) return null;
-  const data = STATS_POPUP_DATA[statsModalKey];
+  void liveStats;
+  void adminUsers;
+  void jobs;
+  void applications;
+  const data = getLiveStats().popups[statsModalKey];
   if (!data) return null;
 
   return (
@@ -37,24 +45,35 @@ export function StatsModal() {
         </div>
 
         <div className="flex-1 space-y-2.5 overflow-y-auto p-5">
-          {data.items.map((item) => (
-            <div
-              key={`${item.primary}-${item.secondary}`}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
-            >
-              <div className="min-w-0">
-                <p className="truncate text-sm font-bold text-[#0E2239]">
-                  {item.primary}
-                </p>
-                <p className="truncate text-xs text-slate-500">
-                  {item.secondary}
-                </p>
-              </div>
-              <span className="shrink-0 rounded-full bg-[#DCE8F2]/80 px-2.5 py-1 text-xs font-semibold text-[#0E2239]">
-                {item.badge}
-              </span>
+          {data.items.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
+              <p className="font-display text-sm font-bold text-[#0E2239]">
+                No entries yet
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Real records will appear here automatically as activity happens.
+              </p>
             </div>
-          ))}
+          ) : (
+            data.items.map((item, idx) => (
+              <div
+                key={`${item.primary}-${item.secondary}-${idx}`}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-bold text-[#0E2239]">
+                    {item.primary}
+                  </p>
+                  <p className="truncate text-xs text-slate-500">
+                    {item.secondary}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-[#DCE8F2]/80 px-2.5 py-1 text-xs font-semibold text-[#0E2239]">
+                  {item.badge}
+                </span>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </div>

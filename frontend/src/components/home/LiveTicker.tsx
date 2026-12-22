@@ -1,20 +1,36 @@
-import { useEffect, useState } from 'react';
-import { LIVE_TICKER_ITEMS } from '../../data/stats';
+import { useEffect, useMemo, useState } from 'react';
+import { useMileHuntStore } from '../../store/useMileHuntStore';
 
 export function LiveTicker() {
+  const liveStats = useMileHuntStore((s) => s.liveStats);
+  const jobs = useMileHuntStore((s) => s.jobs);
+  const applications = useMileHuntStore((s) => s.applications);
+  const getLiveStats = useMileHuntStore((s) => s.getLiveStats);
+
+  const items = useMemo(() => {
+    void liveStats;
+    void jobs;
+    void applications;
+    return getLiveStats().ticker;
+  }, [liveStats, jobs, applications, getLiveStats]);
+
   const [index, setIndex] = useState(0);
   const [fading, setFading] = useState(false);
 
   useEffect(() => {
+    if (items.length <= 1) return;
     const interval = setInterval(() => {
       setFading(true);
       setTimeout(() => {
-        setIndex((prev) => (prev + 1) % LIVE_TICKER_ITEMS.length);
+        setIndex((prev) => (prev + 1) % items.length);
         setFading(false);
       }, 300);
     }, 3600);
     return () => clearInterval(interval);
-  }, []);
+  }, [items.length]);
+
+  const activeText =
+    items.length > 0 ? items[index % items.length] : 'No live activity yet';
 
   return (
     <div className="mt-3 flex justify-center">
@@ -30,7 +46,7 @@ export function LiveTicker() {
             transform: fading ? 'translateY(-4px)' : 'translateY(0)',
           }}
         >
-          {LIVE_TICKER_ITEMS[index]}
+          {activeText}
         </span>
       </div>
     </div>

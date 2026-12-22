@@ -4,6 +4,9 @@ import { PrismaClient, WorkMode } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
+const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'admin@milehunt.in')
+  .trim()
+  .toLowerCase();
 const SEED_DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD || 'Demo@1234';
 
 const JOBS_SEED = [
@@ -216,17 +219,30 @@ const CANDIDATES_SEED = [
 ];
 
 async function main() {
-  const passwordHash = await bcrypt.hash(SEED_DEMO_PASSWORD, 10);
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (!adminPassword || adminPassword.length < 8) {
+    throw new Error(
+      'ADMIN_PASSWORD must be set in .env (at least 8 characters) to seed the admin account.'
+    );
+  }
 
-  // 1. Users (Demo accounts + Admin user records from frontend/src/data/admin.ts)
+  const adminPasswordHash = await bcrypt.hash(adminPassword, 12);
+  const passwordHash = await bcrypt.hash(SEED_DEMO_PASSWORD, 12);
+
+  // 1. Users (Admin from .env + Demo accounts + Admin user records from frontend/src/data/admin.ts)
   const adminUser = await prisma.user.upsert({
-    where: { email: 'admin@milehunt.in' },
-    update: {},
+    where: { email: ADMIN_EMAIL },
+    update: {
+      passwordHash: adminPasswordHash,
+      role: 'admin',
+      status: 'Active',
+      verified: true,
+    },
     create: {
       id: 'demo-admin',
       name: 'MileHunt Admin',
-      email: 'admin@milehunt.in',
-      passwordHash,
+      email: ADMIN_EMAIL,
+      passwordHash: adminPasswordHash,
       role: 'admin',
       status: 'Active',
       verified: true,

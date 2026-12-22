@@ -1,0 +1,89 @@
+import type { UserRole } from '@prisma/client';
+import type { NextFunction, Request, Response } from 'express';
+import { clearSessionCookie, verifySessionToken } from '../lib/auth.js';
+import { getEnv } from '../lib/env.js';
+import { prisma } from '../lib/prisma.js';
+import { AppError } from './errorHandler.js';
+
+export async function requireAuth(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const env = getEnv();
+    const token = req.cookies?.[env.COOKIE_NAME];
+    if (!token || typeof token !== 'string') {
+      next(new AppError(401, 'UNAUTHORIZED', 'Authentication required'));
+      return;
+    }
+
+    let payload;
+    try {
+      payload = verifySessionToken(token);
+    } catch {
+      clearSessionCookie(res);
+      next(new AppError(401, 'UNAUTHORIZED', 'Invalid or expired session'));
+      return;
+    }
+
+    const user = await prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        status: true,
+      },
+    });
+
+    if (!user) {
+      clearSessionCookie(res);
+      next(new AppError(401, 'UNAUTHORIZED', 'Authentication required'));
+      return;
+    }
+
+    if (user.status === 'Suspended') {
+      clearSessionCookie(res);
+      next(
+        new AppError(
+          403,
+          'ACCOUNT_SUSPENDED',
+          'Your account has been suspended'
+        )
+      );
+      return;
+    }
+
+    req.user = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    };
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+
+export function requireRole(...allowedRoles: UserRole[]) {
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      next(new AppError(401, 'UNAUTHORIZED', 'Authentication required'));
+      return;
+    }
+    if (!allowedRoles.includes(req.user.role)) {
+      next(
+        new AppError(
+          403,
+          'FORBIDDEN',
+          'You do not have permission to access this resource'
+        )
+      );
+      return;
+    }
+    next();
+  };
+}

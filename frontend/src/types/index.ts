@@ -168,6 +168,19 @@ export interface StatsPopupData {
   items: StatsPopupEntry[];
 }
 
+export interface LivePlatformCounts {
+  profilesRegistered: number;
+  liveProfiles: number;
+  candidatesHired: number;
+  livePosts: number;
+}
+
+export interface LivePlatformStats {
+  counts: LivePlatformCounts;
+  popups: Record<StatsModalKey, StatsPopupData>;
+  ticker: string[];
+}
+
 export interface ToastMessage {
   id: number;
   message: string;

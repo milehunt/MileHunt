@@ -1,0 +1,98 @@
+import type { UserRole } from '@prisma/client';
+import bcrypt from 'bcryptjs';
+import type { CookieOptions, Response } from 'express';
+import jwt, { type SignOptions } from 'jsonwebtoken';
+import type { SafeUser } from '../types/express.js';
+import { getEnv } from './env.js';
+
+const BCRYPT_ROUNDS = 12;
+
+// Precomputed valid bcrypt hash (cost 12) for an unguessable dummy value to
+// equalize login timing when an email address does not exist.
+const DUMMY_PASSWORD_HASH =
+  '$2b$12$CwTycUXWue0Thq9StjUM0uJ8.6E7N2M5X0p1Q2r3S4t5U6v7W8x9Y';
+
+const VALID_ROLES = new Set<string>(['seeker', 'recruiter', 'admin']);
+
+export function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, BCRYPT_ROUNDS);
+}
+
+export async function verifyPassword(
+  password: string,
+  hash: string | null | undefined
+): Promise<boolean> {
+  const target = hash || DUMMY_PASSWORD_HASH;
+  const matched = await bcrypt.compare(password, target);
+  return Boolean(hash) && matched;
+}
+
+export function parseDurationToMs(duration: string): number {
+  const trimmed = duration.trim();
+  const match = /^(\d+)([smhd])?$/i.exec(trimmed);
+  if (!match) {
+    throw new Error(`Invalid JWT_EXPIRES_IN duration: "${duration}"`);
+  }
+  const value = Number(match[1]);
+  const unit = (match[2] || 's').toLowerCase();
+  const multipliers: Record<string, number> = {
+    s: 1000,
+    m: 60 * 1000,
+    h: 60 * 60 * 1000,
+    d: 24 * 60 * 60 * 1000,
+  };
+  return value * multipliers[unit];
+}
+
+export interface SessionPayload {
+  sub: string;
+  role: UserRole;
+}
+
+export function signSessionToken(user: SafeUser): string {
+  const env = getEnv();
+  const payload: SessionPayload = { sub: user.id, role: user.role };
+  const expiresIn = Math.floor(parseDurationToMs(env.JWT_EXPIRES_IN) / 1000);
+  const options: SignOptions = { expiresIn };
+  return jwt.sign(payload, env.JWT_SECRET, options);
+}
+
+export function verifySessionToken(token: string): SessionPayload {
+  const env = getEnv();
+  const decoded = jwt.verify(token, env.JWT_SECRET);
+  if (
+    !decoded ||
+    typeof decoded !== 'object' ||
+    typeof (decoded as { sub?: unknown }).sub !== 'string' ||
+    typeof (decoded as { role?: unknown }).role !== 'string' ||
+    !VALID_ROLES.has((decoded as { role: string }).role)
+  ) {
+    throw new Error('Invalid session token payload');
+  }
+  return {
+    sub: (decoded as { sub: string }).sub,
+    role: (decoded as { role: UserRole }).role,
+  };
+}
+
+export function getSessionCookieOptions(): CookieOptions {
+  const env = getEnv();
+  return {
+    httpOnly: true,
+    secure: env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    maxAge: parseDurationToMs(env.JWT_EXPIRES_IN),
+    path: '/',
+  };
+}
+
+export function setSessionCookie(res: Response, token: string): void {
+  const env = getEnv();
+  res.cookie(env.COOKIE_NAME, token, getSessionCookieOptions());
+}
+
+export function clearSessionCookie(res: Response): void {
+  const env = getEnv();
+  const { maxAge: _maxAge, ...options } = getSessionCookieOptions();
+  res.clearCookie(env.COOKIE_NAME, options);
+}

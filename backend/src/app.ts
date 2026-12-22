@@ -2,15 +2,32 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import { errorHandler } from './middleware/errorHandler.js';
+import { getEnv } from './lib/env.js';
+import { AppError, errorHandler } from './middleware/errorHandler.js';
+import type { AuthRateLimitOptions } from './middleware/rateLimit.js';
+import { createAuthRouter } from './routes/auth.js';
+import { createStatsRouter } from './routes/stats.js';
 
-export function createApp() {
+export interface CreateAppOptions {
+  authRateLimit?: AuthRateLimitOptions;
+}
+
+export function createApp(options: CreateAppOptions = {}) {
+  const env = getEnv();
   const app = express();
 
   app.use(helmet());
   app.use(
     cors({
-      origin: process.env.FRONTEND_ORIGIN || 'http://localhost:5173',
+      origin(origin, callback) {
+        if (!origin || origin === env.FRONTEND_ORIGIN) {
+          callback(null, true);
+          return;
+        }
+        callback(
+          new AppError(403, 'CORS_FORBIDDEN', 'Origin not allowed by CORS')
+        );
+      },
       credentials: true,
     })
   );
@@ -20,6 +37,9 @@ export function createApp() {
   app.get('/api/health', (_req, res) => {
     res.json({ status: 'ok', service: 'milehunt-backend' });
   });
+
+  app.use('/api/auth', createAuthRouter(options.authRateLimit));
+  app.use('/api/stats', createStatsRouter());
 
   app.use((_req, res) => {
     res.status(404).json({

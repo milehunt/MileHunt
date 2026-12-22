@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   CheckCircle2,
@@ -15,19 +15,55 @@ interface StatCardDef {
   label: string;
 }
 
-const STAT_CARDS: StatCardDef[] = [
-  { key: 'profile-registered', target: 12480, label: 'Profiles Registered' },
-  { key: 'live-profiles', target: 3840, label: 'Live Profiles' },
-  { key: 'hired', target: 1290, label: 'Candidates Hired' },
-  { key: 'post-feed', target: 842, label: 'Live Posts' },
-];
-
 export function PlatformStats() {
   const openStatsModal = useMileHuntStore((s) => s.openStatsModal);
-  const [counts, setCounts] = useState<number[]>(STAT_CARDS.map(() => 0));
+  const fetchLiveStats = useMileHuntStore((s) => s.fetchLiveStats);
+  const liveStats = useMileHuntStore((s) => s.liveStats);
+  const liveStatsLoading = useMileHuntStore((s) => s.liveStatsLoading);
+  const liveStatsError = useMileHuntStore((s) => s.liveStatsError);
+  const adminUsers = useMileHuntStore((s) => s.adminUsers);
+  const jobs = useMileHuntStore((s) => s.jobs);
+  const applications = useMileHuntStore((s) => s.applications);
+  const getLiveStats = useMileHuntStore((s) => s.getLiveStats);
 
   useEffect(() => {
-    const duration = 1100;
+    void fetchLiveStats();
+  }, [fetchLiveStats]);
+
+  const cards: StatCardDef[] = useMemo(() => {
+    void adminUsers;
+    void jobs;
+    void applications;
+    void liveStats;
+    const { counts } = getLiveStats();
+    return [
+      {
+        key: 'profile-registered',
+        target: counts.profilesRegistered,
+        label: 'Profiles Registered',
+      },
+      {
+        key: 'live-profiles',
+        target: counts.liveProfiles,
+        label: 'Live Profiles',
+      },
+      {
+        key: 'hired',
+        target: counts.candidatesHired,
+        label: 'Candidates Hired',
+      },
+      {
+        key: 'post-feed',
+        target: counts.livePosts,
+        label: 'Live Posts',
+      },
+    ];
+  }, [adminUsers, jobs, applications, liveStats, getLiveStats]);
+
+  const [counts, setCounts] = useState<number[]>(() => cards.map(() => 0));
+
+  useEffect(() => {
+    const duration = 650;
     const start = performance.now();
     let rafId = 0;
 
@@ -35,7 +71,7 @@ export function PlatformStats() {
       const progress = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - progress, 3);
       setCounts(
-        STAT_CARDS.map((card) =>
+        cards.map((card) =>
           progress < 1 ? Math.floor(eased * card.target) : card.target
         )
       );
@@ -46,7 +82,7 @@ export function PlatformStats() {
 
     rafId = requestAnimationFrame(step);
     return () => cancelAnimationFrame(rafId);
-  }, []);
+  }, [cards]);
 
   const renderIcon = (key: StatsModalKey) => {
     switch (key) {
@@ -81,19 +117,27 @@ export function PlatformStats() {
     }
   };
 
+  const subtitleText = liveStatsLoading
+    ? 'Updating live data...'
+    : liveStats
+      ? 'Live from database'
+      : liveStatsError
+        ? 'Showing local live data (API offline)'
+        : 'Click any card to inspect live data';
+
   return (
     <div className="mx-auto mt-12 w-full max-w-5xl">
-      <div className="mb-3 flex items-center justify-between px-1">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
         <h2 className="font-nav text-xs font-semibold tracking-widest text-slate-500 uppercase">
           Platform Stats
         </h2>
         <span className="text-xs font-medium text-slate-400">
-          Click any card to inspect live data
+          {subtitleText}
         </span>
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {STAT_CARDS.map((card, idx) => (
+        {cards.map((card, idx) => (
           <button
             key={card.key}
             type="button"
@@ -104,7 +148,7 @@ export function PlatformStats() {
               {renderIcon(card.key)}
               <div>
                 <p className="font-display text-2xl font-extrabold text-[#0E2239]">
-                  {counts[idx].toLocaleString('en-IN')}
+                  {(counts[idx] ?? 0).toLocaleString('en-IN')}
                 </p>
                 <p className="text-xs font-medium text-slate-500">
                   {card.label}

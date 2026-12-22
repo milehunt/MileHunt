@@ -119,4 +119,31 @@ describe('MileHunt Store - Auth, Save, Apply & Withdraw', () => {
     useMileHuntStore.getState().withdrawApplication(jobId);
     expect(useMileHuntStore.getState().applications).toHaveLength(0);
   });
+
+  it('computes real live platform stats without hardcoded placeholder numbers', async () => {
+    const before = useMileHuntStore.getState().getLiveStats();
+    expect(before.counts.profilesRegistered).toBe(
+      useMileHuntStore.getState().adminUsers.length
+    );
+    expect(before.counts.livePosts).toBe(
+      useMileHuntStore
+        .getState()
+        .jobs.filter((j) => (j.moderationStatus ?? 'Live') === 'Live').length
+    );
+    expect(before.counts.candidatesHired).toBe(0);
+    expect(before.counts.profilesRegistered).not.toBe(12480);
+
+    await useMileHuntStore.getState().register({
+      name: 'Live Count User',
+      email: 'livecount@example.com',
+      password: 'Password@123',
+      role: 'seeker',
+    });
+
+    const after = useMileHuntStore.getState().getLiveStats();
+    expect(after.counts.profilesRegistered).toBe(
+      before.counts.profilesRegistered + 1
+    );
+    expect(after.counts.liveProfiles).toBe(before.counts.liveProfiles + 1);
+  });
 });

@@ -23,6 +23,7 @@ import type {
   AuthUser,
   Job,
   JobModerationStatus,
+  LivePlatformStats,
   PlatformSettings,
   ReportItem,
   ReportStatus,
@@ -394,6 +395,10 @@ interface MileHuntState {
   transactions: TransactionItem[];
   platformSettings: PlatformSettings;
 
+  liveStats: LivePlatformStats | null;
+  liveStatsLoading: boolean;
+  liveStatsError: string | null;
+
   drawerJobId: number | null;
   statsModalKey: StatsModalKey | null;
   plansModalOpen: boolean;
@@ -445,6 +450,9 @@ interface MileHuntState {
   deleteAdBanner: (bannerId: string) => void;
   updatePlatformSettings: (updates: Partial<PlatformSettings>) => void;
 
+  fetchLiveStats: () => Promise<void>;
+  getLiveStats: () => LivePlatformStats;
+
   openJobDrawer: (jobId: number) => void;
   closeJobDrawer: () => void;
   openStatsModal: (key: StatsModalKey) => void;
@@ -490,6 +498,10 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   adBanners: initialAdmin.adBanners,
   transactions: initialAdmin.transactions,
   platformSettings: initialAdmin.platformSettings,
+
+  liveStats: null,
+  liveStatsLoading: false,
+  liveStatsError: null,
 
   drawerJobId: null,
   statsModalKey: null,
@@ -579,11 +591,41 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       role: newRecord.role,
     };
 
+    const newAdminRecord: AdminUserRecord = {
+      id: newRecord.id,
+      name: newRecord.name,
+      email: newRecord.email,
+      role,
+      status: 'Active',
+      verified: false,
+      joinedAt: new Date().toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      }),
+      city: 'India',
+    };
+    const currentAdminUsers = get().adminUsers;
+    const nextAdminUsers = currentAdminUsers.some(
+      (u) => u.email.toLowerCase() === normalizedEmail
+    )
+      ? currentAdminUsers
+      : [newAdminRecord, ...currentAdminUsers];
+
+    saveAdminState({
+      adminUsers: nextAdminUsers,
+      reports: get().reports,
+      adBanners: get().adBanners,
+      transactions: get().transactions,
+      platformSettings: get().platformSettings,
+    });
+
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
     set({
       user: authUser,
       isAuthenticated: true,
       mode: authUser.role === 'recruiter' ? 'recruiter' : 'seeker',
+      adminUsers: nextAdminUsers,
       savedJobIds: readSavedJobsForUser(authUser),
       applications: readApplicationsForUser(authUser),
       shortlistedCandidateIds: readShortlistForRecruiter(authUser),
@@ -991,6 +1033,135 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       platformSettings: nextSettings,
     });
     get().showToast('Platform settings saved');
+  },
+
+  fetchLiveStats: async () => {
+    const apiBase = (
+      import.meta.env.VITE_API_URL as string | undefined
+    )?.replace(/\/+$/, '');
+    if (!apiBase) return;
+
+    set({ liveStatsLoading: true, liveStatsError: null });
+    try {
+      const res = await fetch(`${apiBase}/api/stats`, {
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        throw new Error(`Failed to load live stats (${res.status})`);
+      }
+      const data = (await res.json()) as LivePlatformStats;
+      set({ liveStats: data, liveStatsLoading: false, liveStatsError: null });
+    } catch (err) {
+      set({
+        liveStatsLoading: false,
+        liveStatsError:
+          err instanceof Error ? err.message : 'Unable to reach stats API',
+      });
+    }
+  },
+
+  getLiveStats: () => {
+    const { liveStats, adminUsers, jobs, applications } = get();
+    if (liveStats) return liveStats;
+
+    const activeUsers = adminUsers.filter((u) => u.status === 'Active');
+    const liveJobs = jobs.filter(
+      (j) => (j.moderationStatus ?? 'Live') === 'Live'
+    );
+
+    const allAppsMap = readUserMap<unknown>(APPLICATIONS_STORAGE_KEY);
+    const seenHires: ApplicationItem[] = [];
+    let foundStoredApps = false;
+    for (const entry of Object.values(allAppsMap)) {
+      if (Array.isArray(entry)) {
+        foundStoredApps = true;
+        for (const item of entry) {
+          if (
+            item &&
+            typeof item === 'object' &&
+            typeof (item as ApplicationItem).jobId === 'number' &&
+            typeof (item as ApplicationItem).status === 'string' &&
+            (item as ApplicationItem).status.toLowerCase() === 'hired'
+          ) {
+            seenHires.push(item as ApplicationItem);
+          }
+        }
+      }
+    }
+    if (!foundStoredApps) {
+      for (const app of applications) {
+        if (app.status.toLowerCase() === 'hired') {
+          seenHires.push(app);
+        }
+      }
+    }
+
+    const hiredItems = seenHires
+      .map((app) => {
+        const job = jobs.find((j) => j.id === app.jobId);
+        if (!job) return null;
+        return {
+          primary: `${job.title} · ${job.company}`,
+          secondary: `${job.location} · ${job.salary}`,
+          badge: 'Hired',
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
+
+    const ticker: string[] = [
+      ...liveJobs
+        .slice(0, 4)
+        .map(
+          (j) => `${j.title} at ${j.company} (${j.location}) · ${j.postedAgo}`
+        ),
+      ...hiredItems
+        .slice(0, 2)
+        .map((h) => `Candidate hired: ${h.primary}`),
+    ];
+
+    return {
+      counts: {
+        profilesRegistered: adminUsers.length,
+        liveProfiles: activeUsers.length,
+        candidatesHired: hiredItems.length,
+        livePosts: liveJobs.length,
+      },
+      popups: {
+        'profile-registered': {
+          title: 'Recently Registered Profiles',
+          subtitle: 'Actual accounts stored in MileHunt',
+          items: adminUsers.slice(0, 6).map((u) => ({
+            primary: u.name,
+            secondary: `${u.role === 'recruiter' ? 'Recruiter' : 'Job Seeker'} · ${u.city || 'India'}`,
+            badge: u.joinedAt,
+          })),
+        },
+        'live-profiles': {
+          title: 'Active Profiles',
+          subtitle: 'Active member accounts on MileHunt',
+          items: activeUsers.slice(0, 6).map((u) => ({
+            primary: u.name,
+            secondary: `${u.role === 'recruiter' ? 'Recruiter' : 'Job Seeker'} · ${u.city || 'India'}`,
+            badge: u.verified ? 'Verified' : 'Active',
+          })),
+        },
+        hired: {
+          title: 'Recent Hires via MileHunt',
+          subtitle: 'Applications with status Hired',
+          items: hiredItems.slice(0, 6),
+        },
+        'post-feed': {
+          title: 'Latest Live Hiring Posts',
+          subtitle: 'Live job listings currently open on MileHunt',
+          items: liveJobs.slice(0, 6).map((j) => ({
+            primary: j.title,
+            secondary: `${j.company} · ${j.location}`,
+            badge: j.postedAgo,
+          })),
+        },
+      },
+      ticker,
+    };
   },
 
   openJobDrawer: (jobId) => set({ drawerJobId: jobId }),
