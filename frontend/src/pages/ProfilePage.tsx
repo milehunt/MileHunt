@@ -44,6 +44,7 @@ export function ProfilePage() {
   const updateProfile = useMileHuntStore((s) => s.updateProfile);
   const uploadPhoto = useMileHuntStore((s) => s.uploadPhoto);
   const uploadResume = useMileHuntStore((s) => s.uploadResume);
+  const removeResume = useMileHuntStore((s) => s.removeResume);
   const showToast = useMileHuntStore((s) => s.showToast);
 
   const baseProfile = useMemo<UserProfile>(
@@ -117,8 +118,8 @@ export function ProfilePage() {
   const handlePhotoChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      showToast('Please select a valid image file.', 'error');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      showToast('Please select a JPEG, PNG, or WebP image.', 'error');
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
@@ -251,8 +252,8 @@ export function ProfilePage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim()) {
-      showToast('Full name is required.', 'error');
+    if (form.name.trim().length < 2) {
+      showToast('Full name must be at least 2 characters.', 'error');
       return;
     }
     setSaving(true);
@@ -377,10 +378,15 @@ export function ProfilePage() {
 
               <button
                 type="submit"
-                className="btn-orange font-nav inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold shadow-sm"
+                disabled={saving}
+                className="btn-orange font-nav inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold shadow-sm disabled:opacity-60"
               >
-                <Save className="h-3.5 w-3.5" />
-                <span>Save Changes</span>
+                {saving ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Save className="h-3.5 w-3.5" />
+                )}
+                <span>{saving ? 'Saving...' : 'Save Changes'}</span>
               </button>
             </div>
           </div>
@@ -757,9 +763,13 @@ export function ProfilePage() {
           </section>
         </div>
 
-        {/* Resume Upload + Social Links */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* Resume Upload */}
+        {/* Resume Upload (seekers only) + Social Links */}
+        <div
+          className={`grid grid-cols-1 gap-6 ${
+            user?.role === 'seeker' ? 'lg:grid-cols-2' : ''
+          }`}
+        >
+          {user?.role === 'seeker' && (
           <section className="mh-card rounded-3xl p-6">
             <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
               Resume / CV
@@ -834,13 +844,24 @@ export function ProfilePage() {
                   )}
                   <button
                     type="button"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        resumeName: '',
-                        resumeSize: '',
-                      }))
-                    }
+                    onClick={async () => {
+                      try {
+                        await removeResume();
+                        setForm((prev) => ({
+                          ...prev,
+                          resumeName: '',
+                          resumeSize: '',
+                          hasResume: false,
+                        }));
+                      } catch (err) {
+                        showToast(
+                          err instanceof Error
+                            ? err.message
+                            : 'Failed to remove resume.',
+                          'error'
+                        );
+                      }
+                    }}
                     aria-label="Remove resume"
                     className="cursor-pointer rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-rose-600"
                   >
@@ -850,6 +871,7 @@ export function ProfilePage() {
               </div>
             )}
           </section>
+          )}
 
           {/* Social Links */}
           <section className="mh-card rounded-3xl p-6">

@@ -20,6 +20,8 @@ interface JobCardProps {
 export function JobCard({ job, index }: JobCardProps) {
   const navigate = useNavigate();
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
+  const userRole = useMileHuntStore((s) => s.user?.role);
+  const isSeeker = isAuthenticated && userRole === 'seeker';
   const applied = useMileHuntStore((s) =>
     s.applications.some((a) => a.jobId === job.id)
   );
@@ -38,7 +40,12 @@ export function JobCard({ job, index }: JobCardProps) {
       navigate('/login');
       return;
     }
-    applyToJob(job.id, { x: e.clientX, y: e.clientY });
+    if (!isSeeker) {
+      showToast('Only job seeker accounts can apply for jobs.', 'error');
+      return;
+    }
+    if (applied) return;
+    void applyToJob(job.id, { x: e.clientX, y: e.clientY });
   };
 
   const handleSave = () => {
@@ -47,7 +54,11 @@ export function JobCard({ job, index }: JobCardProps) {
       navigate('/login');
       return;
     }
-    toggleSaveJob(job.id);
+    if (!isSeeker) {
+      showToast('Only job seeker accounts can save jobs.', 'error');
+      return;
+    }
+    void toggleSaveJob(job.id);
   };
 
   const handleCardTilt = (e: MouseEvent<HTMLElement>) => {
@@ -165,10 +176,11 @@ export function JobCard({ job, index }: JobCardProps) {
         <button
           type="button"
           onClick={handleApply}
-          className={`flex min-h-[38px] flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-white transition active:scale-[0.98] ${
+          disabled={isAuthenticated && applied}
+          className={`flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-white transition active:scale-[0.98] disabled:cursor-default ${
             isAuthenticated && applied
-              ? 'bg-emerald-600 hover:bg-emerald-700'
-              : 'btn-orange shadow-xs'
+              ? 'bg-emerald-600'
+              : 'btn-orange cursor-pointer shadow-xs'
           }`}
         >
           {isAuthenticated && applied ? (

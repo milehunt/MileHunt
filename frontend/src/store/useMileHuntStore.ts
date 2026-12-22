@@ -61,6 +61,9 @@ export interface PostJobPayload {
   minSalary: number;
   maxSalary: number;
   workMode: Job['workMode'];
+  experience?: string;
+  category?: string;
+  hiringGroup?: string;
   skills: string;
   description: string;
 }
@@ -143,7 +146,10 @@ interface MileHuntState {
   adminError: string | null;
 
   oauthProviders: OAuthProvidersStatus;
+  oauthProvidersLoaded: boolean;
   plans: PlanDefinition[];
+  plansLoading: boolean;
+  plansError: string | null;
   paymentsConfigured: boolean;
   razorpayKeyId: string | null;
   currentPlan: PlanCode;
@@ -205,6 +211,7 @@ interface MileHuntState {
   uploadResume: (
     file: File
   ) => Promise<{ resumeName: string; resumeSize: string; hasResume: boolean }>;
+  removeResume: () => Promise<void>;
 
   setKeyword: (keyword: string) => void;
   setLocation: (location: string) => void;
@@ -217,7 +224,7 @@ interface MileHuntState {
   fetchJobs: (params?: { page?: number; limit?: number }) => Promise<void>;
   fetchSavedJobs: () => Promise<void>;
   fetchApplications: () => Promise<void>;
-  applyToJob: (jobId: number, coords?: { x: number; y: number }) => Promise<void>;
+  applyToJob: (jobId: number, coords?: { x: number; y: number }) => Promise<boolean>;
   withdrawApplication: (jobId: number) => Promise<void>;
   toggleSaveJob: (jobId: number) => Promise<void>;
   reportJob: (jobId: number, reason: string) => Promise<void>;
@@ -231,7 +238,7 @@ interface MileHuntState {
     applicationId: string,
     status: string,
     note?: string
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   fetchCandidates: (q?: string) => Promise<void>;
   toggleShortlistCandidate: (
     candidateId: string,
@@ -239,7 +246,7 @@ interface MileHuntState {
   ) => Promise<void>;
   postNewJob: (payload: PostJobPayload) => Promise<Job>;
   updateJob: (jobId: number, updates: Partial<PostJobPayload>) => Promise<Job>;
-  closeJob: (jobId: number) => Promise<void>;
+  closeJob: (jobId: number) => Promise<boolean>;
 
   fetchAdminData: () => Promise<void>;
   moderateJob: (jobId: number, status: JobModerationStatus) => Promise<void>;
@@ -251,10 +258,12 @@ interface MileHuntState {
   updateReportStatus: (reportId: string, status: ReportStatus) => Promise<void>;
   saveAdBanner: (
     banner: Omit<AdBanner, 'id'> & { id?: string }
-  ) => Promise<void>;
+  ) => Promise<boolean>;
   toggleAdBanner: (bannerId: string) => Promise<void>;
   deleteAdBanner: (bannerId: string) => Promise<void>;
-  updatePlatformSettings: (updates: Partial<PlatformSettings>) => Promise<void>;
+  updatePlatformSettings: (
+    updates: Partial<PlatformSettings>
+  ) => Promise<boolean>;
 
   openJobDrawer: (jobId: number) => void;
   closeJobDrawer: () => void;
@@ -274,6 +283,53 @@ function getErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof Error && err.message) return err.message;
   return fallback;
 }
+
+const USER_SCOPED_RESET = {
+  user: null,
+  isAuthenticated: false,
+  mode: 'seeker' as AppMode,
+  profile: EMPTY_PROFILE,
+  profileLoading: false,
+  profileError: null,
+  openToWork: true,
+  savedOnly: false,
+  savedJobIds: [] as number[],
+  savedJobs: [] as Job[],
+  savedJobsLoading: false,
+  savedJobsError: null,
+  applications: [] as ApplicationItem[],
+  applicationsLoading: false,
+  applicationsError: null,
+  recruiterJobs: [] as Job[],
+  recruiterJobsLoading: false,
+  recruiterJobsError: null,
+  selectedJobApplicants: [] as RecruiterApplicant[],
+  applicantsLoading: false,
+  applicantsError: null,
+  candidates: [] as Candidate[],
+  candidatesLoading: false,
+  candidatesError: null,
+  shortlistedCandidateIds: [] as string[],
+  adminJobs: [] as Job[],
+  adminUsers: [] as AdminUserRecord[],
+  reports: [] as ReportItem[],
+  transactions: [] as TransactionItem[],
+  monthlyRevenuePaise: 0,
+  activePaidPasses: 0,
+  auditLogs: [] as AdminAuditLogItem[],
+  adminLoading: false,
+  adminError: null,
+  currentPlan: 'free' as PlanCode,
+  currentPlanExpiresAt: null,
+  compareJobIds: [] as number[],
+  compareModalOpen: false,
+  drawerJobId: null,
+  postJobModalOpen: false,
+};
+
+let jobsReqSeq = 0;
+let applicantsReqSeq = 0;
+let candidatesReqSeq = 0;
 
 export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   mode: 'seeker',
@@ -333,7 +389,10 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   adminError: null,
 
   oauthProviders: { google: false, linkedin: false },
+  oauthProvidersLoaded: false,
   plans: [],
+  plansLoading: false,
+  plansError: null,
   paymentsConfigured: false,
   razorpayKeyId: null,
   currentPlan: 'free',
@@ -380,27 +439,21 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       await Promise.allSettled(tasks);
     } catch {
       set({
-        user: null,
-        isAuthenticated: false,
+        ...USER_SCOPED_RESET,
         authInitialized: true,
         authLoading: false,
-        mode: 'seeker',
-        savedJobIds: [],
-        savedJobs: [],
-        applications: [],
-        shortlistedCandidateIds: [],
-        profile: EMPTY_PROFILE,
       });
     }
   },
 
-  login: async ({ email, password }) => {
+  login: async ({ email, password, rememberMe = true }) => {
     const { user } = await api.post<{ user: AuthUser }>(
       '/api/auth/login',
-      { email, password },
+      { email, password, rememberMe },
       { skipUnauthorizedHandler: true }
     );
     set({
+      ...USER_SCOPED_RESET,
       user,
       isAuthenticated: true,
       authInitialized: true,
@@ -408,7 +461,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       mode: user.role === 'recruiter' ? 'recruiter' : 'seeker',
     });
 
-    const tasks: Promise<void>[] = [get().fetchProfile()];
+    const tasks: Promise<void>[] = [get().fetchProfile(), get().fetchMyPlan()];
     if (user.role === 'seeker') {
       tasks.push(get().fetchSavedJobs(), get().fetchApplications());
     } else if (user.role === 'recruiter') {
@@ -439,18 +492,19 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       { skipUnauthorizedHandler: true }
     );
     set({
+      ...USER_SCOPED_RESET,
       user,
       isAuthenticated: true,
       authInitialized: true,
       authLoading: false,
       mode: user.role === 'recruiter' ? 'recruiter' : 'seeker',
-      savedJobIds: [],
-      savedJobs: [],
-      applications: [],
-      shortlistedCandidateIds: [],
       profile: { ...EMPTY_PROFILE, name: user.name },
     });
-    const tasks: Promise<void>[] = [get().fetchProfile(), get().fetchLiveStats()];
+    const tasks: Promise<void>[] = [
+      get().fetchProfile(),
+      get().fetchMyPlan(),
+      get().fetchLiveStats(),
+    ];
     if (user.role === 'seeker') {
       tasks.push(get().fetchSavedJobs(), get().fetchApplications());
     } else if (user.role === 'recruiter') {
@@ -482,25 +536,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     } catch {
       // Clear client state even if server logout call fails
     }
-    set({
-      user: null,
-      isAuthenticated: false,
-      mode: 'seeker',
-      savedJobIds: [],
-      savedJobs: [],
-      applications: [],
-      recruiterJobs: [],
-      selectedJobApplicants: [],
-      candidates: [],
-      shortlistedCandidateIds: [],
-      adminJobs: [],
-      adminUsers: [],
-      reports: [],
-      transactions: [],
-      auditLogs: [],
-      profile: EMPTY_PROFILE,
-      savedOnly: false,
-    });
+    set(USER_SCOPED_RESET);
     get().showToast('You have been logged out.');
   },
 
@@ -520,19 +556,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       { token, password },
       { skipUnauthorizedHandler: true }
     );
-    set({
-      user: null,
-      isAuthenticated: false,
-      mode: 'seeker',
-      savedJobIds: [],
-      savedJobs: [],
-      applications: [],
-      recruiterJobs: [],
-      selectedJobApplicants: [],
-      candidates: [],
-      shortlistedCandidateIds: [],
-      profile: EMPTY_PROFILE,
-    });
+    set(USER_SCOPED_RESET);
     get().showToast(res.message);
     return res.message;
   },
@@ -590,13 +614,17 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         '/api/auth/oauth/providers',
         { skipUnauthorizedHandler: true }
       );
-      set({ oauthProviders: data });
+      set({ oauthProviders: data, oauthProvidersLoaded: true });
     } catch {
-      set({ oauthProviders: { google: false, linkedin: false } });
+      set({
+        oauthProviders: { google: false, linkedin: false },
+        oauthProvidersLoaded: true,
+      });
     }
   },
 
   fetchPlans: async () => {
+    set({ plansLoading: true, plansError: null });
     try {
       const data = await api.get<{
         plans: PlanDefinition[];
@@ -607,9 +635,14 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         plans: data.plans,
         paymentsConfigured: data.configured,
         razorpayKeyId: data.keyId,
+        plansLoading: false,
+        plansError: null,
       });
-    } catch {
-      // Keep plans empty on failure so modal shows error/empty state
+    } catch (err) {
+      set({
+        plansLoading: false,
+        plansError: getErrorMessage(err, 'Unable to load pricing plans.'),
+      });
     }
   },
 
@@ -716,6 +749,19 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     return result;
   },
 
+  removeResume: async () => {
+    await api.delete('/api/profile/resume');
+    set((s) => ({
+      profile: {
+        ...s.profile,
+        resumeName: '',
+        resumeSize: '',
+        hasResume: false,
+      },
+    }));
+    get().showToast('Resume removed.');
+  },
+
   setKeyword: (keyword) => set({ keyword }),
   setLocation: (location) => set({ location }),
   setActiveFilter: (activeFilter) => set({ activeFilter }),
@@ -730,11 +776,11 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     }),
 
   toggleOpenToWork: async () => {
-    const next = !get().openToWork;
-    if (!get().isAuthenticated) {
-      set({ openToWork: next });
+    if (!get().isAuthenticated || get().user?.role !== 'seeker') {
+      get().showToast('Please log in as a job seeker to update availability.', 'error');
       return;
     }
+    const next = !get().openToWork;
     try {
       await api.patch('/api/profile', { openToWork: next });
       set((s) => ({
@@ -748,6 +794,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   },
 
   fetchJobs: async (params = {}) => {
+    const reqId = ++jobsReqSeq;
     set({ jobsLoading: true, jobsError: null });
     try {
       const { keyword, location, activeFilter, sortBy } = get();
@@ -763,12 +810,13 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       }
       qs.set('sort', sortBy);
       qs.set('page', String(params.page ?? 1));
-      qs.set('limit', String(params.limit ?? 50));
+      qs.set('limit', String(params.limit ?? 24));
 
       const data = await api.get<{ items: Job[]; pagination: JobPagination }>(
         `/api/jobs?${qs.toString()}`,
         { skipUnauthorizedHandler: true }
       );
+      if (reqId !== jobsReqSeq) return;
       set({
         jobs: data.items,
         jobsPagination: data.pagination,
@@ -776,6 +824,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         jobsError: null,
       });
     } catch (err) {
+      if (reqId !== jobsReqSeq) return;
       set({
         jobsLoading: false,
         jobsError: getErrorMessage(err, 'Unable to load jobs'),
@@ -824,11 +873,17 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   },
 
   applyToJob: async (jobId, coords) => {
+    if (get().user?.role !== 'seeker') {
+      get().showToast('Only job seeker accounts can apply for jobs.', 'error');
+      return false;
+    }
     try {
       const { application } = await api.post<{ application: ApplicationItem }>(
         `/api/applications/${jobId}`
       );
-      const job = get().jobs.find((j) => j.id === jobId);
+      const job =
+        get().jobs.find((j) => j.id === jobId) ??
+        get().savedJobs.find((j) => j.id === jobId);
       set((s) => ({
         applications: [{ ...application, job }, ...s.applications],
         appsBadgePopKey: s.appsBadgePopKey + 1,
@@ -837,9 +892,10 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       get().showToast(
         job ? `Applied to ${job.title} at ${job.company}!` : 'Application submitted!'
       );
+      return true;
     } catch (err) {
       get().showToast(getErrorMessage(err, 'Unable to apply right now'), 'error');
-      throw err;
+      return false;
     }
   },
 
@@ -859,8 +915,14 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   },
 
   toggleSaveJob: async (jobId) => {
+    if (get().user?.role !== 'seeker') {
+      get().showToast('Only job seeker accounts can save jobs.', 'error');
+      return;
+    }
     const exists = get().savedJobIds.includes(jobId);
-    const job = get().jobs.find((j) => j.id === jobId);
+    const job =
+      get().jobs.find((j) => j.id === jobId) ??
+      get().savedJobs.find((j) => j.id === jobId);
     try {
       if (exists) {
         await api.delete(`/api/saved-jobs/${jobId}`);
@@ -931,17 +993,24 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   },
 
   fetchJobApplicants: async (jobId) => {
-    set({ applicantsLoading: true, applicantsError: null });
+    const reqId = ++applicantsReqSeq;
+    set({
+      selectedJobApplicants: [],
+      applicantsLoading: true,
+      applicantsError: null,
+    });
     try {
       const data = await api.get<{ items: RecruiterApplicant[] }>(
         `/api/recruiter/jobs/${jobId}/applicants`
       );
+      if (reqId !== applicantsReqSeq) return;
       set({
         selectedJobApplicants: data.items,
         applicantsLoading: false,
         applicantsError: null,
       });
     } catch (err) {
+      if (reqId !== applicantsReqSeq) return;
       set({
         applicantsLoading: false,
         applicantsError: getErrorMessage(err, 'Unable to load applicants'),
@@ -950,28 +1019,38 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   },
 
   updateApplicationStatus: async (applicationId, status, note) => {
-    const { application } = await api.patch<{
-      application: { id: string; status: string; stepIndex: number; note: string };
-    }>(`/api/recruiter/applications/${applicationId}/status`, {
-      status,
-      ...(note !== undefined ? { note } : {}),
-    });
-    set((s) => ({
-      selectedJobApplicants: s.selectedJobApplicants.map((a) =>
-        a.id === applicationId
-          ? {
-              ...a,
-              status: application.status,
-              stepIndex: application.stepIndex,
-              note: application.note,
-            }
-          : a
-      ),
-    }));
-    get().showToast(`Applicant status updated to ${status}`);
+    try {
+      const { application } = await api.patch<{
+        application: { id: string; status: string; stepIndex: number; note: string };
+      }>(`/api/recruiter/applications/${applicationId}/status`, {
+        status,
+        ...(note !== undefined ? { note } : {}),
+      });
+      set((s) => ({
+        selectedJobApplicants: s.selectedJobApplicants.map((a) =>
+          a.id === applicationId
+            ? {
+                ...a,
+                status: application.status,
+                stepIndex: application.stepIndex,
+                note: application.note,
+              }
+            : a
+        ),
+      }));
+      get().showToast(`Applicant status updated to ${status}`);
+      return true;
+    } catch (err) {
+      get().showToast(
+        getErrorMessage(err, 'Failed to update applicant status'),
+        'error'
+      );
+      return false;
+    }
   },
 
   fetchCandidates: async (q) => {
+    const reqId = ++candidatesReqSeq;
     set({ candidatesLoading: true, candidatesError: null });
     try {
       const qs = q?.trim() ? `?q=${encodeURIComponent(q.trim())}` : '';
@@ -979,6 +1058,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         items: Candidate[];
         shortlistedCandidateIds: string[];
       }>(`/api/recruiter/candidates${qs}`);
+      if (reqId !== candidatesReqSeq) return;
       set({
         candidates: data.items,
         shortlistedCandidateIds: data.shortlistedCandidateIds,
@@ -986,6 +1066,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         candidatesError: null,
       });
     } catch (err) {
+      if (reqId !== candidatesReqSeq) return;
       set({
         candidatesLoading: false,
         candidatesError: getErrorMessage(err, 'Unable to load candidates'),
@@ -1048,15 +1129,23 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   },
 
   closeJob: async (jobId) => {
-    const { job } = await api.post<{ job: Job }>(`/api/jobs/${jobId}/close`);
-    set((s) => ({
-      jobs: s.jobs.filter((j) => j.id !== jobId),
-      recruiterJobs: s.recruiterJobs.map((j) =>
-        j.id === jobId ? { ...j, ...job } : j
-      ),
-    }));
-    void get().fetchLiveStats();
-    get().showToast('Job closed and removed from public feed');
+    try {
+      const { job } = await api.post<{ job: Job }>(`/api/jobs/${jobId}/close`);
+      set((s) => ({
+        jobs: s.jobs.filter((j) => j.id !== jobId),
+        recruiterJobs: s.recruiterJobs.map((j) =>
+          j.id === jobId ? { ...j, ...job } : j
+        ),
+        drawerJobId: s.drawerJobId === jobId ? null : s.drawerJobId,
+        compareJobIds: s.compareJobIds.filter((id) => id !== jobId),
+      }));
+      void get().fetchLiveStats();
+      get().showToast('Job closed and removed from public feed');
+      return true;
+    } catch (err) {
+      get().showToast(getErrorMessage(err, 'Failed to close job'), 'error');
+      return false;
+    }
   },
 
   fetchAdminData: async () => {
@@ -1105,6 +1194,12 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       );
       set((s) => ({
         adminJobs: s.adminJobs.map((j) => (j.id === jobId ? job : j)),
+        ...(status !== 'Live'
+          ? {
+              compareJobIds: s.compareJobIds.filter((id) => id !== jobId),
+              drawerJobId: s.drawerJobId === jobId ? null : s.drawerJobId,
+            }
+          : {}),
       }));
       void get().fetchJobs();
       void get().fetchLiveStats();
@@ -1139,7 +1234,11 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         adminJobs: s.adminJobs.filter((j) => j.id !== jobId),
         jobs: s.jobs.filter((j) => j.id !== jobId),
         savedJobIds: s.savedJobIds.filter((id) => id !== jobId),
+        savedJobs: s.savedJobs.filter((j) => j.id !== jobId),
+        applications: s.applications.filter((a) => a.jobId !== jobId),
+        recruiterJobs: s.recruiterJobs.filter((j) => j.id !== jobId),
         compareJobIds: s.compareJobIds.filter((id) => id !== jobId),
+        drawerJobId: s.drawerJobId === jobId ? null : s.drawerJobId,
       }));
       void get().fetchLiveStats();
       get().showToast('Job deleted from platform');
@@ -1228,8 +1327,10 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         set((s) => ({ adBanners: [ad, ...s.adBanners] }));
         get().showToast('New ad banner created');
       }
+      return true;
     } catch (err) {
       get().showToast(getErrorMessage(err, 'Failed to save ad banner'), 'error');
+      return false;
     }
   },
 
@@ -1268,8 +1369,10 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       );
       set({ platformSettings: settings });
       get().showToast('Platform settings saved');
+      return true;
     } catch (err) {
       get().showToast(getErrorMessage(err, 'Failed to save settings'), 'error');
+      return false;
     }
   },
 
@@ -1291,19 +1394,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
 setUnauthorizedHandler(() => {
   const { isAuthenticated } = useMileHuntStore.getState();
   if (isAuthenticated) {
-    useMileHuntStore.setState({
-      user: null,
-      isAuthenticated: false,
-      mode: 'seeker',
-      savedJobIds: [],
-      savedJobs: [],
-      applications: [],
-      recruiterJobs: [],
-      selectedJobApplicants: [],
-      candidates: [],
-      shortlistedCandidateIds: [],
-      profile: EMPTY_PROFILE,
-    });
+    useMileHuntStore.setState(USER_SCOPED_RESET);
     useMileHuntStore
       .getState()
       .showToast('Session expired. Please log in again.', 'error');

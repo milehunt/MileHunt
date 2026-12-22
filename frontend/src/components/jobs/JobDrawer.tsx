@@ -28,6 +28,8 @@ export function JobDrawer() {
 function JobDrawerContent({ job }: { job: Job }) {
   const navigate = useNavigate();
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
+  const userRole = useMileHuntStore((s) => s.user?.role);
+  const isSeeker = isAuthenticated && userRole === 'seeker';
   const userSkills = useMileHuntStore((s) => s.profile.skills);
   const savedJobIds = useMileHuntStore((s) => s.savedJobIds);
   const applications = useMileHuntStore((s) => s.applications);
@@ -40,8 +42,8 @@ function JobDrawerContent({ job }: { job: Job }) {
     Number(((job.minSalary + job.maxSalary) / 2).toFixed(1))
   );
 
-  const applied = isAuthenticated && applications.some((a) => a.jobId === job.id);
-  const saved = isAuthenticated && savedJobIds.includes(job.id);
+  const applied = isSeeker && applications.some((a) => a.jobId === job.id);
+  const saved = isSeeker && savedJobIds.includes(job.id);
 
   const matchedSkills = job.skills.filter((s) =>
     userSkills.some((u) => u.toLowerCase() === s.toLowerCase())
@@ -57,6 +59,10 @@ function JobDrawerContent({ job }: { job: Job }) {
       navigate('/login');
       return;
     }
+    if (!isSeeker) {
+      showToast('Only job seeker accounts can save jobs.', 'error');
+      return;
+    }
     void toggleSaveJob(job.id);
   };
 
@@ -67,6 +73,11 @@ function JobDrawerContent({ job }: { job: Job }) {
       navigate('/login');
       return;
     }
+    if (!isSeeker) {
+      showToast('Only job seeker accounts can apply for jobs.', 'error');
+      return;
+    }
+    if (applied) return;
     void applyToJob(job.id, { x: e.clientX, y: e.clientY });
   };
 
@@ -235,10 +246,11 @@ function JobDrawerContent({ job }: { job: Job }) {
           <button
             type="button"
             onClick={handleApply}
-            className={`font-nav flex min-h-[48px] flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold text-white transition active:scale-[0.98] ${
+            disabled={applied}
+            className={`font-nav flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl px-6 text-sm font-semibold text-white transition active:scale-[0.98] disabled:cursor-default ${
               applied
-                ? 'bg-emerald-600 hover:bg-emerald-700'
-                : 'btn-orange shadow-md shadow-[#F25C19]/25'
+                ? 'bg-emerald-600'
+                : 'btn-orange cursor-pointer shadow-md shadow-[#F25C19]/25'
             }`}
           >
             {applied ? (

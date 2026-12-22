@@ -1,12 +1,10 @@
+import rateLimit from 'express-rate-limit';
 import { Router } from 'express';
 import { z } from 'zod';
 import { sendEmail } from '../lib/email.js';
 import { getEnv } from '../lib/env.js';
 import { prisma } from '../lib/prisma.js';
-import {
-  createAuthRateLimiter,
-  type AuthRateLimitOptions,
-} from '../middleware/rateLimit.js';
+import { type AuthRateLimitOptions } from '../middleware/rateLimit.js';
 
 const contactSchema = z.object({
   name: z
@@ -22,8 +20,13 @@ const contactSchema = z.object({
   subject: z
     .string()
     .trim()
-    .min(3, 'Subject is required')
-    .max(160, 'Subject is too long'),
+    .transform((v) => v.replace(/[\r\n]+/g, ' '))
+    .pipe(
+      z
+        .string()
+        .min(3, 'Subject is required')
+        .max(160, 'Subject is too long')
+    ),
   message: z
     .string()
     .trim()
@@ -33,7 +36,21 @@ const contactSchema = z.object({
 
 export function createContactRouter(rateLimitOptions?: AuthRateLimitOptions) {
   const router = Router();
-  const contactLimiter = createAuthRateLimiter(rateLimitOptions);
+  const envDefaults = getEnv();
+  const contactLimiter = rateLimit({
+    windowMs: rateLimitOptions?.windowMs ?? envDefaults.AUTH_RATE_LIMIT_WINDOW_MS,
+    max: rateLimitOptions?.max ?? envDefaults.AUTH_RATE_LIMIT_MAX,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({
+        error: {
+          code: 'TOO_MANY_REQUESTS',
+          message: 'Too many contact requests. Please try again later.',
+        },
+      });
+    },
+  });
 
   router.post('/', contactLimiter, async (req, res, next) => {
     try {
@@ -53,22 +70,31 @@ export function createContactRouter(rateLimitOptions?: AuthRateLimitOptions) {
         },
       });
 
-      await sendEmail({
-        to: env.SUPPORT_EMAIL,
-        replyTo: data.email,
-        subject: `[MileHunt Contact] ${data.subject}`,
-        text: [
-          `New contact message (#${saved.id})`,
-          `From: ${data.name} <${data.email}>`,
-          `Subject: ${data.subject}`,
-          '',
-          data.message,
-        ].join('\n'),
-      });
+      let emailSent = true;
+      try {
+        await sendEmail({
+          to: env.SUPPORT_EMAIL,
+          replyTo: data.email,
+          subject: `[MileHunt Contact] ${data.subject}`,
+          text: [
+            `New contact message (#${saved.id})`,
+            `From: ${data.name} <${data.email}>`,
+            `Subject: ${data.subject}`,
+            '',
+            data.message,
+          ].join('\n'),
+        });
+      } catch (emailErr) {
+        emailSent = false;
+        console.error('Failed to send contact email notification:', emailErr);
+      }
 
       res.status(201).json({
         ok: true,
-        message: 'Your message has been sent. Our support team will reply soon.',
+        emailSent,
+        message: emailSent
+          ? 'Your message has been sent. Our support team will reply soon.'
+          : 'Your message has been saved. Our support team will review it soon.',
         id: saved.id,
       });
     } catch (err) {

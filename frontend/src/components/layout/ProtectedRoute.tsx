@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { Loader2 } from 'lucide-react';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useLocation } from 'react-router-dom';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
 
@@ -17,6 +17,7 @@ export function ProtectedRoute({
   allowedRoles,
   authToastMessage = 'Please log in to access this page.',
 }: ProtectedRouteProps) {
+  const location = useLocation();
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
   const authInitialized = useMileHuntStore((s) => s.authInitialized);
   const user = useMileHuntStore((s) => s.user);
@@ -32,7 +33,9 @@ export function ProtectedRoute({
   const roleErrorMessage =
     roles?.length === 1 && roles[0] === 'admin'
       ? 'Admin access required'
-      : 'Recruiter access required';
+      : roles?.length === 1 && roles[0] === 'seeker'
+        ? 'Job seeker access required'
+        : 'Recruiter access required';
 
   useEffect(() => {
     if (needsAuth) {
@@ -56,7 +59,7 @@ export function ProtectedRoute({
   }
 
   if (needsAuth) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
   }
 
   if (wrongRole) {

@@ -10,10 +10,15 @@ export function HomePage() {
   const navigate = useNavigate();
   const setKeyword = useMileHuntStore((s) => s.setKeyword);
   const setLocation = useMileHuntStore((s) => s.setLocation);
+  const setActiveFilter = useMileHuntStore((s) => s.setActiveFilter);
+  const savedOnly = useMileHuntStore((s) => s.savedOnly);
+  const toggleSavedOnly = useMileHuntStore((s) => s.toggleSavedOnly);
 
   const quickPickRole = (role: string) => {
     setKeyword(role);
     setLocation('');
+    setActiveFilter('All');
+    if (savedOnly) toggleSavedOnly();
     navigate('/jobs');
   };
 

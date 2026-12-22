@@ -145,21 +145,25 @@ export function resolveCookieSameSite(): 'lax' | 'strict' | 'none' {
   return 'lax';
 }
 
-export function getSessionCookieOptions(): CookieOptions {
+export function getSessionCookieOptions(persistent = true): CookieOptions {
   const env = getEnv();
   const sameSite = resolveCookieSameSite();
   return {
     httpOnly: true,
     secure: env.NODE_ENV === 'production' || sameSite === 'none',
     sameSite,
-    maxAge: parseDurationToMs(env.JWT_EXPIRES_IN),
+    ...(persistent ? { maxAge: parseDurationToMs(env.JWT_EXPIRES_IN) } : {}),
     path: '/',
   };
 }
 
-export function setSessionCookie(res: Response, token: string): void {
+export function setSessionCookie(
+  res: Response,
+  token: string,
+  persistent = true
+): void {
   const env = getEnv();
-  res.cookie(env.COOKIE_NAME, token, getSessionCookieOptions());
+  res.cookie(env.COOKIE_NAME, token, getSessionCookieOptions(persistent));
 }
 
 export function clearSessionCookie(res: Response): void {

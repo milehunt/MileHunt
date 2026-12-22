@@ -25,7 +25,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { AuthLayout } from '../components/auth/AuthLayout';
-import { resolveApiUrl } from '../lib/api';
+import { ApiError, resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type { UserRole } from '../types';
 
@@ -202,6 +202,13 @@ function OtpVerificationStep({
       setDigits(['', '', '', '', '', '']);
       inputRefs.current[0]?.focus();
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'OTP_RESEND_COOLDOWN') {
+        const retry = (err.details as { retryAfterSeconds?: number } | undefined)
+          ?.retryAfterSeconds;
+        if (typeof retry === 'number' && retry > 0) {
+          setCooldown(retry);
+        }
+      }
       const message =
         err instanceof Error ? err.message : 'Could not send code';
       setOtpError(message);
@@ -320,6 +327,10 @@ export function RegisterPage() {
 
   const registerUser = useMileHuntStore((s) => s.register);
   const oauthProviders = useMileHuntStore((s) => s.oauthProviders);
+  const oauthProvidersLoaded = useMileHuntStore((s) => s.oauthProvidersLoaded);
+  const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
+  const authInitialized = useMileHuntStore((s) => s.authInitialized);
+  const currentUser = useMileHuntStore((s) => s.user);
   const fetchOAuthProviders = useMileHuntStore((s) => s.fetchOAuthProviders);
   const showToast = useMileHuntStore((s) => s.showToast);
 
@@ -327,10 +338,19 @@ export function RegisterPage() {
     void fetchOAuthProviders();
   }, [fetchOAuthProviders]);
 
-  const [pendingEmail, setPendingEmail] = useState<string>(verifyEmailParam);
-  const [initialCooldown, setInitialCooldown] = useState<number>(
-    verifyEmailParam ? 0 : 60
-  );
+  useEffect(() => {
+    if (authInitialized && isAuthenticated && currentUser) {
+      if (currentUser.role === 'admin') navigate('/admin', { replace: true });
+      else if (currentUser.role === 'recruiter')
+        navigate('/recruiter', { replace: true });
+      else navigate('/jobs', { replace: true });
+    }
+  }, [authInitialized, isAuthenticated, currentUser, navigate]);
+
+  const [manualVerifyEmail, setManualVerifyEmail] = useState<string>('');
+  const [initialCooldown, setInitialCooldown] = useState<number>(60);
+  const pendingEmail = manualVerifyEmail || verifyEmailParam;
+  const effectiveCooldown = manualVerifyEmail ? initialCooldown : 0;
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -377,7 +397,7 @@ export function RegisterPage() {
         role: values.role,
       });
       setInitialCooldown(result.resendCooldownSeconds ?? 60);
-      setPendingEmail(result.email);
+      setManualVerifyEmail(result.email);
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Unable to create account.';
@@ -388,6 +408,10 @@ export function RegisterPage() {
 
   const handleSocialSignup = (provider: 'google' | 'linkedin') => {
     const label = provider === 'google' ? 'Google' : 'LinkedIn';
+    if (!oauthProvidersLoaded) {
+      setFormError(`Checking ${label} sign-up availability... please try again.`);
+      return;
+    }
     if (!oauthProviders[provider]) {
       setFormError(`${label} sign-up is not configured on the server yet.`);
       return;
@@ -408,10 +432,10 @@ export function RegisterPage() {
           <OtpVerificationStep
             key={pendingEmail}
             email={pendingEmail}
-            initialCooldown={initialCooldown}
+            initialCooldown={effectiveCooldown}
             onVerified={redirectByRole}
             onChangeEmail={() => {
-              setPendingEmail('');
+              setManualVerifyEmail('');
               setFormError(null);
               if (searchParams.has('verifyEmail')) {
                 searchParams.delete('verifyEmail');
@@ -686,13 +710,21 @@ export function RegisterPage() {
                 className="cursor-pointer text-xs leading-relaxed text-slate-600"
               >
                 I agree to MileHunt&apos;s{' '}
-                <span className="font-semibold text-[#0E2239]">
+                <Link
+                  to="/terms"
+                  target="_blank"
+                  className="font-semibold text-[#0E2239] underline-offset-2 hover:text-[#F25C19] hover:underline"
+                >
                   Terms &amp; Conditions
-                </span>{' '}
+                </Link>{' '}
                 and{' '}
-                <span className="font-semibold text-[#0E2239]">
+                <Link
+                  to="/privacy"
+                  target="_blank"
+                  className="font-semibold text-[#0E2239] underline-offset-2 hover:text-[#F25C19] hover:underline"
+                >
                   Privacy Policy
-                </span>
+                </Link>
                 .
               </label>
             </div>

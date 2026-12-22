@@ -28,6 +28,11 @@ type PostJobFormValues = z.infer<typeof postJobSchema>;
 
 export function PostJobModal() {
   const open = useMileHuntStore((s) => s.postJobModalOpen);
+  if (!open) return null;
+  return <PostJobModalContent />;
+}
+
+function PostJobModalContent() {
   const setOpen = useMileHuntStore((s) => s.setPostJobModalOpen);
   const postNewJob = useMileHuntStore((s) => s.postNewJob);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -45,8 +50,6 @@ export function PostJobModal() {
       workMode: 'Hybrid',
     },
   });
-
-  if (!open) return null;
 
   const onSubmit = async (values: PostJobFormValues) => {
     setSubmitError(null);
@@ -83,7 +86,7 @@ export function PostJobModal() {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-3.5">
+        <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-3.5">
           <div>
             <label className="mb-1 block text-xs font-semibold text-[#0E2239]">
               Job Title
@@ -143,9 +146,14 @@ export function PostJobModal() {
                 {...register('minSalary')}
                 type="number"
                 min={2}
-                max={80}
+                max={500}
                 className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm focus:border-[#F25C19] focus:outline-none"
               />
+              {errors.minSalary && (
+                <p className="mt-1 text-xs text-rose-600">
+                  {errors.minSalary.message}
+                </p>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#0E2239]">
@@ -154,10 +162,15 @@ export function PostJobModal() {
               <input
                 {...register('maxSalary')}
                 type="number"
-                min={3}
-                max={100}
+                min={2}
+                max={500}
                 className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm focus:border-[#F25C19] focus:outline-none"
               />
+              {errors.maxSalary && (
+                <p className="mt-1 text-xs text-rose-600">
+                  {errors.maxSalary.message}
+                </p>
+              )}
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#0E2239]">
@@ -171,6 +184,11 @@ export function PostJobModal() {
                 <option value="Remote">Remote</option>
                 <option value="On-site">On-site</option>
               </select>
+              {errors.workMode && (
+                <p className="mt-1 text-xs text-rose-600">
+                  {errors.workMode.message}
+                </p>
+              )}
             </div>
           </div>
 

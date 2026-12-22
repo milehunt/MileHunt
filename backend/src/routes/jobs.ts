@@ -13,7 +13,11 @@ import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const jobIdParamSchema = z.object({
-  id: z.coerce.number().int().positive('Job ID must be a positive integer'),
+  id: z.coerce
+    .number()
+    .int()
+    .positive('Job ID must be a positive integer')
+    .max(2_147_483_647, 'Invalid job ID'),
 });
 
 const listJobsQuerySchema = z.object({
@@ -26,18 +30,24 @@ const listJobsQuerySchema = z.object({
     .optional()
     .transform((v) => v === 'true'),
   sort: z.enum(['newest', 'salary-desc', 'match-desc']).default('newest'),
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(12),
 });
 
 const skillsInputSchema = z
   .union([
     z.array(z.string().trim().min(1).max(40)).max(20),
-    z.string().trim().max(300),
+    z.string().trim().max(500),
   ])
   .transform((val) => {
     const raw = Array.isArray(val) ? val : val.split(',');
-    return raw.map((s) => s.trim()).filter(Boolean).slice(0, 20);
+    return raw
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 20);
+  })
+  .refine((arr) => arr.every((s) => s.length <= 40), {
+    message: 'Each skill must be at most 40 characters',
   });
 
 const createJobSchema = z
@@ -50,7 +60,7 @@ const createJobSchema = z
     maxSalary: z.coerce.number().positive('maxSalary must be positive').max(500),
     experience: z.string().trim().min(1).max(40).default('1–3 yrs'),
     category: z.string().trim().max(80).optional(),
-    skills: skillsInputSchema.default(['React', 'JavaScript']),
+    skills: skillsInputSchema.default([]),
     hiringGroup: z
       .string()
       .trim()
@@ -97,12 +107,17 @@ export function createJobsRouter() {
       const andConditions: Prisma.JobWhereInput[] = [];
 
       if (query.q) {
+        const lower = query.q.toLowerCase();
+        const titleCase = lower.replace(/\b\w/g, (c) => c.toUpperCase());
+        const skillVariants = Array.from(
+          new Set([query.q, lower, query.q.toUpperCase(), titleCase])
+        );
         andConditions.push({
           OR: [
             { title: { contains: query.q, mode: 'insensitive' } },
             { company: { contains: query.q, mode: 'insensitive' } },
             { description: { contains: query.q, mode: 'insensitive' } },
-            { skills: { has: query.q } },
+            { skills: { hasSome: skillVariants } },
           ],
         });
       }
@@ -127,7 +142,16 @@ export function createJobsRouter() {
       }
 
       if (query.fresher) {
-        where.experience = { contains: '0–1', mode: 'insensitive' };
+        andConditions.push({
+          OR: [
+            { experience: { contains: '0–1', mode: 'insensitive' } },
+            { experience: { contains: '0-1', mode: 'insensitive' } },
+            { experience: { contains: '0–2', mode: 'insensitive' } },
+            { experience: { contains: '0-2', mode: 'insensitive' } },
+            { experience: { contains: 'fresher', mode: 'insensitive' } },
+            { experience: { contains: 'entry', mode: 'insensitive' } },
+          ],
+        });
       }
 
       if (andConditions.length > 0) {
@@ -247,7 +271,7 @@ export function createJobsRouter() {
             experience: data.experience,
             match: 95,
             category: data.category || null,
-            skills: data.skills.length ? data.skills : ['React', 'JavaScript'],
+            skills: data.skills,
             postedAgo: 'Just now',
             hiringGroup: data.hiringGroup,
             description: data.description,
@@ -296,6 +320,29 @@ export function createJobsRouter() {
           );
         }
 
+        const contentChanged =
+          data.title !== undefined ||
+          data.company !== undefined ||
+          data.location !== undefined ||
+          data.workMode !== undefined ||
+          data.minSalary !== undefined ||
+          data.maxSalary !== undefined ||
+          data.experience !== undefined ||
+          data.category !== undefined ||
+          data.skills !== undefined ||
+          data.hiringGroup !== undefined ||
+          data.description !== undefined;
+        let nextModerationStatus = existing.moderationStatus;
+        if (contentChanged && existing.moderationStatus === 'Live') {
+          const settings = await prisma.platformSetting.findUnique({
+            where: { id: 1 },
+            select: { autoApproveJobs: true },
+          });
+          if (settings && !settings.autoApproveJobs) {
+            nextModerationStatus = 'Pending';
+          }
+        }
+
         const nextCompany = data.company ?? existing.company;
         const updated = await prisma.job.update({
           where: { id },
@@ -318,13 +365,18 @@ export function createJobsRouter() {
             ...(data.experience !== undefined
               ? { experience: data.experience }
               : {}),
-            ...(data.category !== undefined ? { category: data.category } : {}),
+            ...(data.category !== undefined
+              ? { category: data.category || null }
+              : {}),
             ...(data.skills !== undefined ? { skills: data.skills } : {}),
             ...(data.hiringGroup !== undefined
               ? { hiringGroup: data.hiringGroup }
               : {}),
             ...(data.description !== undefined
               ? { description: data.description }
+              : {}),
+            ...(nextModerationStatus !== existing.moderationStatus
+              ? { moderationStatus: nextModerationStatus }
               : {}),
           },
         });
@@ -353,6 +405,14 @@ export function createJobsRouter() {
             403,
             'FORBIDDEN',
             'You can only close jobs you posted'
+          );
+        }
+
+        if (existing.moderationStatus === 'Rejected') {
+          throw new AppError(
+            400,
+            'JOB_REJECTED',
+            'Rejected jobs cannot be closed by the recruiter'
           );
         }
 

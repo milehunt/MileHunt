@@ -50,13 +50,13 @@ export function RecruiterDashboardPage() {
 
   useEffect(() => {
     void fetchRecruiterJobs();
-    void fetchCandidates();
-  }, [fetchRecruiterJobs, fetchCandidates]);
+  }, [fetchRecruiterJobs]);
 
   useEffect(() => {
+    const delay = query ? 200 : 0;
     const timer = setTimeout(() => {
       void fetchCandidates(query);
-    }, 200);
+    }, delay);
     return () => clearTimeout(timer);
   }, [query, fetchCandidates]);
 

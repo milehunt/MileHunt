@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import rateLimit from 'express-rate-limit';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
@@ -7,7 +8,11 @@ import { requireAuth } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const createJobReportSchema = z.object({
-  jobId: z.coerce.number().int().positive('Job ID must be a positive integer'),
+  jobId: z.coerce
+    .number()
+    .int()
+    .positive('Job ID must be a positive integer')
+    .max(2_147_483_647, 'Invalid job ID'),
   reason: z
     .string()
     .trim()
@@ -17,17 +22,31 @@ const createJobReportSchema = z.object({
 
 export function createReportsRouter() {
   const router = Router();
+  const reportLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 15,
+    standardHeaders: true,
+    legacyHeaders: false,
+    handler: (_req, res) => {
+      res.status(429).json({
+        error: {
+          code: 'TOO_MANY_REQUESTS',
+          message: 'Too many reports submitted. Please try again later.',
+        },
+      });
+    },
+  });
 
-  // Any logged-in user can report a job (reportedBy strictly from session)
-  router.post('/', requireAuth, async (req, res, next) => {
+  // Any logged-in user can report a Live job (reportedBy strictly from session)
+  router.post('/', requireAuth, reportLimiter, async (req, res, next) => {
     try {
       const data = createJobReportSchema.parse(req.body);
       const job = await prisma.job.findUnique({
         where: { id: data.jobId },
-        select: { id: true, title: true, company: true },
+        select: { id: true, title: true, company: true, moderationStatus: true },
       });
 
-      if (!job) {
+      if (!job || job.moderationStatus !== 'Live') {
         throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
       }
 

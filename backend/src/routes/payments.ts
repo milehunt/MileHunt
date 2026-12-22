@@ -53,41 +53,87 @@ export function verifyRazorpayWebhookSignature(
 
 async function grantPlanForPaidOrder(
   razorpayOrderId: string,
-  razorpayPaymentId: string
-): Promise<PlanCode | null> {
+  razorpayPaymentId: string,
+  paidCheck?: { amount?: number; currency?: string }
+): Promise<{ status: 'activated' | 'already_paid' | 'not_found' | 'refunded' | 'amount_mismatch'; planCode: PlanCode | null }> {
   const tx = await prisma.transaction.findUnique({
     where: { razorpayOrderId },
   });
-  if (!tx) return null;
-  if (tx.status === 'Paid') return tx.planCode;
+  if (!tx) return { status: 'not_found', planCode: null };
+  if (tx.status === 'Refunded') return { status: 'refunded', planCode: null };
+  if (tx.status === 'Paid') return { status: 'already_paid', planCode: tx.planCode };
+  if (
+    paidCheck &&
+    ((paidCheck.amount !== undefined && paidCheck.amount !== tx.amountPaise) ||
+      (paidCheck.currency !== undefined &&
+        paidCheck.currency.toUpperCase() !== tx.currency.toUpperCase()))
+  ) {
+    return { status: 'amount_mismatch', planCode: null };
+  }
 
-  const expiresAt = new Date(
+  let expiresAt = new Date(
     Date.now() + PLAN_DURATION_DAYS * 24 * 60 * 60 * 1000
   );
+  if (tx.userId) {
+    const existingUser = await prisma.user.findUnique({
+      where: { id: tx.userId },
+      select: { plan: true, planExpiresAt: true },
+    });
+    if (
+      existingUser &&
+      existingUser.plan === tx.planCode &&
+      existingUser.planExpiresAt &&
+      existingUser.planExpiresAt.getTime() > Date.now()
+    ) {
+      expiresAt = new Date(
+        existingUser.planExpiresAt.getTime() +
+          PLAN_DURATION_DAYS * 24 * 60 * 60 * 1000
+      );
+    }
+  }
 
-  await prisma.$transaction([
-    prisma.transaction.update({
-      where: { id: tx.id },
-      data: {
-        status: 'Paid',
-        razorpayPaymentId,
-      },
-    }),
-    ...(tx.userId
-      ? [
-          prisma.user.update({
-            where: { id: tx.userId },
-            data: {
-              plan: tx.planCode,
-              planExpiresAt: expiresAt,
-              ...(tx.planCode === 'recruiter_pass' ? { verified: true } : {}),
-            },
-          }),
-        ]
-      : []),
-  ]);
+  const transition = await prisma.transaction.updateMany({
+    where: { id: tx.id, status: 'Pending' },
+    data: {
+      status: 'Paid',
+      razorpayPaymentId,
+    },
+  });
 
-  return tx.planCode;
+  if (transition.count === 0) {
+    const latest = await prisma.transaction.findUnique({
+      where: { razorpayOrderId },
+      select: { status: true, planCode: true },
+    });
+    if (latest?.status === 'Refunded') return { status: 'refunded', planCode: null };
+    return { status: 'already_paid', planCode: latest?.planCode ?? tx.planCode };
+  }
+
+  if (tx.userId) {
+    await prisma.user
+      .update({
+        where: { id: tx.userId },
+        data: {
+          plan: tx.planCode,
+          planExpiresAt: expiresAt,
+          ...(tx.planCode === 'recruiter_pass' ? { verified: true } : {}),
+        },
+      })
+      .catch((err: unknown) => {
+        if (
+          !(
+            err &&
+            typeof err === 'object' &&
+            'code' in err &&
+            (err as { code?: string }).code === 'P2025'
+          )
+        ) {
+          throw err;
+        }
+      });
+  }
+
+  return { status: 'activated', planCode: tx.planCode };
 }
 
 export function createPaymentsRouter() {
@@ -159,10 +205,11 @@ export function createPaymentsRouter() {
           Authorization: `Basic ${authHeader}`,
           'Content-Type': 'application/json',
         },
+        signal: AbortSignal.timeout(10_000),
         body: JSON.stringify({
           amount: plan.amountPaise,
           currency: 'INR',
-          receipt: `mh_${Date.now()}`,
+          receipt: `mh_${crypto.randomUUID().replace(/-/g, '').slice(0, 24)}`,
           notes: {
             userId: req.user!.id,
             planCode,
@@ -179,10 +226,17 @@ export function createPaymentsRouter() {
       }
 
       const order = (await orderRes.json()) as {
-        id: string;
-        amount: number;
-        currency: string;
+        id?: string;
+        amount?: number;
+        currency?: string;
       };
+      if (!order?.id || typeof order.amount !== 'number') {
+        throw new AppError(
+          502,
+          'PAYMENT_GATEWAY_ERROR',
+          'Payment gateway returned an invalid order response.'
+        );
+      }
 
       await prisma.transaction.create({
         data: {
@@ -246,14 +300,46 @@ export function createPaymentsRouter() {
         );
       }
 
-      const planCode = await grantPlanForPaidOrder(
-        razorpay_order_id,
-        razorpay_payment_id
-      );
+      let result;
+      try {
+        result = await grantPlanForPaidOrder(
+          razorpay_order_id,
+          razorpay_payment_id
+        );
+      } catch (err: unknown) {
+        if (
+          err &&
+          typeof err === 'object' &&
+          'code' in err &&
+          (err as { code?: string }).code === 'P2002'
+        ) {
+          throw new AppError(
+            409,
+            'PAYMENT_CONFLICT',
+            'This payment ID is already associated with another order.'
+          );
+        }
+        throw err;
+      }
+
+      if (result.status === 'refunded') {
+        throw new AppError(
+          400,
+          'ORDER_REFUNDED',
+          'This payment has already been refunded and cannot activate a plan.'
+        );
+      }
+      if (!result.planCode) {
+        throw new AppError(
+          404,
+          'ORDER_NOT_FOUND',
+          'Payment order not found.'
+        );
+      }
 
       res.json({
         verified: true,
-        planCode,
+        planCode: result.planCode,
         message: 'Payment verified and plan activated.',
       });
     } catch (err) {
@@ -280,9 +366,16 @@ export async function handleRazorpayWebhook(
   }
 
   const signature = req.header('x-razorpay-signature') ?? '';
-  const rawBody = Buffer.isBuffer(req.body)
-    ? req.body
-    : Buffer.from(JSON.stringify(req.body ?? {}));
+  if (!Buffer.isBuffer(req.body)) {
+    res.status(400).json({
+      error: {
+        code: 'INVALID_BODY',
+        message: 'Expected raw JSON webhook body.',
+      },
+    });
+    return;
+  }
+  const rawBody = req.body;
 
   if (
     !signature ||
@@ -304,8 +397,15 @@ export async function handleRazorpayWebhook(
   let event: {
     event?: string;
     payload?: {
-      payment?: { entity?: { id?: string; order_id?: string } };
-      refund?: { entity?: { payment_id?: string } };
+      payment?: {
+        entity?: {
+          id?: string;
+          order_id?: string;
+          amount?: number;
+          currency?: string;
+        };
+      };
+      refund?: { entity?: { payment_id?: string; amount?: number } };
     };
   };
   try {
@@ -317,21 +417,67 @@ export async function handleRazorpayWebhook(
     return;
   }
 
-  if (event.event === 'payment.captured') {
-    const orderId = event.payload?.payment?.entity?.order_id;
-    const paymentId = event.payload?.payment?.entity?.id;
-    if (orderId && paymentId) {
-      await grantPlanForPaidOrder(orderId, paymentId);
+  try {
+    if (event.event === 'payment.captured') {
+      const entity = event.payload?.payment?.entity;
+      if (entity?.order_id && entity?.id) {
+        const result = await grantPlanForPaidOrder(entity.order_id, entity.id, {
+          amount: entity.amount,
+          currency: entity.currency,
+        });
+        if (result.status === 'amount_mismatch') {
+          console.error(
+            'Razorpay webhook amount/currency mismatch for order:',
+            entity.order_id
+          );
+        }
+      }
+    } else if (event.event === 'refund.processed') {
+      const paymentId = event.payload?.refund?.entity?.payment_id;
+      const refundAmount = event.payload?.refund?.entity?.amount;
+      if (paymentId) {
+        const tx = await prisma.transaction.findFirst({
+          where: { razorpayPaymentId: paymentId },
+          select: { id: true, userId: true, amountPaise: true, planCode: true },
+        });
+        const isFullRefund =
+          !tx || refundAmount === undefined || refundAmount >= tx.amountPaise;
+        if (isFullRefund) {
+          await prisma.transaction.updateMany({
+            where: { razorpayPaymentId: paymentId },
+            data: { status: 'Refunded' },
+          });
+          if (tx?.userId) {
+            const otherActivePaid = await prisma.transaction.findFirst({
+              where: {
+                userId: tx.userId,
+                status: 'Paid',
+                id: { not: tx.id },
+                planCode: tx.planCode,
+              },
+              select: { id: true },
+            });
+            if (!otherActivePaid) {
+              await prisma.user
+                .update({
+                  where: { id: tx.userId },
+                  data: { plan: 'free', planExpiresAt: null },
+                })
+                .catch(() => {});
+            }
+          }
+        }
+      }
     }
-  } else if (event.event === 'refund.processed') {
-    const paymentId = event.payload?.refund?.entity?.payment_id;
-    if (paymentId) {
-      await prisma.transaction.updateMany({
-        where: { razorpayPaymentId: paymentId },
-        data: { status: 'Refunded' },
-      });
-    }
-  }
 
-  res.status(200).json({ received: true });
+    res.status(200).json({ received: true });
+  } catch (err) {
+    console.error('Razorpay webhook processing error:', err);
+    res.status(500).json({
+      error: {
+        code: 'WEBHOOK_PROCESSING_ERROR',
+        message: 'Failed to process webhook event.',
+      },
+    });
+  }
 }

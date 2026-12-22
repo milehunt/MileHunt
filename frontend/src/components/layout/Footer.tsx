@@ -11,10 +11,14 @@ export function Footer() {
   const setPostJobModalOpen = useMileHuntStore((s) => s.setPostJobModalOpen);
   const showToast = useMileHuntStore((s) => s.showToast);
 
-  const handleProtectedLink = (path: string, message: string) => {
+  const handleProtectedLink = (path: string, message: string, seekerOnly = false) => {
     if (!isAuthenticated) {
       showToast(message, 'error');
       navigate('/login');
+      return;
+    }
+    if (seekerOnly && user?.role !== 'seeker') {
+      showToast('This page is available for job seeker accounts only.', 'error');
       return;
     }
     navigate(path);
@@ -84,7 +88,8 @@ export function Footer() {
                   onClick={() =>
                     handleProtectedLink(
                       '/saved',
-                      'Please log in to view your saved jobs'
+                      'Please log in to view your saved jobs',
+                      true
                     )
                   }
                   className="cursor-pointer transition hover:text-[#F25C19]"
@@ -98,7 +103,8 @@ export function Footer() {
                   onClick={() =>
                     handleProtectedLink(
                       '/applications',
-                      'Please log in to view your applications'
+                      'Please log in to view your applications',
+                      true
                     )
                   }
                   className="cursor-pointer transition hover:text-[#F25C19]"

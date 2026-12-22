@@ -22,10 +22,10 @@ export function AdSidebar() {
             </div>
             <div className="my-4 flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-4 text-center">
               <p className="font-display text-sm font-bold text-[#0E2239]">
-                Ad Banner Slot
+                Partner With MileHunt
               </p>
               <p className="mt-1 text-xs text-slate-400">
-                300 × 250 · Manage in Admin Ads Manager
+                Reach verified job seekers across India
               </p>
             </div>
             <p className="text-center text-[11px] font-medium text-slate-400">
@@ -34,7 +34,8 @@ export function AdSidebar() {
           </div>
         ) : (
           activeAds.map((ad) => {
-            const isInternal = ad.linkUrl.startsWith('/');
+            const isInternal =
+              ad.linkUrl.startsWith('/') && !ad.linkUrl.startsWith('//');
             return (
               <div
                 key={ad.id}
@@ -52,6 +53,9 @@ export function AdSidebar() {
                     <img
                       src={ad.imageUrl}
                       alt={ad.title}
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
                       className="mb-3 h-24 w-full rounded-xl object-cover"
                     />
                   )}

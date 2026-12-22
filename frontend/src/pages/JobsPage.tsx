@@ -1,15 +1,18 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowUpDown,
   Bookmark,
   Loader2,
+  MapPin,
   Search,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import { QUICK_FILTERS } from '../data/suggestions';
 import { AdSidebar } from '../components/jobs/AdSidebar';
 import { JobCard } from '../components/jobs/JobCard';
+import { resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type { SortOption } from '../types';
 
@@ -24,9 +27,11 @@ export function JobsPage() {
 
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
   const user = useMileHuntStore((s) => s.user);
+  const profile = useMileHuntStore((s) => s.profile);
   const jobs = useMileHuntStore((s) => s.jobs);
   const jobsLoading = useMileHuntStore((s) => s.jobsLoading);
   const jobsError = useMileHuntStore((s) => s.jobsError);
+  const jobsPagination = useMileHuntStore((s) => s.jobsPagination);
   const fetchJobs = useMileHuntStore((s) => s.fetchJobs);
   const keyword = useMileHuntStore((s) => s.keyword);
   const location = useMileHuntStore((s) => s.location);
@@ -35,9 +40,11 @@ export function JobsPage() {
   const savedOnly = useMileHuntStore((s) => s.savedOnly);
   const openToWork = useMileHuntStore((s) => s.openToWork);
   const savedJobIds = useMileHuntStore((s) => s.savedJobIds);
+  const savedJobs = useMileHuntStore((s) => s.savedJobs);
   const applications = useMileHuntStore((s) => s.applications);
 
   const setKeyword = useMileHuntStore((s) => s.setKeyword);
+  const setLocation = useMileHuntStore((s) => s.setLocation);
   const setActiveFilter = useMileHuntStore((s) => s.setActiveFilter);
   const setSortBy = useMileHuntStore((s) => s.setSortBy);
   const toggleSavedOnly = useMileHuntStore((s) => s.toggleSavedOnly);
@@ -45,17 +52,38 @@ export function JobsPage() {
   const toggleOpenToWork = useMileHuntStore((s) => s.toggleOpenToWork);
   const showToast = useMileHuntStore((s) => s.showToast);
 
+  const filterKey = `${keyword}|${location}|${activeFilter}|${sortBy}`;
+  const [pageState, setPageState] = useState<{ key: string; page: number }>({
+    key: filterKey,
+    page: 1,
+  });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (next: number | ((p: number) => number)) => {
+    setPageState((prev) => {
+      const current = prev.key === filterKey ? prev.page : 1;
+      return {
+        key: filterKey,
+        page: typeof next === 'function' ? next(current) : next,
+      };
+    });
+  };
+  const isSeeker = isAuthenticated && user?.role === 'seeker';
+
   useEffect(() => {
     const timer = setTimeout(() => {
-      void fetchJobs();
+      void fetchJobs({ page });
     }, 150);
     return () => clearTimeout(timer);
-  }, [fetchJobs, keyword, location, activeFilter, sortBy]);
+  }, [fetchJobs, keyword, location, activeFilter, sortBy, page]);
 
   const handleSavedOnlyClick = () => {
     if (!isAuthenticated) {
       showToast('Please log in to filter saved jobs', 'error');
       navigate('/login');
+      return;
+    }
+    if (!isSeeker) {
+      showToast('Saved jobs filter is available for job seekers.', 'error');
       return;
     }
     toggleSavedOnly();
@@ -70,6 +98,10 @@ export function JobsPage() {
       navigate('/login');
       return;
     }
+    if (!isSeeker) {
+      showToast('This page is available for job seekers.', 'error');
+      return;
+    }
     navigate(path);
   };
 
@@ -77,11 +109,10 @@ export function JobsPage() {
     const kw = keyword.trim().toLowerCase();
     const loc = location.trim().toLowerCase();
 
-    let list = jobs.filter((job) => {
+    const sourceList = isSeeker && savedOnly ? savedJobs : jobs;
+
+    let list = sourceList.filter((job) => {
       if (job.moderationStatus && job.moderationStatus !== 'Live') {
-        return false;
-      }
-      if (isAuthenticated && savedOnly && !savedJobIds.includes(job.id)) {
         return false;
       }
       const mKw =
@@ -96,7 +127,7 @@ export function JobsPage() {
       if (['Remote', 'Hybrid', 'On-site'].includes(activeFilter)) {
         mFilter = job.workMode === activeFilter;
       } else if (activeFilter.startsWith('Fresher')) {
-        mFilter = job.experience.includes('0–1');
+        mFilter = /0[–-]1|0[–-]2|fresher|entry/i.test(job.experience);
       } else if (activeFilter === 'Voice / BPO') {
         mFilter = job.category === 'Voice / BPO';
       }
@@ -115,17 +146,36 @@ export function JobsPage() {
     return list;
   }, [
     jobs,
+    savedJobs,
     keyword,
     location,
     activeFilter,
     sortBy,
     savedOnly,
-    savedJobIds,
-    isAuthenticated,
+    isSeeker,
   ]);
 
-  const profileName = user?.name ?? 'Aarav Sharma';
-  const profileInitials = getInitials(profileName);
+  const profileCompletion = useMemo(() => {
+    const checks = [
+      Boolean((profile.name || user?.name || '').trim()),
+      Boolean(profile.headline.trim()),
+      Boolean(profile.location.trim()),
+      Boolean(profile.phone.trim()),
+      Boolean(profile.bio.trim()),
+      profile.skills.length >= 3,
+      profile.experience.length >= 1,
+      profile.education.length >= 1,
+      Boolean(profile.resumeName),
+      Boolean(
+        profile.links.linkedin || profile.links.github || profile.links.portfolio
+      ),
+    ];
+    return Math.round((checks.filter(Boolean).length / checks.length) * 100);
+  }, [profile, user?.name]);
+  const ringCircumference = 276.46;
+  const ringOffset = ringCircumference * (1 - profileCompletion / 100);
+  const profileName = user?.name ?? '';
+  const profileInitials = profileName ? getInitials(profileName) : 'MH';
 
   return (
     <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 pb-24 sm:px-8 animate-fade-up">
@@ -154,22 +204,45 @@ export function JobsPage() {
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="Filter role or skill..."
-                className="w-36 bg-transparent text-xs font-medium text-[#0E2239] placeholder:text-slate-400 focus:outline-none sm:w-48"
+                className="w-36 bg-transparent text-xs font-medium text-[#0E2239] placeholder:text-slate-400 focus:outline-none sm:w-44"
               />
             </label>
 
-            <button
-              type="button"
-              onClick={handleSavedOnlyClick}
-              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
-                isAuthenticated && savedOnly
-                  ? 'border-[#F25C19] bg-[#F25C19] text-white'
-                  : 'border-[#E2E8F0] bg-white text-[#0E2239] hover:border-[#F25C19]'
-              }`}
-            >
-              <Bookmark className="h-3.5 w-3.5" />
-              <span>Saved Only</span>
-            </button>
+            <label className="flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 shadow-2xs">
+              <MapPin className="h-3.5 w-3.5 text-slate-400" />
+              <input
+                type="text"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                placeholder="City / Remote"
+                className="w-24 bg-transparent text-xs font-medium text-[#0E2239] placeholder:text-slate-400 focus:outline-none sm:w-28"
+              />
+              {location && (
+                <button
+                  type="button"
+                  onClick={() => setLocation('')}
+                  aria-label="Clear location filter"
+                  className="cursor-pointer text-slate-400 hover:text-[#F25C19]"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
+            </label>
+
+            {(!isAuthenticated || isSeeker) && (
+              <button
+                type="button"
+                onClick={handleSavedOnlyClick}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition ${
+                  isSeeker && savedOnly
+                    ? 'border-[#F25C19] bg-[#F25C19] text-white'
+                    : 'border-[#E2E8F0] bg-white text-[#0E2239] hover:border-[#F25C19]'
+                }`}
+              >
+                <Bookmark className="h-3.5 w-3.5" />
+                <span>Saved Only</span>
+              </button>
+            )}
 
             <label className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239]">
               <ArrowUpDown className="h-3.5 w-3.5 text-slate-400" />
@@ -212,105 +285,157 @@ export function JobsPage() {
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[270px_1fr_270px]">
         {/* Left Sticky Profile Sidebar Card */}
         <aside className="w-full shrink-0 lg:sticky lg:top-24">
-          <div className="mh-card rounded-3xl p-5 text-center">
-            <div className="relative mx-auto flex h-24 w-24 items-center justify-center">
-              <svg
-                className="absolute inset-0 h-24 w-24 -rotate-90"
-                viewBox="0 0 96 96"
-                aria-hidden="true"
-              >
-                <circle
-                  cx="48"
-                  cy="48"
-                  r="44"
-                  fill="none"
-                  stroke="#E2E8F0"
-                  strokeWidth="4.5"
-                />
-                <circle
-                  cx="48"
-                  cy="48"
-                  r="44"
-                  fill="none"
-                  stroke="#F25C19"
-                  strokeWidth="4.5"
-                  strokeLinecap="round"
-                  strokeDasharray="276.46"
-                  strokeDashoffset="33.17"
-                />
-              </svg>
-              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#0E2239] font-display text-xl font-extrabold text-white">
-                {profileInitials}
+          {!isAuthenticated || !user ? (
+            <div className="mh-card rounded-3xl p-5 text-center">
+              <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#DCE8F2]/60 font-display text-xl font-extrabold text-[#0E2239]">
+                MH
+              </div>
+              <h2 className="mt-3 font-display text-lg font-extrabold text-[#0E2239]">
+                Welcome to MileHunt
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                Sign in or create a free account to save jobs, track applications, and get noticed by verified recruiters.
+              </p>
+              <div className="mt-4 flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => navigate('/register')}
+                  className="btn-orange font-nav cursor-pointer rounded-xl py-2.5 text-xs font-semibold"
+                >
+                  Create Free Account
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate('/login')}
+                  className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white py-2.5 text-xs font-semibold text-[#0E2239] hover:border-[#0E2239]"
+                >
+                  Log in
+                </button>
               </div>
             </div>
+          ) : (
+            <div className="mh-card rounded-3xl p-5 text-center">
+              <div className="relative mx-auto flex h-24 w-24 items-center justify-center">
+                <svg
+                  className="absolute inset-0 h-24 w-24 -rotate-90"
+                  viewBox="0 0 96 96"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="48"
+                    cy="48"
+                    r="44"
+                    fill="none"
+                    stroke="#E2E8F0"
+                    strokeWidth="4.5"
+                  />
+                  <circle
+                    cx="48"
+                    cy="48"
+                    r="44"
+                    fill="none"
+                    stroke="#F25C19"
+                    strokeWidth="4.5"
+                    strokeLinecap="round"
+                    strokeDasharray={ringCircumference}
+                    strokeDashoffset={ringOffset}
+                  />
+                </svg>
+                {profile.photoUrl ? (
+                  <img
+                    src={resolveApiUrl(profile.photoUrl)}
+                    alt={profileName}
+                    className="h-20 w-20 rounded-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#0E2239] font-display text-xl font-extrabold text-white">
+                    {profileInitials}
+                  </div>
+                )}
+              </div>
 
-            <span className="relative z-10 -mt-3 inline-block rounded-full border border-[#F25C19]/25 bg-white px-2.5 py-0.5 text-xs font-bold text-[#F25C19] shadow-xs">
-              88% Complete
-            </span>
-
-            <h2 className="mt-3 font-display text-lg font-extrabold text-[#0E2239]">
-              {profileName}
-            </h2>
-            <p className="mt-0.5 text-xs font-medium text-slate-500">
-              {user?.role === 'recruiter'
-                ? 'Verified Recruiter · India'
-                : 'Full Stack Developer · Mumbai'}
-            </p>
-
-            {/* Interactive Open to Work Toggle */}
-            <button
-              type="button"
-              onClick={toggleOpenToWork}
-              className={`mt-3 inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                openToWork
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  : 'border-slate-200 bg-slate-100 text-slate-500'
-              }`}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  openToWork ? 'bg-emerald-500' : 'bg-slate-400'
-                }`}
-              />
-              <span>
-                {openToWork ? 'Open to Work · Active' : 'Paused Job Alerts'}
+              <span className="relative z-10 -mt-3 inline-block rounded-full border border-[#F25C19]/25 bg-white px-2.5 py-0.5 text-xs font-bold text-[#F25C19] shadow-xs">
+                {profileCompletion}% Complete
               </span>
-            </button>
 
-            {/* Applied / Saved Counters */}
-            <div className="mt-4 grid grid-cols-2 gap-2.5">
+              <h2 className="mt-3 font-display text-lg font-extrabold text-[#0E2239]">
+                {profileName}
+              </h2>
+              <p className="mt-0.5 text-xs font-medium text-slate-500">
+                {user.role === 'recruiter'
+                  ? 'Recruiter Account'
+                  : user.role === 'admin'
+                    ? 'Administrator'
+                    : [profile.headline, profile.location].filter(Boolean).join(' · ') ||
+                      'Complete your profile to stand out'}
+              </p>
+
+              {/* Interactive Open to Work Toggle (seekers only) */}
+              {isSeeker && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void toggleOpenToWork()}
+                    className={`mt-3 inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                      openToWork
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : 'border-slate-200 bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    <span
+                      className={`h-2 w-2 rounded-full ${
+                        openToWork ? 'bg-emerald-500' : 'bg-slate-400'
+                      }`}
+                    />
+                    <span>
+                      {openToWork ? 'Open to Work · Active' : 'Paused Job Alerts'}
+                    </span>
+                  </button>
+
+                  {/* Applied / Saved Counters */}
+                  <div className="mt-4 grid grid-cols-2 gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleProtectedCounter(
+                          '/applications',
+                          'Please log in to view your applications'
+                        )
+                      }
+                      className="cursor-pointer rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-center transition hover:border-[#0E2239]/30 hover:bg-white"
+                    >
+                      <p className="font-display text-xl font-extrabold text-[#0E2239]">
+                        {applications.length}
+                      </p>
+                      <p className="text-xs font-semibold text-slate-500">Applied</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleProtectedCounter(
+                          '/saved',
+                          'Please log in to view your saved jobs'
+                        )
+                      }
+                      className="cursor-pointer rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-center transition hover:border-[#F25C19]/40 hover:bg-white"
+                    >
+                      <p className="font-display text-xl font-extrabold text-[#F25C19]">
+                        {savedJobIds.length}
+                      </p>
+                      <p className="text-xs font-semibold text-slate-500">Saved</p>
+                    </button>
+                  </div>
+                </>
+              )}
               <button
                 type="button"
-                onClick={() =>
-                  handleProtectedCounter(
-                    '/applications',
-                    'Please log in to view your applications'
-                  )
-                }
-                className="cursor-pointer rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-center transition hover:border-[#0E2239]/30 hover:bg-white"
+                onClick={() => navigate('/profile')}
+                className="mt-3 w-full cursor-pointer rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19] hover:bg-white"
               >
-                <p className="font-display text-xl font-extrabold text-[#0E2239]">
-                  {isAuthenticated ? applications.length : '—'}
-                </p>
-                <p className="text-xs font-semibold text-slate-500">Applied</p>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  handleProtectedCounter(
-                    '/saved',
-                    'Please log in to view your saved jobs'
-                  )
-                }
-                className="cursor-pointer rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-center transition hover:border-[#F25C19]/40 hover:bg-white"
-              >
-                <p className="font-display text-xl font-extrabold text-[#F25C19]">
-                  {isAuthenticated ? savedJobIds.length : '—'}
-                </p>
-                <p className="text-xs font-semibold text-slate-500">Saved</p>
+                Edit Profile
               </button>
             </div>
-          </div>
+          )}
         </aside>
 
         {/* Center 2-Column Job Cards Grid */}
@@ -353,11 +478,42 @@ export function JobsPage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {filteredJobs.map((job, idx) => (
-                <JobCard key={job.id} job={job} index={idx} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {filteredJobs.map((job, idx) => (
+                  <JobCard key={job.id} job={job} index={idx} />
+                ))}
+              </div>
+              {!(isSeeker && savedOnly) &&
+                jobsPagination &&
+                jobsPagination.totalPages > 1 && (
+                  <div className="mt-6 flex items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0E2239] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Previous
+                    </button>
+                    <span className="text-xs font-semibold text-slate-500">
+                      Page {jobsPagination.page} of {jobsPagination.totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={page >= jobsPagination.totalPages}
+                      onClick={() =>
+                        setPage((p) =>
+                          Math.min(jobsPagination.totalPages, p + 1)
+                        )
+                      }
+                      className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0E2239] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+            </>
           )}
         </div>
 

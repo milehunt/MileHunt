@@ -2,13 +2,22 @@ import crypto from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
+import {
+  deleteUploadedFile,
+  PHOTOS_DIR,
+  RESUMES_DIR,
+} from '../lib/fileValidation.js';
 import { prisma } from '../lib/prisma.js';
 import { serializeJob } from '../lib/serializers.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const jobIdParamSchema = z.object({
-  id: z.coerce.number().int().positive('Job ID must be a positive integer'),
+  id: z.coerce
+    .number()
+    .int()
+    .positive('Job ID must be a positive integer')
+    .max(2_147_483_647, 'Invalid job ID'),
 });
 
 const stringIdParamSchema = z.object({
@@ -48,6 +57,7 @@ const safeLinkUrlSchema = z
   .refine(
     (val) => {
       if (!val) return true;
+      if (/[\s\u0000-\u001f\\]/.test(val)) return false;
       if (val.startsWith('/') && !val.startsWith('//')) return true;
       try {
         const parsed = new URL(val);
@@ -293,10 +303,17 @@ export function createAdminRouter() {
       const body = suspendUserSchema.parse(req.body ?? {});
       const existing = await prisma.user.findUnique({
         where: { id },
-        select: { id: true, email: true, status: true },
+        select: { id: true, email: true, role: true, status: true },
       });
       if (!existing) {
         throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+      }
+      if (existing.role === 'admin') {
+        throw new AppError(
+          400,
+          'CANNOT_MODIFY_ADMIN',
+          'Admin accounts cannot be suspended from this panel'
+        );
       }
 
       const nextStatus =
@@ -304,7 +321,12 @@ export function createAdminRouter() {
 
       const updated = await prisma.user.update({
         where: { id },
-        data: { status: nextStatus },
+        data: {
+          status: nextStatus,
+          ...(nextStatus === 'Suspended'
+            ? { tokenVersion: { increment: 1 } }
+            : {}),
+        },
         select: {
           id: true,
           name: true,
@@ -344,13 +366,29 @@ export function createAdminRouter() {
 
       const existing = await prisma.user.findUnique({
         where: { id },
-        select: { id: true, email: true },
+        select: {
+          id: true,
+          email: true,
+          role: true,
+          profile: { select: { photoUrl: true, resumeUrl: true } },
+        },
       });
       if (!existing) {
         throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
       }
+      if (existing.role === 'admin') {
+        throw new AppError(
+          400,
+          'CANNOT_MODIFY_ADMIN',
+          'Admin accounts cannot be deleted from this panel'
+        );
+      }
 
       await prisma.user.delete({ where: { id } });
+      await Promise.all([
+        deleteUploadedFile(PHOTOS_DIR, existing.profile?.photoUrl),
+        deleteUploadedFile(RESUMES_DIR, existing.profile?.resumeUrl),
+      ]);
       await logAdminAction(
         req.user!,
         'USER_DELETE',
@@ -368,7 +406,9 @@ export function createAdminRouter() {
   // ---- REPORTS ----
   router.get('/reports', async (_req, res, next) => {
     try {
-      const items = await prisma.report.findMany();
+      const items = await prisma.report.findMany({
+        orderBy: { id: 'desc' },
+      });
       res.json({ items });
     } catch (err) {
       next(err);

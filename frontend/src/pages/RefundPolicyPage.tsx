@@ -17,13 +17,12 @@ export function RefundPolicyPage() {
 
         <section className="space-y-2">
           <h2 className="font-display text-lg font-bold text-[#0E2239]">
-            1. Plan Cancellation
+            1. Plan Validity &amp; Renewal
           </h2>
           <p className="text-sm leading-relaxed text-slate-600">
-            You can cancel your monthly subscription at any time prior to the
-            next billing cycle. Once cancelled, you will retain access to paid
-            features until the end of your current billing period, and no
-            further renewal charges will apply.
+            Paid passes are billed as one-time 30-day passes via Razorpay and do
+            not auto-renew. You retain full access to paid features until the
+            end of your 30-day pass period, and you can extend anytime.
           </p>
         </section>
 

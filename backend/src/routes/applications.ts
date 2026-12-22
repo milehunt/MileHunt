@@ -7,7 +7,11 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const jobIdParamSchema = z.object({
-  jobId: z.coerce.number().int().positive('Job ID must be a positive integer'),
+  jobId: z.coerce
+    .number()
+    .int()
+    .positive('Job ID must be a positive integer')
+    .max(2_147_483_647, 'Invalid job ID'),
 });
 
 export function createApplicationsRouter() {
@@ -48,6 +52,7 @@ export function createApplicationsRouter() {
           id: true,
           hiringGroup: true,
           moderationStatus: true,
+          recruiter: { select: { status: true } },
         },
       });
 
@@ -55,7 +60,10 @@ export function createApplicationsRouter() {
         throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
       }
 
-      if (job.moderationStatus !== 'Live') {
+      if (
+        job.moderationStatus !== 'Live' ||
+        job.recruiter?.status === 'Suspended'
+      ) {
         throw new AppError(
           400,
           'JOB_NOT_LIVE',
@@ -104,17 +112,19 @@ export function createApplicationsRouter() {
           },
         });
       } catch (err: unknown) {
-        if (
-          err &&
-          typeof err === 'object' &&
-          'code' in err &&
-          (err as { code?: string }).code === 'P2002'
-        ) {
+        const code =
+          err && typeof err === 'object' && 'code' in err
+            ? (err as { code?: string }).code
+            : undefined;
+        if (code === 'P2002') {
           throw new AppError(
             409,
             'ALREADY_APPLIED',
             'You have already applied to this job'
           );
+        }
+        if (code === 'P2003') {
+          throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
         }
         throw err;
       }

@@ -84,11 +84,14 @@ export function formatFileSize(bytes: number): string {
 }
 
 export function sanitizeDownloadFilename(name: string, fallbackExt: string): string {
-  const base = path.basename(name).replace(/[^a-zA-Z0-9._-]/g, '_').trim();
-  if (!base || base === '.' || base === '..') {
-    return `resume${fallbackExt}`;
-  }
-  return base.slice(0, 120);
+  const safeExt = fallbackExt.startsWith('.') ? fallbackExt : `.${fallbackExt}`;
+  const rawBase = path.basename(name).replace(/[^a-zA-Z0-9._-]/g, '_').trim();
+  const parsedStem = rawBase.replace(/\.[^.]+$/, '');
+  const cleanStem = parsedStem && parsedStem !== '.' && parsedStem !== '..'
+    ? parsedStem
+    : 'resume';
+  const maxStemLen = Math.max(1, 120 - safeExt.length);
+  return `${cleanStem.slice(0, maxStemLen)}${safeExt}`;
 }
 
 export function resolveSafeFilePath(dir: string, filename: string): string | null {
@@ -125,8 +128,16 @@ export async function deleteUploadedFile(
   if (!target) return;
   try {
     await fs.unlink(target);
-  } catch {
-    // Ignore missing file errors on cleanup
+  } catch (err: unknown) {
+    if (
+      err &&
+      typeof err === 'object' &&
+      'code' in err &&
+      (err as { code?: string }).code === 'ENOENT'
+    ) {
+      return;
+    }
+    console.error('Failed to delete uploaded file:', err);
   }
 }
 

@@ -25,29 +25,48 @@ function loadRazorpayScript(): Promise<boolean> {
     }
     const existing = document.querySelector(
       'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
-    );
+    ) as HTMLScriptElement | null;
     if (existing) {
-      existing.addEventListener('load', () => resolve(true));
-      existing.addEventListener('error', () => resolve(false));
-      return;
+      if (existing.dataset.failed === 'true') {
+        existing.remove();
+      } else {
+        existing.addEventListener('load', () => resolve(true), { once: true });
+        existing.addEventListener('error', () => {
+          existing.dataset.failed = 'true';
+          resolve(false);
+        }, { once: true });
+        return;
+      }
     }
     const script = document.createElement('script');
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
     script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
+    script.onerror = () => {
+      script.dataset.failed = 'true';
+      script.remove();
+      resolve(false);
+    };
     document.body.appendChild(script);
   });
 }
 
 export function PlansModal() {
-  const navigate = useNavigate();
   const open = useMileHuntStore((s) => s.plansModalOpen);
+  if (!open) return null;
+  return <PlansModalContent />;
+}
+
+function PlansModalContent() {
+  const navigate = useNavigate();
   const setOpen = useMileHuntStore((s) => s.setPlansModalOpen);
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
   const user = useMileHuntStore((s) => s.user);
   const plans = useMileHuntStore((s) => s.plans);
+  const plansLoading = useMileHuntStore((s) => s.plansLoading);
+  const plansError = useMileHuntStore((s) => s.plansError);
   const paymentsConfigured = useMileHuntStore((s) => s.paymentsConfigured);
+  const razorpayKeyId = useMileHuntStore((s) => s.razorpayKeyId);
   const currentPlan = useMileHuntStore((s) => s.currentPlan);
   const fetchPlans = useMileHuntStore((s) => s.fetchPlans);
   const fetchMyPlan = useMileHuntStore((s) => s.fetchMyPlan);
@@ -59,15 +78,13 @@ export function PlansModal() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) {
-      void fetchPlans();
-      if (isAuthenticated) {
-        void fetchMyPlan();
-      }
+    void fetchPlans();
+    if (isAuthenticated) {
+      void fetchMyPlan();
     }
-  }, [open, isAuthenticated, fetchPlans, fetchMyPlan]);
+  }, [isAuthenticated, fetchPlans, fetchMyPlan]);
 
-  if (!open) return null;
+  const isTestMode = Boolean(razorpayKeyId?.startsWith('rzp_test_'));
 
   const handleSelectPlan = async (plan: PlanDefinition) => {
     setError(null);
@@ -154,7 +171,9 @@ export function PlansModal() {
             </h2>
             <p className="text-xs text-slate-500">
               {paymentsConfigured
-                ? 'Secure payments via Razorpay (Test Mode)'
+                ? isTestMode
+                  ? 'Secure payments via Razorpay (Test Mode)'
+                  : 'Secure payments via Razorpay'
                 : 'Payments are not configured on the server yet.'}
             </p>
           </div>
@@ -178,18 +197,38 @@ export function PlansModal() {
         )}
 
         <div className="grid flex-1 grid-cols-1 gap-4 overflow-y-auto p-6 sm:grid-cols-3">
-          {plans.length === 0 ? (
+          {plansLoading ? (
             <div className="col-span-full flex flex-col items-center gap-2 py-8 text-center">
               <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
               <p className="text-xs font-medium text-slate-500">
                 Loading plans...
               </p>
             </div>
+          ) : plansError ? (
+            <div className="col-span-full flex flex-col items-center gap-3 py-8 text-center">
+              <p className="text-xs font-semibold text-rose-700">{plansError}</p>
+              <button
+                type="button"
+                onClick={() => void fetchPlans()}
+                className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0E2239] hover:border-[#0E2239]"
+              >
+                Retry
+              </button>
+            </div>
+          ) : plans.length === 0 ? (
+            <div className="col-span-full py-8 text-center text-xs font-medium text-slate-500">
+              No plans available right now.
+            </div>
           ) : (
             plans.map((plan) => {
               const isCurrent = currentPlan === plan.code;
               const isPopular = plan.code === 'seeker_pass';
               const isBusy = busyPlan === plan.code;
+              const roleMismatch =
+                isAuthenticated &&
+                user &&
+                ((plan.code === 'seeker_pass' && user.role !== 'seeker') ||
+                  (plan.code === 'recruiter_pass' && user.role !== 'recruiter'));
               return (
                 <div
                   key={plan.code}
@@ -234,7 +273,12 @@ export function PlansModal() {
                   </div>
                   <button
                     type="button"
-                    disabled={isCurrent || isBusy || (plan.code !== 'free' && !paymentsConfigured)}
+                    disabled={
+                      isCurrent ||
+                      isBusy ||
+                      Boolean(roleMismatch) ||
+                      (plan.code !== 'free' && !paymentsConfigured)
+                    }
                     onClick={() => void handleSelectPlan(plan)}
                     className={`mt-5 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${
                       isPopular
@@ -250,7 +294,11 @@ export function PlansModal() {
                         ? 'Current Plan'
                         : plan.code === 'free'
                           ? 'Free Tier'
-                          : `Upgrade to ${plan.name}`}
+                          : roleMismatch
+                            ? plan.code === 'seeker_pass'
+                              ? 'Seekers Only'
+                              : 'Recruiters Only'
+                            : `Upgrade to ${plan.name}`}
                     </span>
                   </button>
                 </div>

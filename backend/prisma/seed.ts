@@ -24,27 +24,40 @@ async function main() {
     year: 'numeric',
   });
 
-  const adminUser = await prisma.user.upsert({
+  const existingUser = await prisma.user.findUnique({
     where: { email: adminEmail },
-    update: {
-      passwordHash: adminPasswordHash,
-      role: 'admin',
-      status: 'Active',
-      verified: true,
-      emailVerified: true,
-    },
-    create: {
-      name: 'MileHunt Admin',
-      email: adminEmail,
-      passwordHash: adminPasswordHash,
-      role: 'admin',
-      status: 'Active',
-      verified: true,
-      emailVerified: true,
-      city: '',
-      joinedAt,
-    },
+    select: { id: true, role: true },
   });
+  if (existingUser && existingUser.role !== 'admin') {
+    throw new Error(
+      `Refusing to escalate existing non-admin account (${adminEmail}) to admin.`
+    );
+  }
+
+  const adminUser = existingUser
+    ? await prisma.user.update({
+        where: { id: existingUser.id },
+        data: {
+          passwordHash: adminPasswordHash,
+          status: 'Active',
+          verified: true,
+          emailVerified: true,
+          tokenVersion: { increment: 1 },
+        },
+      })
+    : await prisma.user.create({
+        data: {
+          name: 'MileHunt Admin',
+          email: adminEmail,
+          passwordHash: adminPasswordHash,
+          role: 'admin',
+          status: 'Active',
+          verified: true,
+          emailVerified: true,
+          city: '',
+          joinedAt,
+        },
+      });
 
   await prisma.platformSetting.upsert({
     where: { id: 1 },

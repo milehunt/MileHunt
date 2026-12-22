@@ -157,6 +157,14 @@ async function handleOAuthCallback(
   const stored = req.cookies?.[OAUTH_STATE_COOKIE];
   clearOAuthStateCookie(res);
 
+  if (req.query.error === 'access_denied') {
+    redirectLoginError(
+      res,
+      `${provider === 'google' ? 'Google' : 'LinkedIn'} sign-in was cancelled.`
+    );
+    return;
+  }
+
   const code = typeof req.query.code === 'string' ? req.query.code : '';
   const state = typeof req.query.state === 'string' ? req.query.state : '';
 
@@ -276,6 +284,7 @@ async function handleOAuthCallback(
           email: true,
           role: true,
           status: true,
+          emailVerified: true,
           tokenVersion: true,
         },
       });
@@ -292,6 +301,35 @@ async function handleOAuthCallback(
           redirectLoginError(res, 'Your account has been suspended.');
           return;
         }
+        if (existingByEmail.emailVerified === false) {
+          // Reclaim unverified account safely so a pre-registered password cannot access it
+          const randomPasswordHash = await hashPassword(
+            crypto.randomBytes(32).toString('hex')
+          );
+          const updated = await prisma.user.update({
+            where: { id: existingByEmail.id },
+            data: {
+              passwordHash: randomPasswordHash,
+              emailVerified: true,
+              tokenVersion: { increment: 1 },
+            },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+              status: true,
+              tokenVersion: true,
+            },
+          });
+          await prisma.emailOtp.updateMany({
+            where: { userId: existingByEmail.id, usedAt: null },
+            data: { usedAt: new Date() },
+          });
+          user = updated;
+        } else {
+          user = existingByEmail;
+        }
         await prisma.oAuthAccount.create({
           data: {
             provider,
@@ -299,7 +337,6 @@ async function handleOAuthCallback(
             userId: existingByEmail.id,
           },
         });
-        user = existingByEmail;
       } else {
         // Never allow social login to create an admin account
         const randomPassword = crypto.randomBytes(32).toString('hex');

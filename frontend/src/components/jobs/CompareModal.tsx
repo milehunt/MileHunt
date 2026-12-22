@@ -6,6 +6,7 @@ export function CompareModal() {
   const compareModalOpen = useMileHuntStore((s) => s.compareModalOpen);
   const compareJobIds = useMileHuntStore((s) => s.compareJobIds);
   const jobs = useMileHuntStore((s) => s.jobs);
+  const savedJobs = useMileHuntStore((s) => s.savedJobs);
   const userSkills = useMileHuntStore((s) => s.profile.skills);
   const setCompareModalOpen = useMileHuntStore((s) => s.setCompareModalOpen);
   const openJobDrawer = useMileHuntStore((s) => s.openJobDrawer);
@@ -13,7 +14,7 @@ export function CompareModal() {
   if (!compareModalOpen) return null;
 
   const selectedJobs = compareJobIds
-    .map((id) => jobs.find((j) => j.id === id))
+    .map((id) => jobs.find((j) => j.id === id) ?? savedJobs.find((j) => j.id === id))
     .filter((j): j is NonNullable<typeof j> => Boolean(j));
 
   if (selectedJobs.length === 0) return null;

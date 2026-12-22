@@ -20,7 +20,10 @@ export async function sendEmail(payload: EmailPayload): Promise<void> {
   const transporter = nodemailer.createTransport({
     host: env.SMTP_HOST,
     port: env.SMTP_PORT,
-    secure: env.SMTP_SECURE,
+    secure: env.SMTP_SECURE ?? env.SMTP_PORT === 465,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 15_000,
     ...(env.SMTP_USER
       ? {
           auth: {

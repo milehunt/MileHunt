@@ -17,10 +17,18 @@ export function createStatsRouter() {
         recentJobs,
       ] = await Promise.all([
         prisma.user.count({
-          where: { role: { in: ['seeker', 'recruiter'] } },
+          where: {
+            role: { in: ['seeker', 'recruiter'] },
+            status: 'Active',
+            emailVerified: true,
+          },
         }),
         prisma.user.count({
-          where: { role: { in: ['seeker', 'recruiter'] }, status: 'Active' },
+          where: {
+            role: { in: ['seeker', 'recruiter'] },
+            status: 'Active',
+            emailVerified: true,
+          },
         }),
         prisma.application.count({
           where: { status: { equals: 'Hired', mode: 'insensitive' } },
@@ -29,7 +37,11 @@ export function createStatsRouter() {
           where: { moderationStatus: 'Live' },
         }),
         prisma.user.findMany({
-          where: { role: { in: ['seeker', 'recruiter'] } },
+          where: {
+            role: { in: ['seeker', 'recruiter'] },
+            status: 'Active',
+            emailVerified: true,
+          },
           orderBy: { createdAt: 'desc' },
           take: 6,
           select: {
@@ -40,7 +52,11 @@ export function createStatsRouter() {
           },
         }),
         prisma.user.findMany({
-          where: { role: { in: ['seeker', 'recruiter'] }, status: 'Active' },
+          where: {
+            role: { in: ['seeker', 'recruiter'] },
+            status: 'Active',
+            emailVerified: true,
+          },
           orderBy: { createdAt: 'desc' },
           take: 6,
           select: {
@@ -55,7 +71,6 @@ export function createStatsRouter() {
           orderBy: { updatedAt: 'desc' },
           take: 6,
           select: {
-            appliedDate: true,
             job: {
               select: {
                 title: true,

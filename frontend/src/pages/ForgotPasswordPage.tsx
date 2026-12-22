@@ -66,6 +66,13 @@ export function ForgotPasswordPage() {
     try {
       await resetPassword(submittedEmail);
       setCooldown(30);
+    } catch (err) {
+      showToast(
+        err instanceof Error
+          ? err.message
+          : 'Failed to resend reset link. Please try again.',
+        'error'
+      );
     } finally {
       setResending(false);
     }

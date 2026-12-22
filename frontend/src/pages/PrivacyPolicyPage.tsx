@@ -43,12 +43,12 @@ export function PrivacyPolicyPage() {
 
         <section className="space-y-2">
           <h2 className="font-display text-lg font-bold text-[#0E2239]">
-            3. Cookies &amp; Local Storage
+            3. Essential Session Cookies
           </h2>
           <p className="text-sm leading-relaxed text-slate-600">
-            MileHunt uses browser storage (`localStorage`) and essential
-            session cookies to keep you signed in, remember your saved jobs, and
-            preserve your profile preferences across visits.
+            MileHunt uses essential httpOnly session cookies to keep you signed
+            in securely. Your saved jobs, applications, and profile preferences
+            are stored securely in our database rather than browser storage.
           </p>
         </section>
 

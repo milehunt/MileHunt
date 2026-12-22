@@ -147,7 +147,7 @@ export function createProfileRouter() {
     res.setHeader('Content-Type', getPhotoMimeFromExt(filename));
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.sendFile(target, (err) => {
-      if (err) {
+      if (err && !res.headersSent) {
         next(new AppError(404, 'FILE_NOT_FOUND', 'Photo not found'));
       }
     });
@@ -247,11 +247,16 @@ export function createProfileRouter() {
         const filename = generateRandomFilename(detected.ext);
         await saveUploadedFile(PHOTOS_DIR, filename, req.file.buffer);
 
-        await prisma.userProfile.upsert({
-          where: { userId: req.user!.id },
-          update: { photoUrl: filename },
-          create: { userId: req.user!.id, photoUrl: filename },
-        });
+        try {
+          await prisma.userProfile.upsert({
+            where: { userId: req.user!.id },
+            update: { photoUrl: filename },
+            create: { userId: req.user!.id, photoUrl: filename },
+          });
+        } catch (dbErr) {
+          await deleteUploadedFile(PHOTOS_DIR, filename);
+          throw dbErr;
+        }
 
         if (existing?.photoUrl) {
           await deleteUploadedFile(PHOTOS_DIR, existing.photoUrl);
@@ -300,20 +305,25 @@ export function createProfileRouter() {
 
         await saveUploadedFile(RESUMES_DIR, storedFilename, req.file.buffer);
 
-        await prisma.userProfile.upsert({
-          where: { userId: req.user!.id },
-          update: {
-            resumeUrl: storedFilename,
-            resumeName: displayFilename,
-            resumeSize,
-          },
-          create: {
-            userId: req.user!.id,
-            resumeUrl: storedFilename,
-            resumeName: displayFilename,
-            resumeSize,
-          },
-        });
+        try {
+          await prisma.userProfile.upsert({
+            where: { userId: req.user!.id },
+            update: {
+              resumeUrl: storedFilename,
+              resumeName: displayFilename,
+              resumeSize,
+            },
+            create: {
+              userId: req.user!.id,
+              resumeUrl: storedFilename,
+              resumeName: displayFilename,
+              resumeSize,
+            },
+          });
+        } catch (dbErr) {
+          await deleteUploadedFile(RESUMES_DIR, storedFilename);
+          throw dbErr;
+        }
 
         if (existing?.resumeUrl) {
           await deleteUploadedFile(RESUMES_DIR, existing.resumeUrl);
@@ -323,6 +333,48 @@ export function createProfileRouter() {
           resumeName: displayFilename,
           resumeSize,
           hasResume: true,
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Remove own resume (seeker only)
+  router.delete(
+    '/resume',
+    requireAuth,
+    requireRole('seeker'),
+    async (req, res, next) => {
+      try {
+        const existing = await prisma.userProfile.findUnique({
+          where: { userId: req.user!.id },
+          select: { resumeUrl: true },
+        });
+
+        if (existing?.resumeUrl) {
+          await prisma.userProfile.upsert({
+            where: { userId: req.user!.id },
+            update: {
+              resumeUrl: '',
+              resumeName: '',
+              resumeSize: '',
+            },
+            create: {
+              userId: req.user!.id,
+              resumeUrl: '',
+              resumeName: '',
+              resumeSize: '',
+            },
+          });
+          await deleteUploadedFile(RESUMES_DIR, existing.resumeUrl);
+        }
+
+        res.json({
+          removed: true,
+          resumeName: '',
+          resumeSize: '',
+          hasResume: false,
         });
       } catch (err) {
         next(err);
@@ -378,7 +430,7 @@ export function createProfileRouter() {
         `attachment; filename="${safeName}"`
       );
       res.sendFile(targetPath, (err) => {
-        if (err) {
+        if (err && !res.headersSent) {
           next(new AppError(404, 'FILE_NOT_FOUND', 'Resume not found'));
         }
       });

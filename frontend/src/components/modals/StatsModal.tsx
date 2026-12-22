@@ -6,6 +6,8 @@ export function StatsModal() {
   const closeStatsModal = useMileHuntStore((s) => s.closeStatsModal);
   const liveStats = useMileHuntStore((s) => s.liveStats);
   const liveStatsLoading = useMileHuntStore((s) => s.liveStatsLoading);
+  const liveStatsError = useMileHuntStore((s) => s.liveStatsError);
+  const fetchLiveStats = useMileHuntStore((s) => s.fetchLiveStats);
 
   if (!statsModalKey) return null;
   const data = liveStats?.popups[statsModalKey];
@@ -43,6 +45,19 @@ export function StatsModal() {
             <p className="py-6 text-center text-xs font-medium text-slate-500">
               Loading live records...
             </p>
+          ) : liveStatsError ? (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center">
+              <p className="text-xs font-semibold text-rose-700">
+                {liveStatsError}
+              </p>
+              <button
+                type="button"
+                onClick={() => void fetchLiveStats()}
+                className="mt-3 cursor-pointer rounded-xl border border-rose-200 bg-white px-4 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+              >
+                Retry
+              </button>
+            </div>
           ) : !data || data.items.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
               <p className="font-display text-sm font-bold text-[#0E2239]">

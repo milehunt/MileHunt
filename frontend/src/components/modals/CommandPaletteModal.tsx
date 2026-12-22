@@ -39,36 +39,45 @@ function CommandPaletteContent() {
 
   const q = query.trim().toLowerCase();
 
+  const isSeeker = isAuthenticated && user?.role === 'seeker';
+
   const actions = [
     {
       label: 'Go to Browse Jobs Feed',
       icon: Briefcase,
       run: () => navigate('/jobs'),
     },
-    {
-      label: 'Go to Saved Jobs',
-      icon: Bookmark,
-      run: () => {
-        if (!isAuthenticated) {
-          showToast('Please log in to view your saved jobs', 'error');
-          navigate('/login');
-          return;
-        }
-        navigate('/saved');
-      },
-    },
-    {
-      label: 'Go to My Applications',
-      icon: Send,
-      run: () => {
-        if (!isAuthenticated) {
-          showToast('Please log in to view your applications', 'error');
-          navigate('/login');
-          return;
-        }
-        navigate('/applications');
-      },
-    },
+    ...(isSeeker
+      ? [
+          {
+            label: 'Go to Saved Jobs',
+            icon: Bookmark,
+            run: () => navigate('/saved'),
+          },
+          {
+            label: 'Go to My Applications',
+            icon: Send,
+            run: () => navigate('/applications'),
+          },
+          {
+            label: `Toggle Open to Work (Currently ${openToWork ? 'Active' : 'Paused'})`,
+            icon: Radio,
+            run: () => void toggleOpenToWork(),
+          },
+        ]
+      : []),
+    ...(!isAuthenticated
+      ? [
+          {
+            label: 'Log in to MileHunt',
+            icon: ShieldCheck,
+            run: () => {
+              showToast('Please log in to access saved jobs and applications', 'error');
+              navigate('/login');
+            },
+          },
+        ]
+      : []),
     ...(isAuthenticated && user?.role === 'recruiter'
       ? [
           {
@@ -91,11 +100,6 @@ function CommandPaletteContent() {
       label: 'Open Plans & Pricing',
       icon: Sparkles,
       run: () => setPlansModalOpen(true),
-    },
-    {
-      label: `Toggle Open to Work (Currently ${openToWork ? 'Active' : 'Paused'})`,
-      icon: Radio,
-      run: () => toggleOpenToWork(),
     },
   ].filter((a) => !q || a.label.toLowerCase().includes(q));
 

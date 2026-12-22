@@ -4,20 +4,22 @@ import { useMileHuntStore } from '../../store/useMileHuntStore';
 export function CompareDock() {
   const compareJobIds = useMileHuntStore((s) => s.compareJobIds);
   const jobs = useMileHuntStore((s) => s.jobs);
+  const savedJobs = useMileHuntStore((s) => s.savedJobs);
   const toggleCompareJob = useMileHuntStore((s) => s.toggleCompareJob);
   const clearCompare = useMileHuntStore((s) => s.clearCompare);
   const setCompareModalOpen = useMileHuntStore((s) => s.setCompareModalOpen);
 
-  if (compareJobIds.length === 0) return null;
+  const selectedJobs = compareJobIds
+    .map((id) => jobs.find((j) => j.id === id) ?? savedJobs.find((j) => j.id === id))
+    .filter((j): j is NonNullable<typeof j> => Boolean(j));
+
+  if (selectedJobs.length === 0) return null;
 
   return (
     <div className="fixed bottom-4 left-1/2 z-40 w-full max-w-2xl -translate-x-1/2 px-3 animate-fade-up">
       <div className="mh-card flex flex-wrap items-center justify-between gap-3 rounded-2xl border-[#0E2239]/20 px-4 py-3 shadow-2xl">
         <div className="flex flex-wrap items-center gap-2">
-          {compareJobIds.map((id) => {
-            const job = jobs.find((j) => j.id === id);
-            if (!job) return null;
-            return (
+          {selectedJobs.map((job) => (
               <span
                 key={job.id}
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#DCE8F2]/70 px-3 py-1 text-xs font-bold text-[#0E2239]"
@@ -32,8 +34,7 @@ export function CompareDock() {
                   ✕
                 </button>
               </span>
-            );
-          })}
+            ))}
         </div>
         <div className="ml-auto flex items-center gap-2">
           <button

@@ -78,6 +78,7 @@ export function SavedJobsPage() {
         ) : (
           savedJobs.map((job) => {
             const applied = applications.some((a) => a.jobId === job.id);
+            const isLive = (job.moderationStatus ?? 'Live') === 'Live';
             return (
               <div
                 key={job.id}
@@ -95,19 +96,31 @@ export function SavedJobsPage() {
                     </div>
                     <MatchRing score={job.match} />
                   </div>
-                  <p className="mt-2 font-display text-sm font-extrabold text-[#F25C19]">
-                    {job.salary}
-                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <p className="font-display text-sm font-extrabold text-[#F25C19]">
+                      {job.salary}
+                    </p>
+                    {!isLive && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                        {job.moderationStatus}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3.5">
                   <button
                     type="button"
+                    disabled={!isLive && !applied}
                     onClick={() => openJobDrawer(job.id)}
-                    className={`flex-1 cursor-pointer rounded-xl py-2 text-xs font-semibold text-white ${
-                      applied ? 'bg-emerald-600' : 'btn-orange'
+                    className={`flex-1 rounded-xl py-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:bg-slate-300 ${
+                      applied ? 'cursor-pointer bg-emerald-600' : 'btn-orange cursor-pointer'
                     }`}
                   >
-                    {applied ? 'Applied ✓' : 'View & Apply'}
+                    {applied
+                      ? 'Applied ✓'
+                      : !isLive
+                        ? 'Listing Closed'
+                        : 'View & Apply'}
                   </button>
                   <button
                     type="button"

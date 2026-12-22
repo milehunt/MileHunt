@@ -10,9 +10,7 @@ import { useMileHuntStore } from '../store/useMileHuntStore';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address'),
-  password: z
-    .string()
-    .min(6, 'Password must be at least 6 characters'),
+  password: z.string().min(1, 'Password is required'),
   rememberMe: z.boolean().optional(),
 });
 
@@ -24,6 +22,10 @@ export function LoginPage() {
   const oauthErrorParam = searchParams.get('oauth_error');
   const login = useMileHuntStore((s) => s.login);
   const oauthProviders = useMileHuntStore((s) => s.oauthProviders);
+  const oauthProvidersLoaded = useMileHuntStore((s) => s.oauthProvidersLoaded);
+  const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
+  const authInitialized = useMileHuntStore((s) => s.authInitialized);
+  const currentUser = useMileHuntStore((s) => s.user);
   const fetchOAuthProviders = useMileHuntStore((s) => s.fetchOAuthProviders);
   const showToast = useMileHuntStore((s) => s.showToast);
 
@@ -34,6 +36,15 @@ export function LoginPage() {
   useEffect(() => {
     void fetchOAuthProviders();
   }, [fetchOAuthProviders]);
+
+  useEffect(() => {
+    if (authInitialized && isAuthenticated && currentUser) {
+      if (currentUser.role === 'admin') navigate('/admin', { replace: true });
+      else if (currentUser.role === 'recruiter')
+        navigate('/recruiter', { replace: true });
+      else navigate('/jobs', { replace: true });
+    }
+  }, [authInitialized, isAuthenticated, currentUser, navigate]);
 
   const {
     register,
@@ -81,6 +92,10 @@ export function LoginPage() {
 
   const handleSocialLogin = (provider: 'google' | 'linkedin') => {
     const label = provider === 'google' ? 'Google' : 'LinkedIn';
+    if (!oauthProvidersLoaded) {
+      setFormError(`Checking ${label} sign-in availability... please try again.`);
+      return;
+    }
     if (!oauthProviders[provider]) {
       setFormError(`${label} login is not configured on the server yet.`);
       return;

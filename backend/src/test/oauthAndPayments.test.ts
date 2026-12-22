@@ -240,20 +240,49 @@ vi.mock('../lib/prisma.js', () => ({
         db.txs.set(where.id, updated);
         return updated;
       }),
+      findFirst: vi.fn(
+        async ({
+          where,
+        }: {
+          where: {
+            razorpayPaymentId?: string;
+            userId?: string;
+            status?: TransactionStatus;
+            id?: { not?: string };
+            planCode?: PlanCode;
+          };
+        }) => {
+          for (const t of db.txs.values()) {
+            if (where.razorpayPaymentId && t.razorpayPaymentId !== where.razorpayPaymentId) continue;
+            if (where.userId && t.userId !== where.userId) continue;
+            if (where.status && t.status !== where.status) continue;
+            if (where.id?.not && t.id === where.id.not) continue;
+            if (where.planCode && t.planCode !== where.planCode) continue;
+            return { ...t };
+          }
+          return null;
+        }
+      ),
       updateMany: vi.fn(
         async ({
           where,
           data,
         }: {
-          where: { razorpayPaymentId: string };
+          where: { id?: string; status?: TransactionStatus; razorpayPaymentId?: string };
           data: Partial<MockTx>;
         }) => {
           let count = 0;
           for (const [id, row] of db.txs.entries()) {
-            if (row.razorpayPaymentId === where.razorpayPaymentId) {
-              db.txs.set(id, { ...row, ...data });
-              count += 1;
+            if (where.id !== undefined && row.id !== where.id) continue;
+            if (where.status !== undefined && row.status !== where.status) continue;
+            if (
+              where.razorpayPaymentId !== undefined &&
+              row.razorpayPaymentId !== where.razorpayPaymentId
+            ) {
+              continue;
             }
+            db.txs.set(id, { ...row, ...data });
+            count += 1;
           }
           return { count };
         }
@@ -545,5 +574,16 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
       .send(rawWebhook);
     expect(whOk.status).toBe(200);
     expect(Array.from(db.txs.values())[0].status).toBe('Refunded');
+    expect((await rec.get('/api/payments/my-plan')).body.plan).toBe('free');
+
+    // Replaying verify on a refunded order must NOT reactivate the plan
+    const replayVerify = await rec.post('/api/payments/verify').send({
+      razorpay_order_id: 'order_test_001',
+      razorpay_payment_id: 'pay_test_001',
+      razorpay_signature: validSig,
+    });
+    expect(replayVerify.status).toBe(400);
+    expect(replayVerify.body.error.code).toBe('ORDER_REFUNDED');
+    expect((await rec.get('/api/payments/my-plan')).body.plan).toBe('free');
   });
 });

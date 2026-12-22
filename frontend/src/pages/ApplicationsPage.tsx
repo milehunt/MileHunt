@@ -3,7 +3,7 @@ import { Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 
-const STEPS = ['Applied', 'Under Review', 'Shortlisted', 'Interview'];
+const STEPS = ['Applied', 'Under Review', 'Shortlisted', 'Interview Scheduled'];
 
 export function ApplicationsPage() {
   const navigate = useNavigate();
@@ -85,53 +85,81 @@ export function ApplicationsPage() {
             </button>
           </div>
         ) : (
-          visibleApplications.map(({ app, job }) => (
-            <div key={app.jobId} className="mh-card rounded-3xl p-5">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h3 className="font-display text-lg font-bold text-[#0E2239]">
-                    {job.title}
-                  </h3>
-                  <p className="text-xs font-semibold text-slate-500">
-                    {job.company} · {job.location} · Applied {app.appliedDate}
-                  </p>
-                </div>
-                <span className="rounded-full bg-[#DCE8F2]/80 px-3 py-1 text-xs font-bold text-[#0E2239]">
-                  {app.status}
-                </span>
-              </div>
-
-              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {STEPS.map((step, i) => (
-                  <div key={step}>
-                    <div
-                      className={`h-1.5 rounded-full ${
-                        i <= app.stepIndex ? 'bg-[#F25C19]' : 'bg-slate-200'
-                      }`}
-                    />
-                    <p
-                      className={`mt-1 text-[11px] font-semibold ${
-                        i <= app.stepIndex ? 'text-[#0E2239]' : 'text-slate-400'
-                      }`}
-                    >
-                      {step}
+          visibleApplications.map(({ app, job }) => {
+            const isHired = app.status === 'Hired';
+            const isRejected = app.status === 'Rejected';
+            return (
+              <div key={app.jobId} className="mh-card rounded-3xl p-5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-display text-lg font-bold text-[#0E2239]">
+                      {job.title}
+                    </h3>
+                    <p className="text-xs font-semibold text-slate-500">
+                      {job.company} · {job.location} · Applied {app.appliedDate}
                     </p>
                   </div>
-                ))}
-              </div>
+                  <span
+                    className={`rounded-full px-3 py-1 text-xs font-bold ${
+                      isHired
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : isRejected
+                          ? 'bg-rose-50 text-rose-700'
+                          : 'bg-[#DCE8F2]/80 text-[#0E2239]'
+                    }`}
+                  >
+                    {app.status}
+                  </span>
+                </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-                <p className="text-xs font-medium text-slate-600">{app.note}</p>
-                <button
-                  type="button"
-                  onClick={() => void withdrawApplication(app.jobId)}
-                  className="cursor-pointer rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
-                >
-                  Withdraw
-                </button>
+                {isRejected ? (
+                  <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50/70 px-4 py-2.5 text-xs font-semibold text-rose-700">
+                    This application was not selected to move forward.
+                  </div>
+                ) : (
+                  <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {STEPS.map((step, i) => (
+                      <div key={step}>
+                        <div
+                          className={`h-1.5 rounded-full ${
+                            isHired
+                              ? 'bg-emerald-500'
+                              : i <= app.stepIndex
+                                ? 'bg-[#F25C19]'
+                                : 'bg-slate-200'
+                          }`}
+                        />
+                        <p
+                          className={`mt-1 text-[11px] font-semibold ${
+                            isHired
+                              ? 'text-emerald-700'
+                              : i <= app.stepIndex
+                                ? 'text-[#0E2239]'
+                                : 'text-slate-400'
+                          }`}
+                        >
+                          {step}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <p className="text-xs font-medium text-slate-600">{app.note}</p>
+                  {!isHired && !isRejected && (
+                    <button
+                      type="button"
+                      onClick={() => void withdrawApplication(app.jobId)}
+                      className="cursor-pointer rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                    >
+                      Withdraw
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
     </main>

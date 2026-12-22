@@ -6,7 +6,11 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const jobIdParamSchema = z.object({
-  jobId: z.coerce.number().int().positive('Job ID must be a positive integer'),
+  jobId: z.coerce
+    .number()
+    .int()
+    .positive('Job ID must be a positive integer')
+    .max(2_147_483_647, 'Invalid job ID'),
 });
 
 export function createSavedJobsRouter() {
@@ -42,13 +46,20 @@ export function createSavedJobsRouter() {
       const { jobId } = jobIdParamSchema.parse(req.params);
       const job = await prisma.job.findUnique({
         where: { id: jobId },
-        select: { id: true, moderationStatus: true },
+        select: {
+          id: true,
+          moderationStatus: true,
+          recruiter: { select: { status: true } },
+        },
       });
 
       if (!job) {
         throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
       }
-      if (job.moderationStatus !== 'Live') {
+      if (
+        job.moderationStatus !== 'Live' ||
+        job.recruiter?.status === 'Suspended'
+      ) {
         throw new AppError(
           400,
           'JOB_NOT_LIVE',
@@ -56,19 +67,30 @@ export function createSavedJobsRouter() {
         );
       }
 
-      await prisma.savedJob.upsert({
-        where: {
-          userId_jobId: {
+      try {
+        await prisma.savedJob.upsert({
+          where: {
+            userId_jobId: {
+              userId: req.user!.id,
+              jobId,
+            },
+          },
+          update: {},
+          create: {
             userId: req.user!.id,
             jobId,
           },
-        },
-        update: {},
-        create: {
-          userId: req.user!.id,
-          jobId,
-        },
-      });
+        });
+      } catch (err: unknown) {
+        const code =
+          err && typeof err === 'object' && 'code' in err
+            ? (err as { code?: string }).code
+            : undefined;
+        if (code === 'P2003') {
+          throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
+        }
+        if (code !== 'P2002') throw err;
+      }
 
       res.status(201).json({ saved: true, jobId });
     } catch (err) {

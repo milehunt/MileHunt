@@ -60,9 +60,12 @@ export function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [jobFilter, setJobFilter] = useState<'All' | JobModerationStatus>('All');
   const [userQuery, setUserQuery] = useState('');
-  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'seeker' | 'recruiter'>('all');
+  const [userRoleFilter, setUserRoleFilter] = useState<
+    'all' | 'seeker' | 'recruiter' | 'admin'
+  >('all');
   const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'Active' | 'Suspended'>('all');
 
+  const currentUser = useMileHuntStore((s) => s.user);
   const jobs = useMileHuntStore((s) => s.adminJobs);
   const adminUsers = useMileHuntStore((s) => s.adminUsers);
   const reports = useMileHuntStore((s) => s.reports);
@@ -110,6 +113,7 @@ export function AdminDashboardPage() {
   // KPI Metrics
   const seekersCount = adminUsers.filter((u) => u.role === 'seeker').length;
   const recruitersCount = adminUsers.filter((u) => u.role === 'recruiter').length;
+  const adminsCount = adminUsers.filter((u) => u.role === 'admin').length;
   const liveJobsCount = jobs.filter(
     (j) => (j.moderationStatus ?? 'Live') === 'Live'
   ).length;
@@ -142,6 +146,7 @@ export function AdminDashboardPage() {
     setAdImageUrl(ad.imageUrl);
     setAdLinkUrl(ad.linkUrl);
     setAdActive(ad.active);
+    setAdFormError(null);
   };
 
   const resetAdForm = () => {
@@ -151,16 +156,17 @@ export function AdminDashboardPage() {
     setAdImageUrl('');
     setAdLinkUrl('/jobs');
     setAdActive(true);
+    setAdFormError(null);
   };
 
-  const handleSaveAd = (e: FormEvent) => {
+  const handleSaveAd = async (e: FormEvent) => {
     e.preventDefault();
-    if (!adTitle.trim()) {
-      setAdFormError('Please enter a banner title.');
+    if (adTitle.trim().length < 2) {
+      setAdFormError('Banner title must be at least 2 characters.');
       return;
     }
     setAdFormError(null);
-    saveAdBanner({
+    const ok = await saveAdBanner({
       id: editingAdId ?? undefined,
       title: adTitle.trim(),
       subtitle: adSubtitle.trim(),
@@ -168,7 +174,9 @@ export function AdminDashboardPage() {
       linkUrl: adLinkUrl.trim() || '/jobs',
       active: adActive,
     });
-    resetAdForm();
+    if (ok) {
+      resetAdForm();
+    }
   };
 
   return (
@@ -389,9 +397,10 @@ export function AdminDashboardPage() {
                         [
                           { label: 'Seekers', count: seekersCount, color: 'bg-[#0E2239]' },
                           { label: 'Recruiters', count: recruitersCount, color: 'bg-[#F25C19]' },
+                          { label: 'Admins', count: adminsCount, color: 'bg-emerald-600' },
                         ] as const
                       ).map((row) => {
-                        const total = Math.max(1, seekersCount + recruitersCount);
+                        const total = Math.max(1, adminUsers.length);
                         const pct = Math.round((row.count / total) * 100);
                         return (
                           <div key={row.label}>
@@ -620,7 +629,7 @@ export function AdminDashboardPage() {
                     value={userRoleFilter}
                     onChange={(e) =>
                       setUserRoleFilter(
-                        e.target.value as 'all' | 'seeker' | 'recruiter'
+                        e.target.value as 'all' | 'seeker' | 'recruiter' | 'admin'
                       )
                     }
                     className="rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239]"
@@ -628,6 +637,7 @@ export function AdminDashboardPage() {
                     <option value="all">All Roles</option>
                     <option value="seeker">Seekers</option>
                     <option value="recruiter">Recruiters</option>
+                    <option value="admin">Admins</option>
                   </select>
                   <select
                     value={userStatusFilter}
@@ -668,12 +678,18 @@ export function AdminDashboardPage() {
                         </p>
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                            u.role === 'recruiter'
-                              ? 'bg-[#F25C19]/15 text-[#F25C19]'
-                              : 'bg-[#DCE8F2] text-[#0E2239]'
+                            u.role === 'admin'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : u.role === 'recruiter'
+                                ? 'bg-[#F25C19]/15 text-[#F25C19]'
+                                : 'bg-[#DCE8F2] text-[#0E2239]'
                           }`}
                         >
-                          {u.role === 'recruiter' ? 'Recruiter' : 'Seeker'}
+                          {u.role === 'admin'
+                            ? 'Admin'
+                            : u.role === 'recruiter'
+                              ? 'Recruiter'
+                              : 'Seeker'}
                         </span>
                         {u.verified && (
                           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
@@ -708,25 +724,37 @@ export function AdminDashboardPage() {
                       >
                         {u.verified ? 'Unverify' : 'Verify'}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => toggleSuspendUser(u.id)}
-                        className={`min-h-[36px] cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-                          u.status === 'Active'
-                            ? 'border-amber-200 bg-amber-50 text-amber-800'
-                            : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                        }`}
-                      >
-                        {u.status === 'Active' ? 'Suspend' : 'Activate'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteAdminUser(u.id)}
-                        aria-label={`Delete ${u.name}`}
-                        className="inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-xl border border-rose-200 bg-white px-2.5 text-rose-600 hover:bg-rose-50"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      {u.role !== 'admin' && u.id !== currentUser?.id && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void toggleSuspendUser(u.id)}
+                            className={`min-h-[36px] cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                              u.status === 'Active'
+                                ? 'border-amber-200 bg-amber-50 text-amber-800'
+                                : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            }`}
+                          >
+                            {u.status === 'Active' ? 'Suspend' : 'Activate'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (
+                                window.confirm(
+                                  `Delete user "${u.name}" (${u.email})? This cannot be undone.`
+                                )
+                              ) {
+                                void deleteAdminUser(u.id);
+                              }
+                            }}
+                            aria-label={`Delete ${u.name}`}
+                            className="inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-xl border border-rose-200 bg-white px-2.5 text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </>
+                      )}
                     </div>
                   </div>
                 ))
@@ -1055,7 +1083,9 @@ export function AdminDashboardPage() {
                                 className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                                   t.status === 'Paid'
                                     ? 'bg-emerald-50 text-emerald-700'
-                                    : 'bg-amber-50 text-amber-800'
+                                    : t.status === 'Refunded'
+                                      ? 'bg-slate-200 text-slate-700'
+                                      : 'bg-amber-50 text-amber-800'
                                 }`}
                               >
                                 {t.status}
@@ -1192,11 +1222,11 @@ export function AdminDashboardPage() {
                   />
                   <button
                     type="button"
-                    onClick={() => {
-                      void updatePlatformSettings({
+                    onClick={async () => {
+                      const ok = await updatePlatformSettings({
                         announcementBanner: bannerValue.trim(),
                       });
-                      setBannerDraft(null);
+                      if (ok) setBannerDraft(null);
                     }}
                     className="btn-orange font-nav min-h-[42px] cursor-pointer rounded-xl px-5 py-2 text-xs font-semibold"
                   >

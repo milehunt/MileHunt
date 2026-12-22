@@ -62,6 +62,7 @@ const loginSchema = z.object({
     .string()
     .min(1, 'Password is required')
     .max(128, 'Password must be at most 128 characters'),
+  rememberMe: z.boolean().optional().default(true),
 });
 
 const verifyOtpSchema = z.object({
@@ -380,7 +381,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
         role: user.role,
       };
       const token = signSessionToken(safeUser, user.tokenVersion ?? 0);
-      setSessionCookie(res, token);
+      setSessionCookie(res, token, true);
 
       res.status(200).json({ user: safeUser });
     } catch (err) {
@@ -481,7 +482,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
         role: user.role,
       };
       const token = signSessionToken(safeUser, user.tokenVersion ?? 0);
-      setSessionCookie(res, token);
+      setSessionCookie(res, token, parsed.rememberMe);
 
       res.status(200).json({ user: safeUser });
     } catch (err) {
@@ -588,10 +589,15 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           where: { userId: record.userId, usedAt: null },
           data: { usedAt: now },
         }),
+        prisma.emailOtp.updateMany({
+          where: { userId: record.userId, usedAt: null },
+          data: { usedAt: now },
+        }),
         prisma.user.update({
           where: { id: record.userId },
           data: {
             passwordHash,
+            emailVerified: true,
             tokenVersion: { increment: 1 },
           },
         }),

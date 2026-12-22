@@ -8,6 +8,9 @@ export function HomeSearchBar() {
   const navigate = useNavigate();
   const setKeyword = useMileHuntStore((s) => s.setKeyword);
   const setLocation = useMileHuntStore((s) => s.setLocation);
+  const setActiveFilter = useMileHuntStore((s) => s.setActiveFilter);
+  const savedOnly = useMileHuntStore((s) => s.savedOnly);
+  const toggleSavedOnly = useMileHuntStore((s) => s.toggleSavedOnly);
 
   const [roleQuery, setRoleQuery] = useState('');
   const [cityQuery, setCityQuery] = useState('');
@@ -25,6 +28,8 @@ export function HomeSearchBar() {
     e.preventDefault();
     setKeyword(roleQuery.trim());
     setLocation(cityQuery.trim());
+    setActiveFilter('All');
+    if (savedOnly) toggleSavedOnly();
     navigate('/jobs');
   };
 

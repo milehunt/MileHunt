@@ -7,7 +7,11 @@ import { requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const jobIdParamSchema = z.object({
-  jobId: z.coerce.number().int().positive('Job ID must be a positive integer'),
+  jobId: z.coerce
+    .number()
+    .int()
+    .positive('Job ID must be a positive integer')
+    .max(2_147_483_647, 'Invalid job ID'),
 });
 
 const applicationIdParamSchema = z.object({
@@ -104,6 +108,8 @@ export function createRecruiterRouter() {
               email: true,
               city: true,
               verified: true,
+              plan: true,
+              planExpiresAt: true,
               profile: {
                 select: {
                   headline: true,
@@ -120,9 +126,12 @@ export function createRecruiterRouter() {
         },
       });
 
-      res.json({
-        job: { id: job.id, title: job.title },
-        items: applications.map((app) => ({
+      const mappedApplicants = applications.map((app) => {
+        const priority =
+          (app.user.plan === 'seeker_pass' &&
+            hasActivePaidPlan(app.user.plan, app.user.planExpiresAt)) ||
+          app.note.startsWith('[Priority Seeker]');
+        return {
           id: app.id,
           jobId: app.jobId,
           userId: app.userId,
@@ -130,6 +139,7 @@ export function createRecruiterRouter() {
           stepIndex: app.stepIndex,
           appliedDate: app.appliedDate,
           note: app.note,
+          priority,
           applicant: {
             id: app.user.id,
             name: app.user.name,
@@ -147,7 +157,13 @@ export function createRecruiterRouter() {
               ? `/api/profile/resumes/${app.user.id}`
               : '',
           },
-        })),
+        };
+      });
+      mappedApplicants.sort((a, b) => Number(b.priority) - Number(a.priority));
+
+      res.json({
+        job: { id: job.id, title: job.title },
+        items: mappedApplicants,
       });
     } catch (err) {
       next(err);
@@ -181,12 +197,20 @@ export function createRecruiterRouter() {
         );
       }
 
+      const preservedNote =
+        data.note !== undefined
+          ? application.note.startsWith('[Priority Seeker]') &&
+            !data.note.startsWith('[Priority Seeker]')
+            ? `[Priority Seeker] ${data.note}`.slice(0, 500)
+            : data.note
+          : undefined;
+
       const updated = await prisma.application.update({
         where: { id: applicationId },
         data: {
           status: data.status,
           stepIndex: STATUS_STEP_INDEX[data.status] ?? 0,
-          ...(data.note !== undefined ? { note: data.note } : {}),
+          ...(preservedNote !== undefined ? { note: preservedNote } : {}),
         },
       });
 
@@ -215,6 +239,7 @@ export function createRecruiterRouter() {
           where: {
             role: 'seeker',
             status: 'Active',
+            emailVerified: true,
             OR: [
               { profile: { is: { openToWork: true } } },
               { profile: { is: null } },
@@ -285,7 +310,10 @@ export function createRecruiterRouter() {
   router.get('/shortlist', async (req, res, next) => {
     try {
       const shortlists = await prisma.recruiterShortlist.findMany({
-        where: { recruiterId: req.user!.id },
+        where: {
+          recruiterId: req.user!.id,
+          candidate: { status: 'Active', emailVerified: true },
+        },
         orderBy: { createdAt: 'desc' },
         include: {
           candidate: {
@@ -335,25 +363,43 @@ export function createRecruiterRouter() {
       const { candidateId } = candidateIdParamSchema.parse(req.params);
       const seeker = await prisma.user.findUnique({
         where: { id: candidateId },
-        select: { id: true, role: true },
+        select: { id: true, role: true, status: true, emailVerified: true },
       });
-      if (!seeker || seeker.role !== 'seeker') {
+      if (
+        !seeker ||
+        seeker.role !== 'seeker' ||
+        seeker.status === 'Suspended' ||
+        seeker.emailVerified === false
+      ) {
         throw new AppError(404, 'CANDIDATE_NOT_FOUND', 'Candidate not found');
       }
 
-      await prisma.recruiterShortlist.upsert({
-        where: {
-          recruiterId_candidateId: {
+      try {
+        await prisma.recruiterShortlist.upsert({
+          where: {
+            recruiterId_candidateId: {
+              recruiterId: req.user!.id,
+              candidateId,
+            },
+          },
+          update: {},
+          create: {
             recruiterId: req.user!.id,
             candidateId,
           },
-        },
-        update: {},
-        create: {
-          recruiterId: req.user!.id,
-          candidateId,
-        },
-      });
+        });
+      } catch (err: unknown) {
+        if (
+          !(
+            err &&
+            typeof err === 'object' &&
+            'code' in err &&
+            (err as { code?: string }).code === 'P2002'
+          )
+        ) {
+          throw err;
+        }
+      }
 
       res.status(201).json({ shortlisted: true, candidateId });
     } catch (err) {

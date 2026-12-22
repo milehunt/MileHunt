@@ -41,6 +41,7 @@ export function Navbar() {
   const setPlansModalOpen = useMileHuntStore((s) => s.setPlansModalOpen);
   const setCommandPaletteOpen = useMileHuntStore((s) => s.setCommandPaletteOpen);
 
+  const isSeeker = !isAuthenticated || user?.role === 'seeker';
   const isRecruiter = isAuthenticated && user?.role === 'recruiter';
   const isAdmin = isAuthenticated && user?.role === 'admin';
   const isActive = (path: string) => location.pathname === path;
@@ -52,12 +53,16 @@ export function Navbar() {
       navigate('/login');
       return;
     }
+    if (user.role !== 'seeker') {
+      showToast('This page is available for job seeker accounts only.', 'error');
+      return;
+    }
     navigate(path);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     const wasProtected = PROTECTED_PATHS.includes(location.pathname);
-    logout();
+    await logout();
     setMobileMenuOpen(false);
     navigate(wasProtected ? '/login' : '/');
   };
@@ -97,46 +102,50 @@ export function Navbar() {
             Browse Jobs
           </button>
 
-          <button
-            type="button"
-            onClick={() =>
-              handleProtectedNav(
-                '/saved',
-                'Please log in to view your saved jobs'
-              )
-            }
-            className={`${navLinkClass('/saved')} inline-flex items-center gap-1.5`}
-          >
-            <span>Saved Jobs</span>
-            {isAuthenticated && (
-              <span className="rounded-full bg-[#DCE8F2] px-1.5 py-0.5 text-[11px] font-semibold text-[#0E2239]">
-                {savedCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              handleProtectedNav(
-                '/applications',
-                'Please log in to view your applications'
-              )
-            }
-            className={`${navLinkClass('/applications')} inline-flex items-center gap-1.5`}
-          >
-            <span>Applications</span>
-            {isAuthenticated && (
-              <span
-                key={appsBadgePopKey}
-                className={`rounded-full bg-[#F25C19]/15 px-1.5 py-0.5 text-[11px] font-semibold text-[#F25C19] ${
-                  appsBadgePopKey > 0 ? 'badge-pop' : ''
-                }`}
+          {isSeeker && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  handleProtectedNav(
+                    '/saved',
+                    'Please log in to view your saved jobs'
+                  )
+                }
+                className={`${navLinkClass('/saved')} inline-flex items-center gap-1.5`}
               >
-                {appsCount}
-              </span>
-            )}
-          </button>
+                <span>Saved Jobs</span>
+                {isAuthenticated && (
+                  <span className="rounded-full bg-[#DCE8F2] px-1.5 py-0.5 text-[11px] font-semibold text-[#0E2239]">
+                    {savedCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  handleProtectedNav(
+                    '/applications',
+                    'Please log in to view your applications'
+                  )
+                }
+                className={`${navLinkClass('/applications')} inline-flex items-center gap-1.5`}
+              >
+                <span>Applications</span>
+                {isAuthenticated && (
+                  <span
+                    key={appsBadgePopKey}
+                    className={`rounded-full bg-[#F25C19]/15 px-1.5 py-0.5 text-[11px] font-semibold text-[#F25C19] ${
+                      appsBadgePopKey > 0 ? 'badge-pop' : ''
+                    }`}
+                  >
+                    {appsCount}
+                  </span>
+                )}
+              </button>
+            </>
+          )}
 
           {isRecruiter && (
             <button
@@ -220,7 +229,7 @@ export function Navbar() {
 
               <button
                 type="button"
-                onClick={handleLogout}
+                onClick={() => void handleLogout()}
                 title="Log out"
                 className="font-nav inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
               >
@@ -289,7 +298,7 @@ export function Navbar() {
               </button>
               <button
                 type="button"
-                onClick={handleLogout}
+                onClick={() => void handleLogout()}
                 className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700"
               >
                 <LogOut className="h-3.5 w-3.5" />
@@ -319,30 +328,34 @@ export function Navbar() {
             >
               Browse Jobs
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                handleProtectedNav(
-                  '/saved',
-                  'Please log in to view your saved jobs'
-                )
-              }
-              className="font-nav rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-left text-sm text-[#0E2239]"
-            >
-              Saved Jobs
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                handleProtectedNav(
-                  '/applications',
-                  'Please log in to view your applications'
-                )
-              }
-              className="font-nav rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-left text-sm text-[#0E2239]"
-            >
-              Applications
-            </button>
+            {isSeeker && (
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleProtectedNav(
+                      '/saved',
+                      'Please log in to view your saved jobs'
+                    )
+                  }
+                  className="font-nav rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-left text-sm text-[#0E2239]"
+                >
+                  Saved Jobs
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleProtectedNav(
+                      '/applications',
+                      'Please log in to view your applications'
+                    )
+                  }
+                  className="font-nav rounded-xl bg-[#F8FAFC] px-3.5 py-2.5 text-left text-sm text-[#0E2239]"
+                >
+                  Applications
+                </button>
+              </>
+            )}
             {isRecruiter && (
               <button
                 type="button"
@@ -375,7 +388,7 @@ export function Navbar() {
               }}
               className="font-nav rounded-xl bg-[#F25C19] px-3.5 py-2.5 text-left text-sm font-semibold text-white"
             >
-              Plans (₹199)
+              Plans
             </button>
           </div>
 

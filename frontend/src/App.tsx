@@ -107,6 +107,7 @@ function AppShell() {
   const setCommandPaletteOpen = useMileHuntStore((s) => s.setCommandPaletteOpen);
   const setPostJobModalOpen = useMileHuntStore((s) => s.setPostJobModalOpen);
   const platformSettings = useMileHuntStore((s) => s.platformSettings);
+  const user = useMileHuntStore((s) => s.user);
   const restoreSession = useMileHuntStore((s) => s.restoreSession);
   const fetchPublicConfig = useMileHuntStore((s) => s.fetchPublicConfig);
   const fetchJobs = useMileHuntStore((s) => s.fetchJobs);
@@ -114,8 +115,10 @@ function AppShell() {
   useEffect(() => {
     void restoreSession();
     void fetchPublicConfig();
-    void fetchJobs();
-  }, [restoreSession, fetchPublicConfig, fetchJobs]);
+    if (pathname !== '/jobs') {
+      void fetchJobs();
+    }
+  }, [restoreSession, fetchPublicConfig, fetchJobs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -159,7 +162,9 @@ function AppShell() {
       )}
       {!isAuthPage && platformSettings.maintenanceMode && (
         <div className="bg-amber-50 px-4 py-2 text-center text-xs font-semibold text-amber-800 border-b border-amber-200">
-          Scheduled maintenance mode is currently active (Admin preview).
+          {user?.role === 'admin'
+            ? 'Scheduled maintenance mode is currently active (Admin preview).'
+            : 'Scheduled maintenance is underway — some actions may be temporarily unavailable.'}
         </div>
       )}
       {!isAuthPage && <Navbar />}
@@ -171,7 +176,10 @@ function AppShell() {
           <Route
             path="/saved"
             element={
-              <ProtectedRoute authToastMessage="Please log in to view your saved jobs">
+              <ProtectedRoute
+                allowedRoles={['seeker']}
+                authToastMessage="Please log in as a job seeker to view your saved jobs"
+              >
                 <SavedJobsPage />
               </ProtectedRoute>
             }
@@ -179,7 +187,10 @@ function AppShell() {
           <Route
             path="/applications"
             element={
-              <ProtectedRoute authToastMessage="Please log in to view your applications">
+              <ProtectedRoute
+                allowedRoles={['seeker']}
+                authToastMessage="Please log in as a job seeker to view your applications"
+              >
                 <ApplicationsPage />
               </ProtectedRoute>
             }
@@ -228,7 +239,7 @@ function AppShell() {
       </Suspense>
 
       {!isAuthPage && <Footer />}
-      {!isAuthPage && <CompareDock />}
+      {(pathname === '/jobs' || pathname === '/saved') && <CompareDock />}
       <CompareModal />
       <CommandPaletteModal />
       <PostJobModal />
