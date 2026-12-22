@@ -8,6 +8,7 @@ import {
   Send,
   ShieldCheck,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 
@@ -132,9 +133,14 @@ function CommandPaletteContent() {
             placeholder="Search jobs, jump to a page, or toggle Open to Work..."
             className="w-full bg-transparent text-sm font-medium text-[#0E2239] placeholder:text-slate-400 focus:outline-none sm:text-base"
           />
-          <kbd className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-bold text-slate-500">
-            ESC
-          </kbd>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close search"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-slate-100 text-slate-500 transition hover:bg-slate-200 hover:text-[#0E2239] dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
 
         <div className="max-h-80 space-y-1 overflow-y-auto p-2.5">
