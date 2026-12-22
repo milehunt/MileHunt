@@ -68,7 +68,8 @@ export function AdminDashboardPage() {
   const reports = useMileHuntStore((s) => s.reports);
   const adBanners = useMileHuntStore((s) => s.adBanners);
   const transactions = useMileHuntStore((s) => s.transactions);
-  const transactionsNotice = useMileHuntStore((s) => s.transactionsNotice);
+  const monthlyRevenuePaise = useMileHuntStore((s) => s.monthlyRevenuePaise);
+  const activePaidPasses = useMileHuntStore((s) => s.activePaidPasses);
   const auditLogs = useMileHuntStore((s) => s.auditLogs);
   const platformSettings = useMileHuntStore((s) => s.platformSettings);
   const adminLoading = useMileHuntStore((s) => s.adminLoading);
@@ -317,11 +318,100 @@ export function AdminDashboardPage() {
                     Monthly Revenue
                   </p>
                   <p className="mt-1 font-display text-2xl font-extrabold text-emerald-600">
-                    ₹1,197
+                    ₹{Math.round(monthlyRevenuePaise / 100).toLocaleString('en-IN')}
                   </p>
                   <p className="mt-1 text-[11px] font-medium text-slate-500">
-                    3 active paid passes (Demo)
+                    {activePaidPasses} active paid{' '}
+                    {activePaidPasses === 1 ? 'pass' : 'passes'}
                   </p>
+                </div>
+              </div>
+
+              {/* Live DB Breakdown Charts */}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                <div className="mh-card rounded-3xl p-6">
+                  <h2 className="font-display text-base font-extrabold text-[#0E2239]">
+                    Jobs by Status
+                  </h2>
+                  {jobs.length === 0 ? (
+                    <p className="mt-4 text-xs text-slate-500">
+                      No jobs in the database yet.
+                    </p>
+                  ) : (
+                    <div className="mt-4 space-y-3">
+                      {(['Live', 'Pending', 'Paused', 'Rejected'] as JobModerationStatus[]).map(
+                        (st) => {
+                          const count = jobs.filter(
+                            (j) => (j.moderationStatus ?? 'Live') === st
+                          ).length;
+                          const pct = Math.round((count / jobs.length) * 100);
+                          const color =
+                            st === 'Live'
+                              ? 'bg-emerald-500'
+                              : st === 'Pending'
+                                ? 'bg-amber-500'
+                                : st === 'Paused'
+                                  ? 'bg-slate-400'
+                                  : 'bg-rose-500';
+                          return (
+                            <div key={st}>
+                              <div className="mb-1 flex justify-between text-xs font-semibold text-[#0E2239]">
+                                <span>{st}</span>
+                                <span>
+                                  {count} ({pct}%)
+                                </span>
+                              </div>
+                              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                                <div
+                                  className={`h-full rounded-full ${color}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        }
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="mh-card rounded-3xl p-6">
+                  <h2 className="font-display text-base font-extrabold text-[#0E2239]">
+                    Users by Role
+                  </h2>
+                  {adminUsers.length === 0 ? (
+                    <p className="mt-4 text-xs text-slate-500">
+                      No users in the database yet.
+                    </p>
+                  ) : (
+                    <div className="mt-4 space-y-3">
+                      {(
+                        [
+                          { label: 'Seekers', count: seekersCount, color: 'bg-[#0E2239]' },
+                          { label: 'Recruiters', count: recruitersCount, color: 'bg-[#F25C19]' },
+                        ] as const
+                      ).map((row) => {
+                        const total = Math.max(1, seekersCount + recruitersCount);
+                        const pct = Math.round((row.count / total) * 100);
+                        return (
+                          <div key={row.label}>
+                            <div className="mb-1 flex justify-between text-xs font-semibold text-[#0E2239]">
+                              <span>{row.label}</span>
+                              <span>
+                                {row.count} ({pct}%)
+                              </span>
+                            </div>
+                            <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
+                              <div
+                                className={`h-full rounded-full ${row.color}`}
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -330,49 +420,51 @@ export function AdminDashboardPage() {
                   Recent Platform Activity
                 </h2>
                 <div className="mt-4 space-y-3">
-                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                    <div>
-                      <p className="text-xs font-bold text-[#0E2239]">
-                        Ananya Verma signed up as Recruiter
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        PayPulse Commerce · Hyderabad
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-[#DCE8F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#0E2239]">
-                      User
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                    <div>
-                      <p className="text-xs font-bold text-[#0E2239]">
-                        Software Engineer (React &amp; Node.js) is Live
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        KiteStack Technologies · Mumbai
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                      Job
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-                    <div>
-                      <p className="text-xs font-bold text-[#0E2239]">
-                        {openReportsCount} reports awaiting moderation
-                      </p>
-                      <p className="text-[11px] text-slate-500">
-                        Review in Reports &amp; Safety tab
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('reports')}
-                      className="cursor-pointer rounded-full bg-[#F25C19] px-3 py-1 text-[11px] font-semibold text-white"
-                    >
-                      Review
-                    </button>
-                  </div>
+                  {auditLogs.length === 0 && openReportsCount === 0 ? (
+                    <p className="rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-6 text-center text-xs text-slate-500">
+                      No recent platform activity yet.
+                    </p>
+                  ) : (
+                    <>
+                      {auditLogs.slice(0, 5).map((log) => (
+                        <div
+                          key={log.id}
+                          className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-bold text-[#0E2239]">
+                              {log.action} · {log.details}
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              {log.adminEmail}
+                            </p>
+                          </div>
+                          <span className="shrink-0 rounded-full bg-[#DCE8F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#0E2239]">
+                            {log.targetType}
+                          </span>
+                        </div>
+                      ))}
+                      {openReportsCount > 0 && (
+                        <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                          <div>
+                            <p className="text-xs font-bold text-[#0E2239]">
+                              {openReportsCount} reports awaiting moderation
+                            </p>
+                            <p className="text-[11px] text-slate-500">
+                              Review in Reports tab
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('reports')}
+                            className="cursor-pointer rounded-full bg-[#F25C19] px-3 py-1 text-[11px] font-semibold text-white"
+                          >
+                            Review
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
             </>
@@ -917,53 +1009,64 @@ export function AdminDashboardPage() {
 
               <div className="mh-card rounded-3xl p-5 sm:p-6">
                 <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-                  Sample Transaction Log (Demo Only)
+                  Transaction Log ({transactions.length})
                 </h2>
                 <p className="mt-1 text-xs text-slate-500">
-                  {transactionsNotice}
+                  Real Razorpay payment records stored in PostgreSQL
                 </p>
-                <div className="mt-4 overflow-x-auto">
-                  <table className="w-full min-w-[540px] text-left text-xs">
-                    <thead>
-                      <tr className="border-b border-[#E2E8F0] text-slate-400 uppercase">
-                        <th className="py-2.5 font-semibold">Txn ID</th>
-                        <th className="py-2.5 font-semibold">User</th>
-                        <th className="py-2.5 font-semibold">Plan</th>
-                        <th className="py-2.5 font-semibold">Amount</th>
-                        <th className="py-2.5 font-semibold">Date</th>
-                        <th className="py-2.5 font-semibold">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {transactions.map((t) => (
-                        <tr key={t.id}>
-                          <td className="py-3 font-mono font-semibold text-[#0E2239]">
-                            {t.id}
-                          </td>
-                          <td className="py-3 font-semibold text-[#0E2239]">
-                            {t.userName}
-                          </td>
-                          <td className="py-3 text-slate-600">{t.planName}</td>
-                          <td className="py-3 font-display font-bold text-[#0E2239]">
-                            {t.amount}
-                          </td>
-                          <td className="py-3 text-slate-500">{t.date}</td>
-                          <td className="py-3">
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
-                                t.status === 'Paid'
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : 'bg-amber-50 text-amber-800'
-                              }`}
-                            >
-                              {t.status}
-                            </span>
-                          </td>
+                {transactions.length === 0 ? (
+                  <div className="mt-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
+                    <p className="font-display text-sm font-bold text-[#0E2239]">
+                      No transactions yet
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Verified Razorpay orders will appear here automatically.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mt-4 overflow-x-auto">
+                    <table className="w-full min-w-[540px] text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#E2E8F0] text-slate-400 uppercase">
+                          <th className="py-2.5 font-semibold">Txn ID</th>
+                          <th className="py-2.5 font-semibold">User</th>
+                          <th className="py-2.5 font-semibold">Plan</th>
+                          <th className="py-2.5 font-semibold">Amount</th>
+                          <th className="py-2.5 font-semibold">Date</th>
+                          <th className="py-2.5 font-semibold">Status</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {transactions.map((t) => (
+                          <tr key={t.id}>
+                            <td className="py-3 font-mono font-semibold text-[#0E2239]">
+                              {t.id}
+                            </td>
+                            <td className="py-3 font-semibold text-[#0E2239]">
+                              {t.userName}
+                            </td>
+                            <td className="py-3 text-slate-600">{t.planName}</td>
+                            <td className="py-3 font-display font-bold text-[#0E2239]">
+                              {t.amount}
+                            </td>
+                            <td className="py-3 text-slate-500">{t.date}</td>
+                            <td className="py-3">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                  t.status === 'Paid'
+                                    ? 'bg-emerald-50 text-emerald-700'
+                                    : 'bg-amber-50 text-amber-800'
+                                }`}
+                              >
+                                {t.status}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
           )}

@@ -10,6 +10,11 @@ import { createApplicationsRouter } from './routes/applications.js';
 import { createAuthRouter } from './routes/auth.js';
 import { createContactRouter } from './routes/contact.js';
 import { createJobsRouter } from './routes/jobs.js';
+import { createOAuthRouter } from './routes/oauth.js';
+import {
+  createPaymentsRouter,
+  handleRazorpayWebhook,
+} from './routes/payments.js';
 import { createProfileRouter } from './routes/profile.js';
 import { createRecruiterRouter } from './routes/recruiter.js';
 import {
@@ -43,6 +48,15 @@ export function createApp(options: CreateAppOptions = {}) {
       credentials: true,
     })
   );
+  // Razorpay webhook MUST receive raw bytes before express.json() parses the body
+  app.post(
+    '/api/payments/webhook',
+    express.raw({ type: 'application/json' }),
+    (req, res) => {
+      void handleRazorpayWebhook(req, res);
+    }
+  );
+
   app.use(express.json({ limit: '1mb' }));
   app.use(cookieParser());
 
@@ -51,6 +65,8 @@ export function createApp(options: CreateAppOptions = {}) {
   });
 
   app.use('/api/auth', createAuthRouter(options.authRateLimit));
+  app.use('/api/auth', createOAuthRouter());
+  app.use('/api/payments', createPaymentsRouter());
   app.use('/api/contact', createContactRouter(options.authRateLimit));
   app.use('/api/stats', createStatsRouter());
   app.use('/api/public', createPublicConfigRouter());

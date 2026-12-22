@@ -576,14 +576,34 @@ export function createAdminRouter() {
     }
   });
 
-  // ---- SAMPLE TRANSACTIONS (no real payments) ----
+  // ---- REAL TRANSACTIONS & REVENUE ----
   router.get('/transactions', async (_req, res, next) => {
     try {
-      const items = await prisma.transaction.findMany();
+      const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      const [items, activePaidPasses] = await Promise.all([
+        prisma.transaction.findMany({
+          orderBy: { createdAt: 'desc' },
+        }),
+        prisma.user.count({
+          where: {
+            plan: { in: ['seeker_pass', 'recruiter_pass'] },
+            planExpiresAt: { gt: new Date() },
+          },
+        }),
+      ]);
+
+      const monthlyRevenuePaise = items
+        .filter(
+          (t) =>
+            t.status === 'Paid' &&
+            (!t.createdAt || t.createdAt >= thirtyDaysAgo)
+        )
+        .reduce((sum, t) => sum + (t.amountPaise ?? 0), 0);
+
       res.json({
         items,
-        isSampleData: true,
-        notice: 'Sample data only — payments are not implemented yet.',
+        monthlyRevenuePaise,
+        activePaidPasses,
       });
     } catch (err) {
       next(err);

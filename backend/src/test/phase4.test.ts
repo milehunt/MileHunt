@@ -189,6 +189,7 @@ vi.mock('../lib/prisma.js', () => ({
           return list.map((u) => pick(u as unknown as Record<string, unknown>, select));
         }
       ),
+      count: vi.fn(async () => 0),
       create: vi.fn(
         async ({
           data,
@@ -267,6 +268,7 @@ vi.mock('../lib/prisma.js', () => ({
           return row ? pick(row as unknown as Record<string, unknown>, select) : null;
         }
       ),
+      count: vi.fn(async () => 0),
       create: vi.fn(async ({ data }: { data: Partial<MockJob> }) => {
         const now = new Date();
         const row: MockJob = {
@@ -399,7 +401,7 @@ vi.mock('../lib/prisma.js', () => ({
           .filter((s) => s.recruiterId === where.recruiterId)
           .map((s) => ({
             ...s,
-            candidate: db.candidates.get(s.candidateId)!,
+            candidate: db.users.get(s.candidateId)!,
           }));
       }),
       upsert: vi.fn(
@@ -646,11 +648,12 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
     expect(upd.body.application.status).toBe('Interview Scheduled');
     expect(upd.body.application.stepIndex).toBe(3);
 
-    // Shortlists isolated per recruiter
-    expect((await rec1.post('/api/recruiter/shortlist/c1')).status).toBe(201);
-    expect((await rec1.get('/api/recruiter/shortlist')).body.shortlistedCandidateIds).toEqual(['c1']);
+    // Shortlists isolated per recruiter (using real seeker ID)
+    const seekerId = (await seeker.get('/api/auth/me')).body.user.id as string;
+    expect((await rec1.post(`/api/recruiter/shortlist/${seekerId}`)).status).toBe(201);
+    expect((await rec1.get('/api/recruiter/shortlist')).body.shortlistedCandidateIds).toEqual([seekerId]);
     expect((await rec2.get('/api/recruiter/shortlist')).body.shortlistedCandidateIds).toEqual([]);
-    expect((await rec1.delete('/api/recruiter/shortlist/c1')).status).toBe(200);
+    expect((await rec1.delete(`/api/recruiter/shortlist/${seekerId}`)).status).toBe(200);
     expect((await rec1.get('/api/recruiter/shortlist')).body.shortlistedCandidateIds).toEqual([]);
 
     // Seekers blocked from recruiter routes
@@ -807,10 +810,12 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
     expect(settingsRes.status).toBe(200);
     expect(settingsRes.body.settings.autoApproveJobs).toBe(false);
 
-    // Transactions clearly flagged as sample data only
+    // Real transactions endpoint returns revenue and activePaidPasses (no sample flag)
     const txRes = await admin.get('/api/admin/transactions');
     expect(txRes.status).toBe(200);
-    expect(txRes.body.isSampleData).toBe(true);
+    expect(txRes.body.isSampleData).toBeUndefined();
+    expect(typeof txRes.body.monthlyRevenuePaise).toBe('number');
+    expect(typeof txRes.body.activePaidPasses).toBe('number');
     expect(txRes.body.items).toHaveLength(1);
 
     // Audit log captured all admin actions

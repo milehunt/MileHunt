@@ -12,6 +12,9 @@ import type {
   JobModerationStatus,
   JobPagination,
   LivePlatformStats,
+  OAuthProvidersStatus,
+  PlanCode,
+  PlanDefinition,
   PlatformSettings,
   RecruiterApplicant,
   ReportItem,
@@ -125,11 +128,19 @@ interface MileHuntState {
   reports: ReportItem[];
   adBanners: AdBanner[];
   transactions: TransactionItem[];
-  transactionsNotice: string;
+  monthlyRevenuePaise: number;
+  activePaidPasses: number;
   auditLogs: AdminAuditLogItem[];
   platformSettings: PlatformSettings;
   adminLoading: boolean;
   adminError: string | null;
+
+  oauthProviders: OAuthProvidersStatus;
+  plans: PlanDefinition[];
+  paymentsConfigured: boolean;
+  razorpayKeyId: string | null;
+  currentPlan: PlanCode;
+  currentPlanExpiresAt: string | null;
 
   liveStats: LivePlatformStats | null;
   liveStatsLoading: boolean;
@@ -161,6 +172,21 @@ interface MileHuntState {
 
   fetchPublicConfig: () => Promise<void>;
   fetchLiveStats: () => Promise<void>;
+  fetchOAuthProviders: () => Promise<void>;
+  fetchPlans: () => Promise<void>;
+  fetchMyPlan: () => Promise<void>;
+  createPaymentOrder: (planCode: 'seeker_pass' | 'recruiter_pass') => Promise<{
+    orderId: string;
+    amountPaise: number;
+    currency: string;
+    keyId: string;
+    plan: PlanDefinition;
+  }>;
+  verifyPayment: (payload: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) => Promise<void>;
 
   fetchProfile: () => Promise<void>;
   updateProfile: (updates: Partial<UserProfile>) => Promise<UserProfile>;
@@ -288,11 +314,19 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   reports: [],
   adBanners: [],
   transactions: [],
-  transactionsNotice: 'Sample data only — payments are not implemented yet.',
+  monthlyRevenuePaise: 0,
+  activePaidPasses: 0,
   auditLogs: [],
   platformSettings: DEFAULT_PLATFORM_SETTINGS,
   adminLoading: false,
   adminError: null,
+
+  oauthProviders: { google: false, linkedin: false },
+  plans: [],
+  paymentsConfigured: false,
+  razorpayKeyId: null,
+  currentPlan: 'free',
+  currentPlanExpiresAt: null,
 
   liveStats: null,
   liveStatsLoading: false,
@@ -508,6 +542,71 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         liveStatsError: getErrorMessage(err, 'Unable to load live stats'),
       });
     }
+  },
+
+  fetchOAuthProviders: async () => {
+    try {
+      const data = await api.get<OAuthProvidersStatus>(
+        '/api/auth/oauth/providers',
+        { skipUnauthorizedHandler: true }
+      );
+      set({ oauthProviders: data });
+    } catch {
+      set({ oauthProviders: { google: false, linkedin: false } });
+    }
+  },
+
+  fetchPlans: async () => {
+    try {
+      const data = await api.get<{
+        plans: PlanDefinition[];
+        configured: boolean;
+        keyId: string | null;
+      }>('/api/payments/plans', { skipUnauthorizedHandler: true });
+      set({
+        plans: data.plans,
+        paymentsConfigured: data.configured,
+        razorpayKeyId: data.keyId,
+      });
+    } catch {
+      // Keep plans empty on failure so modal shows error/empty state
+    }
+  },
+
+  fetchMyPlan: async () => {
+    if (!get().isAuthenticated) return;
+    try {
+      const data = await api.get<{
+        plan: PlanCode;
+        planExpiresAt: string | null;
+      }>('/api/payments/my-plan');
+      set({
+        currentPlan: data.plan,
+        currentPlanExpiresAt: data.planExpiresAt,
+      });
+    } catch {
+      // Keep default free
+    }
+  },
+
+  createPaymentOrder: async (planCode) => {
+    return api.post<{
+      orderId: string;
+      amountPaise: number;
+      currency: string;
+      keyId: string;
+      plan: PlanDefinition;
+    }>('/api/payments/create-order', { planCode });
+  },
+
+  verifyPayment: async (payload) => {
+    const res = await api.post<{
+      verified: boolean;
+      planCode: PlanCode;
+      message: string;
+    }>('/api/payments/verify', payload);
+    await get().fetchMyPlan();
+    get().showToast(res.message);
   },
 
   fetchProfile: async () => {
@@ -930,9 +1029,11 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
           api.get<{ items: ReportItem[] }>('/api/admin/reports'),
           api.get<{ items: AdBanner[] }>('/api/admin/ads'),
           api.get<{ settings: PlatformSettings }>('/api/admin/settings'),
-          api.get<{ items: TransactionItem[]; notice: string }>(
-            '/api/admin/transactions'
-          ),
+          api.get<{
+            items: TransactionItem[];
+            monthlyRevenuePaise: number;
+            activePaidPasses: number;
+          }>('/api/admin/transactions'),
           api.get<{ items: AdminAuditLogItem[] }>('/api/admin/audit-logs'),
         ]);
       set({
@@ -942,7 +1043,8 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         adBanners: adsRes.items,
         platformSettings: settingsRes.settings,
         transactions: txRes.items,
-        transactionsNotice: txRes.notice,
+        monthlyRevenuePaise: txRes.monthlyRevenuePaise ?? 0,
+        activePaidPasses: txRes.activePaidPasses ?? 0,
         auditLogs: logsRes.items,
         adminLoading: false,
         adminError: null,

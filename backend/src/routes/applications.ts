@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { hasActivePaidPlan } from '../lib/plans.js';
 import { prisma } from '../lib/prisma.js';
 import { formatDisplayDate, serializeJob } from '../lib/serializers.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -80,6 +81,14 @@ export function createApplicationsRouter() {
         );
       }
 
+      const seekerRecord = await prisma.user.findUnique({
+        where: { id: req.user!.id },
+        select: { plan: true, planExpiresAt: true },
+      });
+      const isPrioritySeeker =
+        seekerRecord?.plan === 'seeker_pass' &&
+        hasActivePaidPlan(seekerRecord.plan, seekerRecord.planExpiresAt);
+
       let created;
       try {
         created = await prisma.application.create({
@@ -89,7 +98,9 @@ export function createApplicationsRouter() {
             status: 'Applied',
             stepIndex: 0,
             appliedDate: formatDisplayDate(),
-            note: `Application sent to ${job.hiringGroup}`,
+            note: isPrioritySeeker
+              ? `[Priority Seeker] Application sent to ${job.hiringGroup}`
+              : `Application sent to ${job.hiringGroup}`,
           },
         });
       } catch (err: unknown) {

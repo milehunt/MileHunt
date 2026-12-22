@@ -47,7 +47,6 @@ export function RecruiterDashboardPage() {
   );
   const setPostJobModalOpen = useMileHuntStore((s) => s.setPostJobModalOpen);
   const setMode = useMileHuntStore((s) => s.setMode);
-  const showToast = useMileHuntStore((s) => s.showToast);
 
   useEffect(() => {
     void fetchRecruiterJobs();
@@ -369,22 +368,25 @@ export function RecruiterDashboardPage() {
                       </p>
                     </div>
                     <span className="shrink-0 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-emerald-700">
-                      {c.notice}
+                      {c.priority ? 'Priority' : c.verified ? 'Verified' : 'Open'}
                     </span>
                   </div>
-                  <p className="mt-2.5 text-xs text-slate-600">
-                    {c.city} · {c.exp} ·{' '}
-                    <strong className="text-[#0E2239]">{c.ctc}</strong>
-                  </p>
+                  <p className="mt-2.5 text-xs text-slate-600">{c.city}</p>
                   <div className="mt-3 flex flex-wrap gap-1.5">
-                    {c.skills.map((s) => (
-                      <span
-                        key={s}
-                        className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
-                      >
-                        {s}
+                    {c.skills.length === 0 ? (
+                      <span className="text-[11px] text-slate-400">
+                        No skills listed yet
                       </span>
-                    ))}
+                    ) : (
+                      c.skills.map((s) => (
+                        <span
+                          key={s}
+                          className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
+                        >
+                          {s}
+                        </span>
+                      ))
+                    )}
                   </div>
                 </div>
                 <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3.5">
@@ -399,17 +401,12 @@ export function RecruiterDashboardPage() {
                   >
                     {shortlisted ? 'Shortlisted ✓' : 'Shortlist Candidate'}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      showToast(
-                        `Demo: direct candidate messaging for ${c.name} is not connected yet.`
-                      )
-                    }
-                    className="min-h-[38px] shrink-0 cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0E2239] hover:bg-[#F8FAFC]"
+                  <a
+                    href={`mailto:${c.email}`}
+                    className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0E2239] hover:bg-[#F8FAFC]"
                   >
-                    Contact (Demo)
-                  </button>
+                    Contact
+                  </a>
                 </div>
               </div>
             );

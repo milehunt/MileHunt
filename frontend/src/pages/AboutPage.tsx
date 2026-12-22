@@ -1,7 +1,18 @@
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, ShieldCheck, Users, Zap } from 'lucide-react';
+import { useMileHuntStore } from '../store/useMileHuntStore';
 
 export function AboutPage() {
+  const liveStats = useMileHuntStore((s) => s.liveStats);
+  const fetchLiveStats = useMileHuntStore((s) => s.fetchLiveStats);
+
+  useEffect(() => {
+    void fetchLiveStats();
+  }, [fetchLiveStats]);
+
+  const counts = liveStats?.counts;
+
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 pb-16 sm:px-8 animate-fade-up">
       {/* Hero Banner */}
@@ -20,11 +31,11 @@ export function AboutPage() {
           application black holes.
         </p>
 
-        {/* Simple Stats */}
+        {/* Live Database Stats */}
         <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
           <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
             <p className="font-display text-2xl font-extrabold text-[#0E2239]">
-              12,480+
+              {counts ? counts.profilesRegistered.toLocaleString('en-IN') : '—'}
             </p>
             <p className="mt-0.5 text-xs font-medium text-slate-500">
               Profiles Registered
@@ -32,15 +43,15 @@ export function AboutPage() {
           </div>
           <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
             <p className="font-display text-2xl font-extrabold text-[#F25C19]">
-              842
+              {counts ? counts.livePosts.toLocaleString('en-IN') : '—'}
             </p>
             <p className="mt-0.5 text-xs font-medium text-slate-500">
-              Live Verified Posts
+              Live Posts
             </p>
           </div>
           <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
             <p className="font-display text-2xl font-extrabold text-emerald-600">
-              1,290+
+              {counts ? counts.candidatesHired.toLocaleString('en-IN') : '—'}
             </p>
             <p className="mt-0.5 text-xs font-medium text-slate-500">
               Candidates Hired
@@ -48,10 +59,10 @@ export function AboutPage() {
           </div>
           <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
             <p className="font-display text-2xl font-extrabold text-[#0E2239]">
-              100%
+              {counts ? counts.liveProfiles.toLocaleString('en-IN') : '—'}
             </p>
             <p className="mt-0.5 text-xs font-medium text-slate-500">
-              Screened Hiring Groups
+              Active Profiles
             </p>
           </div>
         </div>
@@ -99,21 +110,24 @@ export function AboutPage() {
         </div>
       </section>
 
-      <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+      {/* Bottom CTA */}
+      <section className="mt-8 flex flex-col items-start justify-between gap-4 rounded-3xl bg-[#0E2239] p-6 text-white sm:flex-row sm:items-center sm:p-8">
+        <div>
+          <h2 className="font-display text-xl font-extrabold">
+            Ready to start your next chapter?
+          </h2>
+          <p className="mt-1 text-sm text-slate-300">
+            Browse verified openings across India in seconds.
+          </p>
+        </div>
         <Link
           to="/jobs"
-          className="btn-orange font-nav inline-flex items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold shadow-md shadow-[#F25C19]/20"
+          className="btn-orange font-nav inline-flex shrink-0 items-center gap-2 rounded-full px-6 py-3 text-sm font-semibold shadow-md"
         >
-          <span>Browse Verified Jobs</span>
+          <span>Browse Jobs</span>
           <ArrowRight className="h-4 w-4" />
         </Link>
-        <Link
-          to="/contact"
-          className="font-nav rounded-full border border-[#E2E8F0] bg-white px-6 py-3 text-sm font-semibold text-[#0E2239] hover:border-[#0E2239]"
-        >
-          Contact Us
-        </Link>
-      </div>
+      </section>
     </main>
   );
 }

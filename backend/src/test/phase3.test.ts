@@ -500,6 +500,12 @@ describe('Phase 3 - Jobs, Saved Jobs, Applications, Profile & Uploads', () => {
   it('lists only Live jobs publicly with search, filter, sort and pagination', async () => {
     const app = createApp();
     const { agent: rec } = await registerAgent(app, 'Rec 1', 'rec1@test.in', 'recruiter');
+    const recRow = Array.from(state.users.values()).find((u) => u.email === 'rec1@test.in')! as MockUser & {
+      plan?: string;
+      planExpiresAt?: Date;
+    };
+    recRow.plan = 'recruiter_pass';
+    recRow.planExpiresAt = new Date(Date.now() + 86_400_000);
 
     await rec.post('/api/jobs').send({
       title: 'React Frontend Engineer',

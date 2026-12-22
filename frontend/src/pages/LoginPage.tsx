@@ -1,10 +1,11 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { AuthLayout } from '../components/auth/AuthLayout';
+import { resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 
 const loginSchema = z.object({
@@ -19,11 +20,20 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const oauthErrorParam = searchParams.get('oauth_error');
   const login = useMileHuntStore((s) => s.login);
+  const oauthProviders = useMileHuntStore((s) => s.oauthProviders);
+  const fetchOAuthProviders = useMileHuntStore((s) => s.fetchOAuthProviders);
   const showToast = useMileHuntStore((s) => s.showToast);
 
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const displayedError = formError ?? oauthErrorParam;
+
+  useEffect(() => {
+    void fetchOAuthProviders();
+  }, [fetchOAuthProviders]);
 
   const {
     register,
@@ -63,7 +73,11 @@ export function LoginPage() {
 
   const handleSocialLogin = (provider: 'google' | 'linkedin') => {
     const label = provider === 'google' ? 'Google' : 'LinkedIn';
-    showToast(`${label} login is demo-only and not connected yet.`, 'error');
+    if (!oauthProviders[provider]) {
+      setFormError(`${label} login is not configured on the server yet.`);
+      return;
+    }
+    window.location.href = resolveApiUrl(`/api/auth/${provider}`);
   };
 
   return (
@@ -82,12 +96,12 @@ export function LoginPage() {
           </p>
         </div>
 
-        {formError && (
+        {displayedError && (
           <div
             role="alert"
             className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700"
           >
-            {formError}
+            {displayedError}
           </div>
         )}
 
@@ -214,12 +228,12 @@ export function LoginPage() {
         <div className="my-5 flex items-center gap-3">
           <div className="h-px flex-1 bg-[#E2E8F0]" />
           <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-            Or continue with (Demo)
+            Or continue with
           </span>
           <div className="h-px flex-1 bg-[#E2E8F0]" />
         </div>
 
-        {/* Social Buttons (Demo) */}
+        {/* Social Buttons (Real OAuth) */}
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
@@ -228,7 +242,7 @@ export function LoginPage() {
             className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60"
           >
             <span className="font-display font-extrabold text-[#F25C19]">G</span>
-            <span>Google (Demo)</span>
+            <span>Google</span>
           </button>
           <button
             type="button"
@@ -237,7 +251,7 @@ export function LoginPage() {
             className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60"
           >
             <span className="font-display font-extrabold text-[#0E2239]">in</span>
-            <span>LinkedIn (Demo)</span>
+            <span>LinkedIn</span>
           </button>
         </div>
 

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { hasActivePaidPlan } from '../lib/plans.js';
 import { prisma } from '../lib/prisma.js';
 import { serializeJob } from '../lib/serializers.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
@@ -205,13 +206,38 @@ export function createRecruiterRouter() {
     }
   });
 
-  // List discoverable candidates + this recruiter's shortlisted IDs
+  // List real active Open-to-Work seekers + this recruiter's shortlisted IDs
   router.get('/candidates', async (req, res, next) => {
     try {
       const { q } = candidateSearchSchema.parse(req.query);
-      const [candidates, shortlists] = await Promise.all([
-        prisma.candidate.findMany({
+      const [seekers, shortlists] = await Promise.all([
+        prisma.user.findMany({
+          where: {
+            role: 'seeker',
+            status: 'Active',
+            OR: [
+              { profile: { is: { openToWork: true } } },
+              { profile: { is: null } },
+            ],
+          },
           orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            city: true,
+            verified: true,
+            plan: true,
+            planExpiresAt: true,
+            profile: {
+              select: {
+                headline: true,
+                location: true,
+                skills: true,
+                openToWork: true,
+              },
+            },
+          },
         }),
         prisma.recruiterShortlist.findMany({
           where: { recruiterId: req.user!.id },
@@ -219,14 +245,32 @@ export function createRecruiterRouter() {
         }),
       ]);
 
+      const mapped = seekers.map((u) => {
+        const priority =
+          u.plan === 'seeker_pass' &&
+          hasActivePaidPlan(u.plan, u.planExpiresAt);
+        return {
+          id: u.id,
+          name: u.name,
+          email: u.email,
+          role: u.profile?.headline || 'Job Seeker',
+          city: u.profile?.location || u.city || 'India',
+          verified: u.verified,
+          priority,
+          skills: u.profile?.skills ?? [],
+        };
+      });
+
       const query = q?.toLowerCase() ?? '';
       const filtered = query
-        ? candidates.filter((c) =>
+        ? mapped.filter((c) =>
             `${c.name} ${c.role} ${c.city} ${c.skills.join(' ')}`
               .toLowerCase()
               .includes(query)
           )
-        : candidates;
+        : mapped;
+
+      filtered.sort((a, b) => Number(b.priority) - Number(a.priority));
 
       res.json({
         items: filtered,
@@ -243,27 +287,57 @@ export function createRecruiterRouter() {
       const shortlists = await prisma.recruiterShortlist.findMany({
         where: { recruiterId: req.user!.id },
         orderBy: { createdAt: 'desc' },
-        include: { candidate: true },
+        include: {
+          candidate: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              city: true,
+              verified: true,
+              plan: true,
+              planExpiresAt: true,
+              profile: {
+                select: {
+                  headline: true,
+                  location: true,
+                  skills: true,
+                },
+              },
+            },
+          },
+        },
       });
 
       res.json({
         shortlistedCandidateIds: shortlists.map((s) => s.candidateId),
-        items: shortlists.map((s) => s.candidate),
+        items: shortlists.map((s) => ({
+          id: s.candidate.id,
+          name: s.candidate.name,
+          email: s.candidate.email,
+          role: s.candidate.profile?.headline || 'Job Seeker',
+          city: s.candidate.profile?.location || s.candidate.city || 'India',
+          verified: s.candidate.verified,
+          priority:
+            s.candidate.plan === 'seeker_pass' &&
+            hasActivePaidPlan(s.candidate.plan, s.candidate.planExpiresAt),
+          skills: s.candidate.profile?.skills ?? [],
+        })),
       });
     } catch (err) {
       next(err);
     }
   });
 
-  // Shortlist a candidate (scoped to this recruiter)
+  // Shortlist a real seeker (scoped to this recruiter)
   router.post('/shortlist/:candidateId', async (req, res, next) => {
     try {
       const { candidateId } = candidateIdParamSchema.parse(req.params);
-      const candidate = await prisma.candidate.findUnique({
+      const seeker = await prisma.user.findUnique({
         where: { id: candidateId },
-        select: { id: true },
+        select: { id: true, role: true },
       });
-      if (!candidate) {
+      if (!seeker || seeker.role !== 'seeker') {
         throw new AppError(404, 'CANDIDATE_NOT_FOUND', 'Candidate not found');
       }
 

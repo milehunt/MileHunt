@@ -144,12 +144,30 @@ export interface AdminAuditLogItem {
 export interface Candidate {
   id: string;
   name: string;
+  email: string;
   role: string;
   city: string;
-  exp: string;
-  ctc: string;
-  notice: string;
+  verified: boolean;
+  priority: boolean;
   skills: string[];
+}
+
+export type PlanCode = 'free' | 'seeker_pass' | 'recruiter_pass';
+
+export interface PlanDefinition {
+  code: PlanCode;
+  name: string;
+  priceInr: number;
+  amountPaise: number;
+  interval: string;
+  role: 'all' | 'seeker' | 'recruiter';
+  description: string;
+  benefits: string[];
+}
+
+export interface OAuthProvidersStatus {
+  google: boolean;
+  linkedin: boolean;
 }
 
 export interface AdminUserRecord {

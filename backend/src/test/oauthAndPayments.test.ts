@@ -1,0 +1,471 @@
+import crypto from 'node:crypto';
+import request from 'supertest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PlanCode, TransactionStatus, UserRole, UserStatus } from '@prisma/client';
+
+interface MockUser {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  role: UserRole;
+  status: UserStatus;
+  verified: boolean;
+  joinedAt: string;
+  tokenVersion: number;
+  plan: PlanCode;
+  planExpiresAt: Date | null;
+}
+
+interface MockOAuth {
+  id: string;
+  provider: 'google' | 'linkedin';
+  providerUserId: string;
+  userId: string;
+}
+
+interface MockTx {
+  id: string;
+  userId: string | null;
+  userName: string;
+  planCode: PlanCode;
+  planName: string;
+  amount: string;
+  amountPaise: number;
+  currency: string;
+  razorpayOrderId: string | null;
+  razorpayPaymentId: string | null;
+  date: string;
+  status: TransactionStatus;
+  createdAt: Date;
+}
+
+const db = {
+  users: new Map<string, MockUser>(),
+  oauth: new Map<string, MockOAuth>(),
+  txs: new Map<string, MockTx>(),
+  jobs: [] as { id: number; recruiterId: string; moderationStatus: string }[],
+  nextUserId: 1,
+  nextTxId: 1,
+  nextJobId: 1,
+};
+
+function pick<T extends Record<string, unknown>>(
+  row: T,
+  select?: Record<string, boolean>
+) {
+  if (!select) return { ...row };
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(select)) {
+    if (v) out[k] = row[k];
+  }
+  return out;
+}
+
+vi.mock('../lib/prisma.js', () => ({
+  prisma: {
+    $transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+    platformSetting: {
+      findUnique: vi.fn(async () => ({ autoApproveJobs: true })),
+    },
+    user: {
+      findUnique: vi.fn(
+        async ({
+          where,
+          select,
+        }: {
+          where: { id?: string; email?: string };
+          select?: Record<string, boolean>;
+        }) => {
+          let row: MockUser | undefined;
+          if (where.id) row = db.users.get(where.id);
+          else if (where.email) {
+            for (const u of db.users.values()) {
+              if (u.email === where.email) {
+                row = u;
+                break;
+              }
+            }
+          }
+          return row ? pick(row as unknown as Record<string, unknown>, select) : null;
+        }
+      ),
+      create: vi.fn(
+        async ({
+          data,
+          select,
+        }: {
+          data: Partial<MockUser> & { name: string; email: string; passwordHash: string; role: UserRole };
+          select?: Record<string, boolean>;
+        }) => {
+          const row: MockUser = {
+            id: `usr-${db.nextUserId++}`,
+            name: data.name,
+            email: data.email,
+            passwordHash: data.passwordHash,
+            role: data.role,
+            status: 'Active',
+            verified: false,
+            joinedAt: data.joinedAt ?? '22 Dec 2026',
+            tokenVersion: 0,
+            plan: 'free',
+            planExpiresAt: null,
+          };
+          db.users.set(row.id, row);
+          return pick(row as unknown as Record<string, unknown>, select);
+        }
+      ),
+      update: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { id: string };
+          data: Partial<MockUser>;
+        }) => {
+          const updated = { ...db.users.get(where.id)!, ...data };
+          db.users.set(where.id, updated);
+          return updated;
+        }
+      ),
+    },
+    oAuthAccount: {
+      findUnique: vi.fn(
+        async ({
+          where,
+        }: {
+          where: { provider_providerUserId: { provider: string; providerUserId: string } };
+        }) => {
+          const key = `${where.provider_providerUserId.provider}:${where.provider_providerUserId.providerUserId}`;
+          const row = db.oauth.get(key);
+          if (!row) return null;
+          return { ...row, user: db.users.get(row.userId)! };
+        }
+      ),
+      create: vi.fn(async ({ data }: { data: Omit<MockOAuth, 'id'> }) => {
+        const row: MockOAuth = { id: `oa-${db.oauth.size + 1}`, ...data };
+        db.oauth.set(`${row.provider}:${row.providerUserId}`, row);
+        return row;
+      }),
+    },
+    transaction: {
+      findUnique: vi.fn(async ({ where }: { where: { razorpayOrderId?: string } }) => {
+        for (const t of db.txs.values()) {
+          if (where.razorpayOrderId && t.razorpayOrderId === where.razorpayOrderId) {
+            return { ...t };
+          }
+        }
+        return null;
+      }),
+      create: vi.fn(async ({ data }: { data: Omit<MockTx, 'id' | 'createdAt' | 'razorpayPaymentId'> }) => {
+        const row: MockTx = {
+          id: `tx-${db.nextTxId++}`,
+          razorpayPaymentId: null,
+          ...data,
+          createdAt: new Date(),
+        };
+        db.txs.set(row.id, row);
+        return row;
+      }),
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<MockTx> }) => {
+        const updated = { ...db.txs.get(where.id)!, ...data };
+        db.txs.set(where.id, updated);
+        return updated;
+      }),
+      updateMany: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { razorpayPaymentId: string };
+          data: Partial<MockTx>;
+        }) => {
+          let count = 0;
+          for (const [id, row] of db.txs.entries()) {
+            if (row.razorpayPaymentId === where.razorpayPaymentId) {
+              db.txs.set(id, { ...row, ...data });
+              count += 1;
+            }
+          }
+          return { count };
+        }
+      ),
+    },
+    job: {
+      count: vi.fn(
+        async ({
+          where,
+        }: {
+          where: { recruiterId?: string; moderationStatus?: { in: string[] } };
+        }) => {
+          return db.jobs.filter(
+            (j) =>
+              (!where.recruiterId || j.recruiterId === where.recruiterId) &&
+              (!where.moderationStatus ||
+                where.moderationStatus.in.includes(j.moderationStatus))
+          ).length;
+        }
+      ),
+      create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
+        const row = {
+          id: db.nextJobId++,
+          recruiterId: data.recruiterId as string,
+          moderationStatus: (data.moderationStatus as string) ?? 'Live',
+          ...data,
+        };
+        db.jobs.push(row);
+        return row;
+      }),
+    },
+  },
+}));
+
+import { createApp } from '../app.js';
+
+describe('Real OAuth & Razorpay Test-Mode Payments', () => {
+  beforeEach(() => {
+    db.users.clear();
+    db.oauth.clear();
+    db.txs.clear();
+    db.jobs.length = 0;
+    db.nextUserId = 1;
+    db.nextTxId = 1;
+    db.nextJobId = 1;
+    delete process.env.GOOGLE_CLIENT_ID;
+    delete process.env.GOOGLE_CLIENT_SECRET;
+    delete process.env.GOOGLE_CALLBACK_URL;
+    delete process.env.LINKEDIN_CLIENT_ID;
+    delete process.env.LINKEDIN_CLIENT_SECRET;
+    delete process.env.LINKEDIN_CALLBACK_URL;
+    delete process.env.RAZORPAY_KEY_ID;
+    delete process.env.RAZORPAY_KEY_SECRET;
+    delete process.env.RAZORPAY_WEBHOOK_SECRET;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('reports OAuth provider configuration honestly and blocks admin role requests', async () => {
+    const app = createApp();
+    const unconf = await request(app).get('/api/auth/oauth/providers');
+    expect(unconf.body).toEqual({ google: false, linkedin: false });
+
+    const unconfStart = await request(app).get('/api/auth/google');
+    expect(unconfStart.status).toBe(302);
+    expect(unconfStart.headers.location).toContain('oauth_error=');
+
+    process.env.GOOGLE_CLIENT_ID = 'test-google-id';
+    process.env.GOOGLE_CLIENT_SECRET = 'test-google-secret';
+    process.env.GOOGLE_CALLBACK_URL = 'http://localhost:4000/api/auth/google/callback';
+
+    const conf = await request(app).get('/api/auth/oauth/providers');
+    expect(conf.body).toEqual({ google: true, linkedin: false });
+
+    const adminAttempt = await request(app).get('/api/auth/google?role=admin');
+    expect(adminAttempt.status).toBe(302);
+    expect(adminAttempt.headers.location).toContain('oauth_error=');
+  });
+
+  it('completes Google OAuth with state verification and refuses linking to admin accounts', async () => {
+    process.env.GOOGLE_CLIENT_ID = 'test-google-id';
+    process.env.GOOGLE_CLIENT_SECRET = 'test-google-secret';
+    process.env.GOOGLE_CALLBACK_URL = 'http://localhost:4000/api/auth/google/callback';
+
+    const app = createApp();
+    const agent = request.agent(app);
+
+    const startRes = await agent.get('/api/auth/google?role=seeker');
+    expect(startRes.status).toBe(302);
+    const redirectUrl = new URL(startRes.headers.location);
+    expect(redirectUrl.origin).toBe('https://accounts.google.com');
+    const state = redirectUrl.searchParams.get('state')!;
+
+    // Bad state rejected
+    const badState = await agent.get(
+      '/api/auth/google/callback?code=abc&state=wrong-state'
+    );
+    expect(badState.status).toBe(302);
+    expect(badState.headers.location).toContain('oauth_error=');
+
+    // Valid flow with mocked Google token & userinfo endpoints
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access_token: 'g-access-tok' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            sub: 'google-sub-123',
+            email: 'oauth.seeker@example.com',
+            email_verified: true,
+            name: 'OAuth Seeker',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    const startRes2 = await agent.get('/api/auth/google?role=seeker');
+    const state2 = new URL(startRes2.headers.location).searchParams.get('state')!;
+    const cbRes = await agent.get(
+      `/api/auth/google/callback?code=good-code&state=${state2}`
+    );
+    expect(cbRes.status).toBe(302);
+    expect(cbRes.headers.location).toBe('http://localhost:5173/#/jobs');
+
+    const me = await agent.get('/api/auth/me');
+    expect(me.status).toBe(200);
+    expect(me.body.user.email).toBe('oauth.seeker@example.com');
+    expect(me.body.user.role).toBe('seeker');
+    expect(state).not.toBe(state2);
+
+    // Admin account cannot be logged into via social login
+    db.users.set('admin-1', {
+      id: 'admin-1',
+      name: 'Admin',
+      email: 'admin@milehunt.in',
+      passwordHash: 'hash',
+      role: 'admin',
+      status: 'Active',
+      verified: true,
+      joinedAt: '22 Dec 2026',
+      tokenVersion: 0,
+      plan: 'free',
+      planExpiresAt: null,
+    });
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access_token: 'g-admin-tok' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            sub: 'google-admin-sub',
+            email: 'admin@milehunt.in',
+            email_verified: true,
+            name: 'Admin',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+    const adminStart = await agent.get('/api/auth/google?role=seeker');
+    const adminState = new URL(adminStart.headers.location).searchParams.get('state')!;
+    const adminCb = await agent.get(
+      `/api/auth/google/callback?code=admin-code&state=${adminState}`
+    );
+    expect(adminCb.headers.location).toContain('Admin%20accounts%20cannot');
+  });
+
+  it('creates Razorpay orders, verifies HMAC signatures, handles webhooks, and unlocks recruiter unlimited jobs', async () => {
+    const app = createApp();
+    const rec = request.agent(app);
+    await rec.post('/api/auth/register').send({
+      name: 'Recruiter Pay',
+      email: 'recpay@test.in',
+      password: 'StrongPassword@123',
+      role: 'recruiter',
+    });
+
+    // Unconfigured keys return configured=false and 503 on create-order
+    const unconfPlans = await request(app).get('/api/payments/plans');
+    expect(unconfPlans.body.configured).toBe(false);
+    expect(unconfPlans.body.keyId).toBeNull();
+    expect(
+      (await rec.post('/api/payments/create-order').send({ planCode: 'recruiter_pass' })).status
+    ).toBe(503);
+
+    // Free recruiter can post up to 2 active jobs; 3rd is blocked!
+    const jobBody = {
+      title: 'Role',
+      company: 'TestCo',
+      location: 'Mumbai',
+      workMode: 'Remote',
+      minSalary: 8,
+      maxSalary: 14,
+      description: 'Valid job description text.',
+    };
+    expect((await rec.post('/api/jobs').send(jobBody)).status).toBe(201);
+    expect((await rec.post('/api/jobs').send(jobBody)).status).toBe(201);
+    const thirdFree = await rec.post('/api/jobs').send(jobBody);
+    expect(thirdFree.status).toBe(403);
+    expect(thirdFree.body.error.code).toBe('PLAN_LIMIT_REACHED');
+
+    // Configure Razorpay test keys
+    process.env.RAZORPAY_KEY_ID = 'rzp_test_key123';
+    process.env.RAZORPAY_KEY_SECRET = 'rzp_test_secret456';
+    process.env.RAZORPAY_WEBHOOK_SECRET = 'wh_test_secret789';
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({ id: 'order_test_001', amount: 49900, currency: 'INR' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+
+    const orderRes = await rec
+      .post('/api/payments/create-order')
+      .send({ planCode: 'recruiter_pass' });
+    expect(orderRes.status).toBe(201);
+    expect(orderRes.body.orderId).toBe('order_test_001');
+    expect(orderRes.body.amountPaise).toBe(49900);
+
+    // Invalid signature rejected; plan NOT granted
+    const badVerify = await rec.post('/api/payments/verify').send({
+      razorpay_order_id: 'order_test_001',
+      razorpay_payment_id: 'pay_test_001',
+      razorpay_signature: 'invalid_sig',
+    });
+    expect(badVerify.status).toBe(400);
+    expect((await rec.get('/api/payments/my-plan')).body.plan).toBe('free');
+
+    // Valid signature activates recruiter_pass and verified badge!
+    const validSig = crypto
+      .createHmac('sha256', 'rzp_test_secret456')
+      .update('order_test_001|pay_test_001')
+      .digest('hex');
+
+    const okVerify = await rec.post('/api/payments/verify').send({
+      razorpay_order_id: 'order_test_001',
+      razorpay_payment_id: 'pay_test_001',
+      razorpay_signature: validSig,
+    });
+    expect(okVerify.status).toBe(200);
+    expect((await rec.get('/api/payments/my-plan')).body.plan).toBe('recruiter_pass');
+
+    // Unlimited jobs unlocked after verified payment!
+    expect((await rec.post('/api/jobs').send(jobBody)).status).toBe(201);
+
+    // Webhook rejects bad signature and processes refund.processed with valid signature
+    const rawWebhook = JSON.stringify({
+      event: 'refund.processed',
+      payload: { refund: { entity: { payment_id: 'pay_test_001' } } },
+    });
+    expect(
+      (
+        await request(app)
+          .post('/api/payments/webhook')
+          .set('Content-Type', 'application/json')
+          .set('x-razorpay-signature', 'bad-sig')
+          .send(rawWebhook)
+      ).status
+    ).toBe(400);
+
+    const whSig = crypto
+      .createHmac('sha256', 'wh_test_secret789')
+      .update(rawWebhook)
+      .digest('hex');
+    const whOk = await request(app)
+      .post('/api/payments/webhook')
+      .set('Content-Type', 'application/json')
+      .set('x-razorpay-signature', whSig)
+      .send(rawWebhook);
+    expect(whOk.status).toBe(200);
+    expect(Array.from(db.txs.values())[0].status).toBe('Refunded');
+  });
+});

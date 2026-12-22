@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -15,6 +15,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { AuthLayout } from '../components/auth/AuthLayout';
+import { resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type { UserRole } from '../types';
 
@@ -63,7 +64,13 @@ function getPasswordStrength(password: string) {
 export function RegisterPage() {
   const navigate = useNavigate();
   const registerUser = useMileHuntStore((s) => s.register);
+  const oauthProviders = useMileHuntStore((s) => s.oauthProviders);
+  const fetchOAuthProviders = useMileHuntStore((s) => s.fetchOAuthProviders);
   const showToast = useMileHuntStore((s) => s.showToast);
+
+  useEffect(() => {
+    void fetchOAuthProviders();
+  }, [fetchOAuthProviders]);
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
@@ -121,7 +128,13 @@ export function RegisterPage() {
 
   const handleSocialSignup = (provider: 'google' | 'linkedin') => {
     const label = provider === 'google' ? 'Google' : 'LinkedIn';
-    showToast(`${label} sign-up is demo-only and not connected yet.`, 'error');
+    if (!oauthProviders[provider]) {
+      setFormError(`${label} sign-up is not configured on the server yet.`);
+      return;
+    }
+    window.location.href = resolveApiUrl(
+      `/api/auth/${provider}?role=${encodeURIComponent(selectedRole)}`
+    );
   };
 
   return (
@@ -440,12 +453,12 @@ export function RegisterPage() {
         <div className="my-5 flex items-center gap-3">
           <div className="h-px flex-1 bg-[#E2E8F0]" />
           <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-            Or sign up with (Demo)
+            Or sign up with
           </span>
           <div className="h-px flex-1 bg-[#E2E8F0]" />
         </div>
 
-        {/* Social Sign-up (Demo) */}
+        {/* Social Sign-up (Real OAuth) */}
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
@@ -454,7 +467,7 @@ export function RegisterPage() {
             className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60"
           >
             <span className="font-display font-extrabold text-[#F25C19]">G</span>
-            <span>Google (Demo)</span>
+            <span>Google</span>
           </button>
           <button
             type="button"
@@ -463,7 +476,7 @@ export function RegisterPage() {
             className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60"
           >
             <span className="font-display font-extrabold text-[#0E2239]">in</span>
-            <span>LinkedIn (Demo)</span>
+            <span>LinkedIn</span>
           </button>
         </div>
 
