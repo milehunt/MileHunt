@@ -47,6 +47,19 @@ interface MockProfile {
   bio: string;
   location: string;
   phone: string;
+  currentRole: string;
+  currentCompany: string;
+  summary: string;
+  preferredLocations: string[];
+  preferredRole: string;
+  preferredSalary: string;
+  preferredShift: string;
+  jobType: string;
+  employmentType: string;
+  totalExperience: string;
+  currentSalary: string;
+  noticePeriod: string;
+  resumeDownloads: number;
   skills: string[];
   experience: unknown[];
   education: unknown[];
@@ -321,6 +334,19 @@ vi.mock('../lib/prisma.js', () => ({
                 bio: '',
                 location: '',
                 phone: '',
+                currentRole: '',
+                currentCompany: '',
+                summary: '',
+                preferredLocations: [],
+                preferredRole: '',
+                preferredSalary: '',
+                preferredShift: '',
+                jobType: '',
+                employmentType: '',
+                totalExperience: '',
+                currentSalary: '',
+                noticePeriod: '',
+                resumeDownloads: 0,
                 skills: [],
                 experience: [],
                 education: [],
@@ -339,6 +365,29 @@ vi.mock('../lib/prisma.js', () => ({
           return { ...row };
         }
       ),
+      update: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { userId: string };
+          data: { resumeDownloads?: { increment?: number } };
+        }) => {
+          const row = state.profiles.get(where.userId);
+          if (row && data.resumeDownloads?.increment) {
+            row.resumeDownloads += data.resumeDownloads.increment;
+          }
+          return row ? { ...row } : null;
+        }
+      ),
+    },
+    recruiterShortlist: {
+      count: vi.fn(async () => 0),
+      findMany: vi.fn(async () => []),
+    },
+    message: {
+      count: vi.fn(async () => 0),
+      findMany: vi.fn(async () => []),
     },
     job: {
       findMany: vi.fn(
@@ -781,6 +830,18 @@ describe('Phase 3 - Jobs, Saved Jobs, Applications, Profile & Uploads', () => {
     const upd = await s1.put('/api/profile').send({
       name: 'Seeker One Updated',
       headline: 'TypeScript Engineer',
+      currentRole: 'Full Stack Developer',
+      currentCompany: 'MileHunt Labs',
+      summary: 'Building fast web apps.',
+      preferredLocations: ['Mumbai', 'Remote'],
+      preferredRole: 'Senior Frontend Engineer',
+      preferredSalary: '1800000',
+      preferredShift: 'Day',
+      jobType: 'Permanent',
+      employmentType: 'Full Time',
+      totalExperience: '3 Years',
+      currentSalary: '1200000',
+      noticePeriod: '30 Days',
       skills: ['React', 'Node.js'],
       links: { github: 'https://github.com/seeker1' },
       userId: 'spoofed',
@@ -789,6 +850,13 @@ describe('Phase 3 - Jobs, Saved Jobs, Applications, Profile & Uploads', () => {
     expect(upd.status).toBe(200);
     expect(upd.body.profile.name).toBe('Seeker One Updated');
     expect(upd.body.profile.headline).toBe('TypeScript Engineer');
+    expect(upd.body.profile.currentRole).toBe('Full Stack Developer');
+    expect(upd.body.profile.preferredLocations).toEqual(['Mumbai', 'Remote']);
+    expect(upd.body.profile.recruiterStats).toEqual({
+      invitesSent: 0,
+      resumeDownloads: 0,
+      profileBookmarked: 0,
+    });
 
     // Seeker 2's profile is untouched
     const s2Prof = await s2.get('/api/profile');

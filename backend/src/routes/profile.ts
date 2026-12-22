@@ -59,6 +59,21 @@ const updateProfileSchema = z.object({
   bio: z.string().trim().max(2000).optional(),
   location: z.string().trim().max(120).optional(),
   phone: z.string().trim().max(40).optional(),
+  currentRole: z.string().trim().max(120).optional(),
+  currentCompany: z.string().trim().max(120).optional(),
+  summary: z.string().trim().max(600).optional(),
+  preferredLocations: z
+    .array(z.string().trim().min(1).max(60))
+    .max(10)
+    .optional(),
+  preferredRole: z.string().trim().max(120).optional(),
+  preferredSalary: z.string().trim().max(60).optional(),
+  preferredShift: z.string().trim().max(40).optional(),
+  jobType: z.string().trim().max(40).optional(),
+  employmentType: z.string().trim().max(40).optional(),
+  totalExperience: z.string().trim().max(40).optional(),
+  currentSalary: z.string().trim().max(60).optional(),
+  noticePeriod: z.string().trim().max(60).optional(),
   skills: z.array(z.string().trim().min(1).max(40)).max(50).optional(),
   experience: z.array(experienceItemSchema).max(30).optional(),
   education: z.array(educationItemSchema).max(20).optional(),
@@ -84,6 +99,96 @@ const upload = multer({
   },
 });
 
+interface RecruiterActivityItem {
+  id: string;
+  type: 'invite' | 'bookmark' | 'resume';
+  title: string;
+  subtitle: string;
+  date: string;
+}
+
+interface RecruiterPerformance {
+  recruiterStats: {
+    invitesSent: number;
+    resumeDownloads: number;
+    profileBookmarked: number;
+  };
+  recruiterActivity: RecruiterActivityItem[];
+}
+
+function formatShortDate(date: Date): string {
+  return date.toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+async function loadRecruiterPerformance(
+  userId: string,
+  resumeDownloads: number
+): Promise<RecruiterPerformance> {
+  const [bookmarksCount, bookmarks, recruiterMsgCount, recruiterMessages] =
+    await Promise.all([
+      prisma.recruiterShortlist.count({ where: { candidateId: userId } }),
+      prisma.recruiterShortlist.findMany({
+        where: { candidateId: userId },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: {
+          id: true,
+          createdAt: true,
+          recruiter: { select: { name: true, city: true } },
+        },
+      }),
+      prisma.message.count({
+        where: {
+          recipientId: userId,
+          sender: { role: 'recruiter' },
+        },
+      }),
+      prisma.message.findMany({
+        where: {
+          recipientId: userId,
+          sender: { role: 'recruiter' },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: {
+          id: true,
+          createdAt: true,
+          sender: { select: { name: true, city: true } },
+        },
+      }),
+    ]);
+
+  const recruiterActivity: RecruiterActivityItem[] = [
+    ...recruiterMessages.map((m) => ({
+      id: `msg-${m.id}`,
+      type: 'invite' as const,
+      title: `Message from ${m.sender.name}`,
+      subtitle: m.sender.city || 'Recruiter',
+      date: formatShortDate(m.createdAt),
+    })),
+    ...bookmarks.map((b) => ({
+      id: `bm-${b.id}`,
+      type: 'bookmark' as const,
+      title: `Bookmarked by ${b.recruiter.name}`,
+      subtitle: b.recruiter.city || 'Recruiter',
+      date: formatShortDate(b.createdAt),
+    })),
+  ].slice(0, 15);
+
+  return {
+    recruiterStats: {
+      invitesSent: recruiterMsgCount,
+      resumeDownloads,
+      profileBookmarked: bookmarksCount,
+    },
+    recruiterActivity,
+  };
+}
+
 function formatProfileResponse(
   userName: string,
   profile: {
@@ -91,6 +196,19 @@ function formatProfileResponse(
     bio: string;
     location: string;
     phone: string;
+    currentRole: string;
+    currentCompany: string;
+    summary: string;
+    preferredLocations: string[];
+    preferredRole: string;
+    preferredSalary: string;
+    preferredShift: string;
+    jobType: string;
+    employmentType: string;
+    totalExperience: string;
+    currentSalary: string;
+    noticePeriod: string;
+    resumeDownloads: number;
     skills: string[];
     experience: unknown;
     education: unknown;
@@ -102,7 +220,8 @@ function formatProfileResponse(
     linkedinUrl: string;
     portfolioUrl: string;
     openToWork: boolean;
-  } | null
+  } | null,
+  performance?: RecruiterPerformance
 ) {
   return {
     name: userName,
@@ -110,6 +229,24 @@ function formatProfileResponse(
     bio: profile?.bio ?? '',
     location: profile?.location ?? '',
     phone: profile?.phone ?? '',
+    currentRole: profile?.currentRole ?? '',
+    currentCompany: profile?.currentCompany ?? '',
+    summary: profile?.summary ?? '',
+    preferredLocations: profile?.preferredLocations ?? [],
+    preferredRole: profile?.preferredRole ?? '',
+    preferredSalary: profile?.preferredSalary ?? '',
+    preferredShift: profile?.preferredShift ?? '',
+    jobType: profile?.jobType ?? '',
+    employmentType: profile?.employmentType ?? '',
+    totalExperience: profile?.totalExperience ?? '',
+    currentSalary: profile?.currentSalary ?? '',
+    noticePeriod: profile?.noticePeriod ?? '',
+    recruiterStats: performance?.recruiterStats ?? {
+      invitesSent: 0,
+      resumeDownloads: profile?.resumeDownloads ?? 0,
+      profileBookmarked: 0,
+    },
+    recruiterActivity: performance?.recruiterActivity ?? [],
     skills: profile?.skills ?? [],
     experience: Array.isArray(profile?.experience) ? profile.experience : [],
     education: Array.isArray(profile?.education) ? profile.education : [],
@@ -159,7 +296,13 @@ export function createProfileRouter() {
       const profile = await prisma.userProfile.findUnique({
         where: { userId: req.user!.id },
       });
-      res.json({ profile: formatProfileResponse(req.user!.name, profile) });
+      const performance = await loadRecruiterPerformance(
+        req.user!.id,
+        profile?.resumeDownloads ?? 0
+      );
+      res.json({
+        profile: formatProfileResponse(req.user!.name, profile, performance),
+      });
     } catch (err) {
       next(err);
     }
@@ -193,6 +336,21 @@ export function createProfileRouter() {
         bio: data.bio ?? existing?.bio ?? '',
         location: data.location ?? existing?.location ?? '',
         phone: data.phone ?? existing?.phone ?? '',
+        currentRole: data.currentRole ?? existing?.currentRole ?? '',
+        currentCompany: data.currentCompany ?? existing?.currentCompany ?? '',
+        summary: data.summary ?? existing?.summary ?? '',
+        preferredLocations:
+          data.preferredLocations ?? existing?.preferredLocations ?? [],
+        preferredRole: data.preferredRole ?? existing?.preferredRole ?? '',
+        preferredSalary:
+          data.preferredSalary ?? existing?.preferredSalary ?? '',
+        preferredShift: data.preferredShift ?? existing?.preferredShift ?? '',
+        jobType: data.jobType ?? existing?.jobType ?? '',
+        employmentType: data.employmentType ?? existing?.employmentType ?? '',
+        totalExperience:
+          data.totalExperience ?? existing?.totalExperience ?? '',
+        currentSalary: data.currentSalary ?? existing?.currentSalary ?? '',
+        noticePeriod: data.noticePeriod ?? existing?.noticePeriod ?? '',
         skills: data.skills ?? existing?.skills ?? [],
         experience: (data.experience ?? existing?.experience ?? []) as object,
         education: (data.education ?? existing?.education ?? []) as object,
@@ -211,7 +369,13 @@ export function createProfileRouter() {
         },
       });
 
-      res.json({ profile: formatProfileResponse(userName, profile) });
+      const performance = await loadRecruiterPerformance(
+        req.user!.id,
+        profile.resumeDownloads ?? 0
+      );
+      res.json({
+        profile: formatProfileResponse(userName, profile, performance),
+      });
     } catch (err) {
       next(err);
     }
@@ -420,6 +584,16 @@ export function createProfileRouter() {
       const targetPath = resolveSafeFilePath(RESUMES_DIR, profile.resumeUrl);
       if (!targetPath) {
         throw new AppError(404, 'FILE_NOT_FOUND', 'Resume not found');
+      }
+
+      if (!isOwner && req.user!.role === 'recruiter') {
+        void prisma.userProfile
+          .update({
+            where: { userId: targetUserId },
+            data: { resumeDownloads: { increment: 1 } },
+            select: { id: true },
+          })
+          .catch(() => undefined);
       }
 
       const ext = path.extname(profile.resumeUrl) || '.pdf';

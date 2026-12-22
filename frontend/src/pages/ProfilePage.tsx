@@ -8,35 +8,81 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
+  Bookmark,
   Briefcase,
+  Calendar,
   Camera,
+  Crown,
   Download,
+  ExternalLink,
   FileText,
   Globe,
   GraduationCap,
+  IndianRupee,
   Loader2,
+  Mail,
   MapPin,
+  MessageCircle,
+  Pencil,
   Phone,
   Plus,
-  Save,
+  Send,
   Trash2,
   UploadCloud,
   X,
 } from 'lucide-react';
 import { MatchRing } from '../components/common/MatchRing';
+import { ProfileEditModal } from '../components/profile/ProfileEditModal';
 import { resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
-import type { EducationItem, ExperienceItem, UserProfile } from '../types';
+import type { EducationItem, ExperienceItem } from '../types';
+
+type ActiveModal =
+  | null
+  | 'hero'
+  | 'performance'
+  | 'preferences'
+  | 'basic'
+  | 'skills'
+  | 'experience'
+  | 'education'
+  | 'links';
+
+const INPUT_CLASS =
+  'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-[#0E2239] placeholder:text-slate-400 focus:border-[#F25C19] focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100';
+
+const LABEL_CLASS =
+  'mb-1.5 block text-xs font-semibold text-[#0E2239] dark:text-slate-200';
+
+const EDIT_BTN_CLASS =
+  'flex min-h-[40px] min-w-[40px] shrink-0 cursor-pointer items-center justify-center rounded-full text-sky-600 transition hover:bg-sky-50 active:scale-95 dark:text-sky-400 dark:hover:bg-sky-500/10';
+
+const CARD_CLASS =
+  'rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6 dark:border-[#262e3d] dark:bg-[#161b26]';
 
 function getInitials(name: string) {
-  const parts = name.trim().split(/\s+/);
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'MH';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
 }
 
+function formatInrSalary(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return 'Not added yet';
+  if (trimmed.includes('₹') || /[a-zA-Z]/.test(trimmed)) return trimmed;
+  const digitsOnly = trimmed.replace(/[,\s]/g, '');
+  if (/^\d+$/.test(digitsOnly)) {
+    return `₹ ${Number(digitsOnly).toLocaleString('en-IN')}`;
+  }
+  return trimmed;
+}
+
 export function ProfilePage() {
-  const storedProfile = useMileHuntStore((s) => s.profile);
+  const navigate = useNavigate();
+  const profile = useMileHuntStore((s) => s.profile);
   const profileLoading = useMileHuntStore((s) => s.profileLoading);
   const profileError = useMileHuntStore((s) => s.profileError);
   const fetchProfile = useMileHuntStore((s) => s.fetchProfile);
@@ -45,76 +91,195 @@ export function ProfilePage() {
   const uploadPhoto = useMileHuntStore((s) => s.uploadPhoto);
   const uploadResume = useMileHuntStore((s) => s.uploadResume);
   const removeResume = useMileHuntStore((s) => s.removeResume);
+  const setPlansModalOpen = useMileHuntStore((s) => s.setPlansModalOpen);
   const showToast = useMileHuntStore((s) => s.showToast);
 
-  const baseProfile = useMemo<UserProfile>(
-    () => ({
-      ...storedProfile,
-      name: storedProfile.name || user?.name || '',
-      skills: [...storedProfile.skills],
-      experience: [...storedProfile.experience],
-      education: [...storedProfile.education],
-      links: { ...storedProfile.links },
-    }),
-    [storedProfile, user?.name]
-  );
-
-  const [draft, setDraft] = useState<UserProfile | null>(null);
-  const form = draft ?? baseProfile;
-  const setForm = (
-    updater: UserProfile | ((prev: UserProfile) => UserProfile)
-  ) => {
-    setDraft((prev) => {
-      const current = prev ?? baseProfile;
-      return typeof updater === 'function' ? updater(current) : updater;
-    });
-  };
+  const [activeModal, setActiveModal] = useState<ActiveModal>(null);
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingResume, setUploadingResume] = useState(false);
-
-  useEffect(() => {
-    void fetchProfile();
-  }, [fetchProfile]);
-
-  const [skillInput, setSkillInput] = useState('');
   const [draggingResume, setDraggingResume] = useState(false);
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
 
-  const [newExp, setNewExp] = useState<Omit<ExperienceItem, 'id'>>({
+  // Modal form drafts
+  const [heroDraft, setHeroDraft] = useState({
+    name: '',
+    currentRole: '',
+    currentCompany: '',
+    summary: '',
+  });
+  const [prefDraft, setPrefDraft] = useState({
+    preferredLocationsText: '',
+    preferredRole: '',
+    preferredSalary: '',
+    preferredShift: '',
+    jobType: '',
+    employmentType: '',
+  });
+  const [basicDraft, setBasicDraft] = useState({
+    totalExperience: '',
+    location: '',
+    currentSalary: '',
+    noticePeriod: '',
+    phone: '',
+  });
+  const [skillsDraft, setSkillsDraft] = useState<string[]>([]);
+  const [skillInput, setSkillInput] = useState('');
+  const [expDraft, setExpDraft] = useState<ExperienceItem>({
+    id: '',
     role: '',
     company: '',
     duration: '',
     summary: '',
   });
-  const [showExpForm, setShowExpForm] = useState(false);
-
-  const [newEdu, setNewEdu] = useState<Omit<EducationItem, 'id'>>({
+  const [editingExpId, setEditingExpId] = useState<string | null>(null);
+  const [eduDraft, setEduDraft] = useState<EducationItem>({
+    id: '',
     degree: '',
     institution: '',
     year: '',
   });
-  const [showEduForm, setShowEduForm] = useState(false);
+  const [editingEduId, setEditingEduId] = useState<string | null>(null);
+  const [linksDraft, setLinksDraft] = useState({
+    github: '',
+    linkedin: '',
+    portfolio: '',
+  });
 
   const photoInputRef = useRef<HTMLInputElement>(null);
   const resumeInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    void fetchProfile();
+  }, [fetchProfile]);
+
+  const displayName = profile.name || user?.name || 'Your Profile';
+  const resolvedPhoto = profile.photoUrl ? resolveApiUrl(profile.photoUrl) : '';
+  const showPhoto = Boolean(resolvedPhoto && failedPhotoUrl !== resolvedPhoto);
+
+  const roleCompanyLine = useMemo(() => {
+    const role = profile.currentRole?.trim();
+    const company = profile.currentCompany?.trim();
+    if (role && company) return `${role}, ${company}`;
+    if (role) return role;
+    if (company) return company;
+    return profile.headline?.trim() || 'Add your current role & company';
+  }, [profile.currentRole, profile.currentCompany, profile.headline]);
+
+  const summaryLine =
+    profile.summary?.trim() ||
+    profile.bio?.trim() ||
+    'Add a short summary about your experience and career goals.';
+
+  const recruiterStats = profile.recruiterStats ?? {
+    invitesSent: 0,
+    resumeDownloads: 0,
+    profileBookmarked: 0,
+  };
+  const totalRecruiterActions =
+    recruiterStats.invitesSent +
+    recruiterStats.resumeDownloads +
+    recruiterStats.profileBookmarked;
+  const recruiterActivity = profile.recruiterActivity ?? [];
+
   const completionScore = useMemo(() => {
     const checks = [
-      Boolean(form.name.trim()),
-      Boolean(form.headline.trim()),
-      Boolean(form.location.trim()),
-      Boolean(form.phone.trim()),
-      Boolean(form.bio.trim()),
-      form.skills.length >= 3,
-      form.experience.length >= 1,
-      form.education.length >= 1,
-      Boolean(form.resumeName),
-      Boolean(form.links.linkedin || form.links.github || form.links.portfolio),
+      Boolean((profile.name || user?.name || '').trim()),
+      Boolean(profile.currentRole || profile.headline),
+      Boolean(profile.summary || profile.bio),
+      Boolean(profile.location),
+      Boolean(profile.phone),
+      profile.skills.length >= 3,
+      profile.experience.length >= 1,
+      profile.education.length >= 1,
+      Boolean(profile.preferredRole || profile.preferredLocations.length > 0),
+      Boolean(profile.resumeName || user?.role !== 'seeker'),
+      Boolean(
+        profile.links.linkedin || profile.links.github || profile.links.portfolio
+      ),
     ];
-    const done = checks.filter(Boolean).length;
-    return Math.round((done / checks.length) * 100);
-  }, [form]);
+    return Math.round((checks.filter(Boolean).length / checks.length) * 100);
+  }, [profile, user?.name, user?.role]);
 
+  // Modal openers
+  const openHeroModal = () => {
+    setHeroDraft({
+      name: profile.name || user?.name || '',
+      currentRole: profile.currentRole || '',
+      currentCompany: profile.currentCompany || '',
+      summary: profile.summary || profile.bio || '',
+    });
+    setActiveModal('hero');
+  };
+
+  const openPreferencesModal = () => {
+    setPrefDraft({
+      preferredLocationsText: (profile.preferredLocations ?? []).join(', '),
+      preferredRole: profile.preferredRole || '',
+      preferredSalary: profile.preferredSalary || '',
+      preferredShift: profile.preferredShift || '',
+      jobType: profile.jobType || '',
+      employmentType: profile.employmentType || '',
+    });
+    setActiveModal('preferences');
+  };
+
+  const openBasicModal = () => {
+    setBasicDraft({
+      totalExperience: profile.totalExperience || '',
+      location: profile.location || '',
+      currentSalary: profile.currentSalary || '',
+      noticePeriod: profile.noticePeriod || '',
+      phone: profile.phone || '',
+    });
+    setActiveModal('basic');
+  };
+
+  const openSkillsModal = () => {
+    setSkillsDraft([...profile.skills]);
+    setSkillInput('');
+    setActiveModal('skills');
+  };
+
+  const openExpModal = (item?: ExperienceItem) => {
+    if (item) {
+      setEditingExpId(item.id);
+      setExpDraft({ ...item });
+    } else {
+      setEditingExpId(null);
+      setExpDraft({
+        id: `exp-${Date.now()}`,
+        role: '',
+        company: '',
+        duration: '',
+        summary: '',
+      });
+    }
+    setActiveModal('experience');
+  };
+
+  const openEduModal = (item?: EducationItem) => {
+    if (item) {
+      setEditingEduId(item.id);
+      setEduDraft({ ...item });
+    } else {
+      setEditingEduId(null);
+      setEduDraft({
+        id: `edu-${Date.now()}`,
+        degree: '',
+        institution: '',
+        year: '',
+      });
+    }
+    setActiveModal('education');
+  };
+
+  const openLinksModal = () => {
+    setLinksDraft({ ...profile.links });
+    setActiveModal('links');
+  };
+
+  // Upload handlers
   const handlePhotoChange = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -128,8 +293,8 @@ export function ProfilePage() {
     }
     setUploadingPhoto(true);
     try {
-      const photoUrl = await uploadPhoto(file);
-      setForm((prev) => ({ ...prev, photoUrl }));
+      await uploadPhoto(file);
+      setFailedPhotoUrl(null);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Failed to upload photo.',
@@ -159,13 +324,7 @@ export function ProfilePage() {
     }
     setUploadingResume(true);
     try {
-      const result = await uploadResume(file);
-      setForm((prev) => ({
-        ...prev,
-        resumeName: result.resumeName,
-        resumeSize: result.resumeSize,
-        hasResume: result.hasResume,
-      }));
+      await uploadResume(file);
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Failed to upload resume.',
@@ -179,90 +338,21 @@ export function ProfilePage() {
   const handleResumeDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDraggingResume(false);
-    handleResumeFile(e.dataTransfer.files?.[0]);
+    void handleResumeFile(e.dataTransfer.files?.[0]);
   };
 
-  const addSkill = () => {
-    const clean = skillInput.trim();
-    if (!clean) return;
-    if (form.skills.some((s) => s.toLowerCase() === clean.toLowerCase())) {
-      setSkillInput('');
-      return;
-    }
-    setForm((prev) => ({ ...prev, skills: [...prev.skills, clean] }));
-    setSkillInput('');
-  };
-
-  const handleSkillKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      addSkill();
-    }
-  };
-
-  const removeSkill = (skill: string) => {
-    setForm((prev) => ({
-      ...prev,
-      skills: prev.skills.filter((s) => s !== skill),
-    }));
-  };
-
-  const handleAddExperience = () => {
-    if (!newExp.role.trim() || !newExp.company.trim()) {
-      showToast('Please enter both role and company.', 'error');
-      return;
-    }
-    setForm((prev) => ({
-      ...prev,
-      experience: [
-        ...prev.experience,
-        {
-          id: `exp-${Date.now()}`,
-          role: newExp.role.trim(),
-          company: newExp.company.trim(),
-          duration: newExp.duration.trim() || '2024 – Present',
-          summary: newExp.summary.trim(),
-        },
-      ],
-    }));
-    setNewExp({ role: '', company: '', duration: '', summary: '' });
-    setShowExpForm(false);
-  };
-
-  const handleAddEducation = () => {
-    if (!newEdu.degree.trim() || !newEdu.institution.trim()) {
-      showToast('Please enter both degree and institution.', 'error');
-      return;
-    }
-    setForm((prev) => ({
-      ...prev,
-      education: [
-        ...prev.education,
-        {
-          id: `edu-${Date.now()}`,
-          degree: newEdu.degree.trim(),
-          institution: newEdu.institution.trim(),
-          year: newEdu.year.trim() || '2025',
-        },
-      ],
-    }));
-    setNewEdu({ degree: '', institution: '', year: '' });
-    setShowEduForm(false);
-  };
-
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (form.name.trim().length < 2) {
-      showToast('Full name must be at least 2 characters.', 'error');
-      return;
-    }
+  // Save handlers
+  const saveSection = async (
+    payload: Parameters<typeof updateProfile>[0],
+    message: string
+  ) => {
     setSaving(true);
     try {
-      await updateProfile(form);
-      setDraft(null);
+      await updateProfile(payload, message);
+      setActiveModal(null);
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : 'Unable to save profile.',
+        err instanceof Error ? err.message : 'Unable to save changes.',
         'error'
       );
     } finally {
@@ -270,12 +360,163 @@ export function ProfilePage() {
     }
   };
 
-  if (profileLoading && !form.name) {
+  const handleSaveHero = (e: FormEvent) => {
+    e.preventDefault();
+    if (heroDraft.name.trim().length < 2) {
+      showToast('Full name must be at least 2 characters.', 'error');
+      return;
+    }
+    const headline =
+      heroDraft.currentRole.trim() && heroDraft.currentCompany.trim()
+        ? `${heroDraft.currentRole.trim()} · ${heroDraft.currentCompany.trim()}`
+        : heroDraft.currentRole.trim() || heroDraft.currentCompany.trim();
+    void saveSection(
+      {
+        name: heroDraft.name.trim(),
+        currentRole: heroDraft.currentRole.trim(),
+        currentCompany: heroDraft.currentCompany.trim(),
+        summary: heroDraft.summary.trim(),
+        bio: heroDraft.summary.trim(),
+        ...(headline ? { headline } : {}),
+      },
+      'Profile header updated!'
+    );
+  };
+
+  const handleSavePreferences = (e: FormEvent) => {
+    e.preventDefault();
+    const locations = prefDraft.preferredLocationsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 10);
+    void saveSection(
+      {
+        preferredLocations: locations,
+        preferredRole: prefDraft.preferredRole.trim(),
+        preferredSalary: prefDraft.preferredSalary.trim(),
+        preferredShift: prefDraft.preferredShift.trim(),
+        jobType: prefDraft.jobType.trim(),
+        employmentType: prefDraft.employmentType.trim(),
+      },
+      'Career preferences saved!'
+    );
+  };
+
+  const handleSaveBasic = (e: FormEvent) => {
+    e.preventDefault();
+    void saveSection(
+      {
+        totalExperience: basicDraft.totalExperience.trim(),
+        location: basicDraft.location.trim(),
+        currentSalary: basicDraft.currentSalary.trim(),
+        noticePeriod: basicDraft.noticePeriod.trim(),
+        phone: basicDraft.phone.trim(),
+      },
+      'Basic details saved!'
+    );
+  };
+
+  const addDraftSkill = () => {
+    const clean = skillInput.trim();
+    if (!clean) return;
+    if (skillsDraft.some((s) => s.toLowerCase() === clean.toLowerCase())) {
+      setSkillInput('');
+      return;
+    }
+    setSkillsDraft((prev) => [...prev, clean]);
+    setSkillInput('');
+  };
+
+  const handleSkillKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      addDraftSkill();
+    }
+  };
+
+  const handleSaveSkills = (e: FormEvent) => {
+    e.preventDefault();
+    void saveSection({ skills: skillsDraft }, 'Skills updated!');
+  };
+
+  const handleSaveExp = (e: FormEvent) => {
+    e.preventDefault();
+    if (!expDraft.role.trim() || !expDraft.company.trim()) {
+      showToast('Please enter both role and company.', 'error');
+      return;
+    }
+    const cleanItem: ExperienceItem = {
+      id: editingExpId ?? (expDraft.id || `exp-${Date.now()}`),
+      role: expDraft.role.trim(),
+      company: expDraft.company.trim(),
+      duration: expDraft.duration.trim() || 'Present',
+      summary: expDraft.summary.trim(),
+    };
+    const nextList = editingExpId
+      ? profile.experience.map((item) =>
+          item.id === editingExpId ? cleanItem : item
+        )
+      : [...profile.experience, cleanItem];
+    void saveSection(
+      { experience: nextList },
+      editingExpId ? 'Experience updated!' : 'Experience added!'
+    );
+  };
+
+  const handleDeleteExp = (id: string) => {
+    const nextList = profile.experience.filter((item) => item.id !== id);
+    void saveSection({ experience: nextList }, 'Experience removed.');
+  };
+
+  const handleSaveEdu = (e: FormEvent) => {
+    e.preventDefault();
+    if (!eduDraft.degree.trim() || !eduDraft.institution.trim()) {
+      showToast('Please enter both degree and institution.', 'error');
+      return;
+    }
+    const cleanItem: EducationItem = {
+      id: editingEduId ?? (eduDraft.id || `edu-${Date.now()}`),
+      degree: eduDraft.degree.trim(),
+      institution: eduDraft.institution.trim(),
+      year: eduDraft.year.trim() || 'Present',
+    };
+    const nextList = editingEduId
+      ? profile.education.map((item) =>
+          item.id === editingEduId ? cleanItem : item
+        )
+      : [...profile.education, cleanItem];
+    void saveSection(
+      { education: nextList },
+      editingEduId ? 'Education updated!' : 'Education added!'
+    );
+  };
+
+  const handleDeleteEdu = (id: string) => {
+    const nextList = profile.education.filter((item) => item.id !== id);
+    void saveSection({ education: nextList }, 'Education removed.');
+  };
+
+  const handleSaveLinks = (e: FormEvent) => {
+    e.preventDefault();
+    void saveSection(
+      {
+        links: {
+          github: linksDraft.github.trim(),
+          linkedin: linksDraft.linkedin.trim(),
+          portfolio: linksDraft.portfolio.trim(),
+        },
+      },
+      'Social links updated!'
+    );
+  };
+
+  if (profileLoading && !profile.name && !user?.name) {
     return (
       <main className="mx-auto flex w-full max-w-5xl flex-1 items-center justify-center px-4 py-16">
         <div className="flex flex-col items-center gap-2 text-center">
           <Loader2 className="h-7 w-7 animate-spin text-[#F25C19]" />
-          <p className="text-xs font-semibold text-slate-500">
+          <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             Loading profile...
           </p>
         </div>
@@ -284,689 +525,1278 @@ export function ProfilePage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 pb-16 sm:px-8 animate-fade-up">
+    <main className="mx-auto w-full max-w-5xl flex-1 space-y-4 px-4 py-5 pb-24 sm:px-6 md:space-y-6 md:px-8 md:py-8 md:pb-16 animate-fade-up">
       {profileError && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
           <span>{profileError}</span>
           <button
             type="button"
             onClick={() => void fetchProfile()}
-            className="cursor-pointer rounded-lg border border-rose-200 bg-white px-3 py-1 text-[#0E2239]"
+            className="cursor-pointer rounded-lg border border-rose-200 bg-white px-3 py-1 text-[#0E2239] dark:border-rose-500/30 dark:bg-[#161b26] dark:text-slate-100"
           >
             Retry
           </button>
         </div>
       )}
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Profile Header Card */}
-        <section className="mh-card rounded-3xl p-6 sm:p-8">
-          <div className="flex flex-col items-start justify-between gap-6 sm:flex-row sm:items-center">
-            <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">
-              {/* Avatar Upload */}
-              <div className="relative">
-                {form.photoUrl ? (
-                  <img
-                    src={resolveApiUrl(form.photoUrl)}
-                    alt={form.name}
-                    className="h-20 w-20 rounded-full border-2 border-[#DCE8F2] object-cover"
-                  />
-                ) : (
-                  <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#0E2239] font-display text-xl font-extrabold text-white">
-                    {getInitials(form.name || 'MH')}
-                  </div>
-                )}
 
-                <button
-                  type="button"
-                  disabled={uploadingPhoto}
-                  onClick={() => photoInputRef.current?.click()}
-                  aria-label="Upload profile photo"
-                  className="btn-orange absolute -right-1 -bottom-1 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-white shadow-sm disabled:opacity-60"
-                >
-                  {uploadingPhoto ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Camera className="h-3.5 w-3.5" />
-                  )}
-                </button>
-                <input
-                  ref={photoInputRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePhotoChange}
-                  className="hidden"
-                />
-              </div>
+      {/* A. Centered Profile Hero Header */}
+      <section className={`${CARD_CLASS} relative overflow-hidden p-5 sm:p-8`}>
+        {/* Top Row: Profile Strength pill (left) + Edit Pencil (right) */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 dark:border-[#262e3d] dark:bg-[#0f141c]">
+            <MatchRing score={completionScore} />
+            <span className="text-[11px] font-bold text-[#0E2239] dark:text-slate-200">
+              Complete
+            </span>
+          </div>
 
-              <div>
-                <h1 className="font-display text-2xl font-extrabold text-[#0E2239]">
-                  {form.name || 'Your Profile'}
-                </h1>
-                <p className="mt-0.5 text-sm font-medium text-slate-600">
-                  {form.headline || 'Add a crisp professional headline'}
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                  {form.location && (
-                    <span className="inline-flex items-center gap-1">
-                      <MapPin className="h-3.5 w-3.5 text-[#F25C19]" />
-                      {form.location}
-                    </span>
-                  )}
-                  {form.phone && (
-                    <span className="inline-flex items-center gap-1">
-                      <Phone className="h-3.5 w-3.5 text-[#0E2239]" />
-                      {form.phone}
-                    </span>
-                  )}
-                </div>
+          <button
+            type="button"
+            onClick={openHeroModal}
+            aria-label="Edit profile header"
+            className={EDIT_BTN_CLASS}
+          >
+            <Pencil className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Centered Avatar + Identity */}
+        <div className="mt-2 flex flex-col items-center text-center sm:mt-0">
+          <div className="relative">
+            {showPhoto ? (
+              <img
+                src={resolvedPhoto}
+                alt={displayName}
+                onError={() => setFailedPhotoUrl(resolvedPhoto)}
+                className="h-20 w-20 rounded-full object-cover ring-4 ring-slate-100 sm:h-24 sm:w-24 dark:ring-[#262e3d]"
+              />
+            ) : (
+              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#0E2239] font-display text-2xl font-extrabold text-white ring-4 ring-slate-100 sm:h-24 sm:w-24 sm:text-3xl dark:bg-[#F25C19] dark:ring-[#262e3d]">
+                {getInitials(displayName)}
               </div>
+            )}
+
+            <button
+              type="button"
+              disabled={uploadingPhoto}
+              onClick={() => photoInputRef.current?.click()}
+              aria-label="Change profile photo"
+              className="btn-orange absolute -right-0.5 -bottom-0.5 flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border-2 border-white shadow-sm transition active:scale-95 disabled:opacity-60 dark:border-[#161b26]"
+            >
+              {uploadingPhoto ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Camera className="h-3.5 w-3.5" />
+              )}
+            </button>
+            <input
+              ref={photoInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={(e) => void handlePhotoChange(e)}
+              className="hidden"
+            />
+          </div>
+
+          <h1 className="mt-3.5 font-display text-xl font-extrabold text-[#0E2239] sm:text-2xl dark:text-white">
+            {displayName}
+          </h1>
+          <p className="mt-0.5 text-sm font-medium text-slate-600 dark:text-slate-300">
+            {roleCompanyLine}
+          </p>
+          <p className="mt-1.5 line-clamp-2 max-w-xl text-xs leading-relaxed text-slate-500 sm:text-sm dark:text-slate-400">
+            {summaryLine}
+          </p>
+        </div>
+
+        {/* Pro Upgrade Banner */}
+        <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50 via-amber-50/70 to-orange-50/60 px-4 py-3.5 sm:mt-6 sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-amber-500/30 dark:from-amber-500/15 dark:via-amber-500/10 dark:to-orange-500/10">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400/25 text-amber-600 dark:bg-amber-400/20 dark:text-amber-300">
+              <Crown className="h-5 w-5" />
+            </span>
+            <p className="text-sm font-semibold text-[#0E2239] dark:text-amber-100">
+              Power up with AI enhanced profile
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPlansModalOpen(true)}
+            className="font-nav inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-5 text-xs font-bold text-white shadow-sm transition hover:from-amber-600 hover:to-orange-600 active:scale-[0.98]"
+          >
+            Become a Pro
+          </button>
+        </div>
+      </section>
+
+      {/* Main Cards Grid: Exact mobile sequence (Performance → Preferences → Basic details), balanced PC layout */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:gap-5">
+        {/* B. Card 1 — Here's how your profile is performing */}
+        <section className={`${CARD_CLASS} order-1 md:col-span-5`}>
+          <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
+            Here&apos;s how your profile is performing
+          </h2>
+
+          <div className="mt-4 flex items-start gap-3.5">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-amber-200 bg-amber-50 font-display text-lg font-extrabold text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
+              {totalRecruiterActions}
             </div>
-
-            {/* Completion Ring + Save CTA */}
-            <div className="flex w-full items-center justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 sm:w-auto">
-              <div className="flex items-center gap-3">
-                <MatchRing score={completionScore} />
-                <div>
-                  <p className="font-display text-xs font-bold text-[#0E2239]">
-                    Profile Strength
-                  </p>
-                  <p className="text-[11px] text-slate-500">
-                    {completionScore >= 80 ? 'Recruiter Ready' : 'Keep adding details'}
-                  </p>
-                </div>
-              </div>
-
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-bold text-[#0E2239] dark:text-white">
+                Recruiter actions
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {recruiterStats.invitesSent} Invites sent,{' '}
+                {recruiterStats.resumeDownloads} Resume downloaded,{' '}
+                {recruiterStats.profileBookmarked} Profile bookmarked
+              </p>
               <button
-                type="submit"
-                disabled={saving}
-                className="btn-orange font-nav inline-flex cursor-pointer items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-semibold shadow-sm disabled:opacity-60"
+                type="button"
+                onClick={() => setActiveModal('performance')}
+                className="mt-2 inline-flex cursor-pointer items-center text-xs font-bold text-sky-600 transition hover:underline dark:text-sky-400"
               >
-                {saving ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Save className="h-3.5 w-3.5" />
-                )}
-                <span>{saving ? 'Saving...' : 'Save Changes'}</span>
+                View details
               </button>
             </div>
           </div>
         </section>
 
-        {/* Personal Info & Bio */}
-        <section className="mh-card rounded-3xl p-6 sm:p-8">
-          <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-            Personal Information &amp; Bio
-          </h2>
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="profile-name"
-                className="mb-1.5 block text-xs font-semibold text-[#0E2239]"
-              >
-                Full Name
-              </label>
-              <input
-                id="profile-name"
-                type="text"
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none"
-              />
-            </div>
+        {/* C. Card 2 — Your career preferences */}
+        <section
+          className={`${CARD_CLASS} order-2 md:order-3 md:col-span-12`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
+              Your career preferences
+            </h2>
+            <button
+              type="button"
+              onClick={openPreferencesModal}
+              aria-label="Edit career preferences"
+              className={EDIT_BTN_CLASS}
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          </div>
 
-            <div>
-              <label
-                htmlFor="profile-phone"
-                className="mb-1.5 block text-xs font-semibold text-[#0E2239]"
-              >
-                Phone Number
-              </label>
-              <input
-                id="profile-phone"
-                type="tel"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                placeholder="+91 98765 43210"
-                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none"
-              />
+          <div className="mt-4 grid grid-cols-2 gap-4 lg:grid-cols-3 lg:gap-5">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Preferred location
+              </p>
+              <p className="mt-1 truncate text-sm font-semibold text-[#0E2239] dark:text-slate-100">
+                {profile.preferredLocations?.length
+                  ? profile.preferredLocations.join(', ')
+                  : 'Not set'}
+              </p>
             </div>
-
-            <div>
-              <label
-                htmlFor="profile-location"
-                className="mb-1.5 block text-xs font-semibold text-[#0E2239]"
-              >
-                Location
-              </label>
-              <input
-                id="profile-location"
-                type="text"
-                value={form.location}
-                onChange={(e) => setForm({ ...form, location: e.target.value })}
-                placeholder="e.g., Mumbai, Maharashtra"
-                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none"
-              />
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Preferred role
+              </p>
+              <p className="mt-1 truncate text-sm font-semibold text-[#0E2239] dark:text-slate-100">
+                {profile.preferredRole || 'Not set'}
+              </p>
             </div>
-
-            <div>
-              <label
-                htmlFor="profile-headline"
-                className="mb-1.5 block text-xs font-semibold text-[#0E2239]"
-              >
-                Headline
-              </label>
-              <input
-                id="profile-headline"
-                type="text"
-                value={form.headline}
-                onChange={(e) => setForm({ ...form, headline: e.target.value })}
-                placeholder="e.g., Full Stack Developer · React & Node.js"
-                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none"
-              />
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Preferred salary
+              </p>
+              <p className="mt-1 truncate text-sm font-semibold text-[#0E2239] dark:text-slate-100">
+                {profile.preferredSalary
+                  ? formatInrSalary(profile.preferredSalary)
+                  : 'Not set'}
+              </p>
             </div>
-
-            <div className="sm:col-span-2">
-              <label
-                htmlFor="profile-bio"
-                className="mb-1.5 block text-xs font-semibold text-[#0E2239]"
-              >
-                About / Bio
-              </label>
-              <textarea
-                id="profile-bio"
-                rows={3}
-                value={form.bio}
-                onChange={(e) => setForm({ ...form, bio: e.target.value })}
-                placeholder="Summarize your experience, key achievements, and target roles..."
-                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none"
-              />
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Preferred shift
+              </p>
+              <p className="mt-1 truncate text-sm font-semibold text-[#0E2239] dark:text-slate-100">
+                {profile.preferredShift || 'Not set'}
+              </p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Job type
+              </p>
+              <p className="mt-1 truncate text-sm font-semibold text-[#0E2239] dark:text-slate-100">
+                {profile.jobType || 'Not set'}
+              </p>
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                Employment type
+              </p>
+              <p className="mt-1 truncate text-sm font-semibold text-[#0E2239] dark:text-slate-100">
+                {profile.employmentType || 'Not set'}
+              </p>
             </div>
           </div>
         </section>
 
-        {/* Skills */}
-        <section className="mh-card rounded-3xl p-6 sm:p-8">
-          <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-            Skills
-          </h2>
-          <p className="mt-1 text-xs text-slate-500">
-            Add technical and domain skills to improve your job match scores
-          </p>
+        {/* D. Card 3 — Basic details */}
+        <section
+          className={`${CARD_CLASS} order-3 md:order-2 md:col-span-7`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
+              Basic details
+            </h2>
+            <button
+              type="button"
+              onClick={openBasicModal}
+              aria-label="Edit basic details"
+              className={EDIT_BTN_CLASS}
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          </div>
 
-          <div className="mt-4 flex gap-2">
+          <ul className="mt-3 space-y-3 sm:grid sm:grid-cols-2 sm:gap-3 sm:space-y-0">
+            <li className="flex items-center gap-3 text-sm text-[#0E2239] dark:text-slate-200">
+              <Briefcase className="h-4 w-4 shrink-0 text-slate-400" />
+              <span className="truncate">
+                {profile.totalExperience || 'Add total experience'}
+              </span>
+            </li>
+            <li className="flex items-center gap-3 text-sm text-[#0E2239] dark:text-slate-200">
+              <MapPin className="h-4 w-4 shrink-0 text-slate-400" />
+              <span className="truncate">
+                {profile.location || 'Add current city'}
+              </span>
+            </li>
+            <li className="flex items-center gap-3 text-sm text-[#0E2239] dark:text-slate-200">
+              <IndianRupee className="h-4 w-4 shrink-0 text-slate-400" />
+              <span className="truncate">
+                {profile.currentSalary
+                  ? formatInrSalary(profile.currentSalary)
+                  : 'Add current salary'}
+              </span>
+            </li>
+            <li className="flex items-center gap-3 text-sm text-[#0E2239] dark:text-slate-200">
+              <Calendar className="h-4 w-4 shrink-0 text-slate-400" />
+              <span className="truncate">
+                {profile.noticePeriod || 'Add notice period'}
+              </span>
+            </li>
+            <li className="flex items-center gap-3 text-sm text-[#0E2239] dark:text-slate-200">
+              <Phone className="h-4 w-4 shrink-0 text-slate-400" />
+              <span className="truncate">
+                {profile.phone || 'Add phone number'}
+              </span>
+            </li>
+            {user?.email && (
+              <li className="flex items-center gap-3 text-sm text-[#0E2239] dark:text-slate-200">
+                <Mail className="h-4 w-4 shrink-0 text-slate-400" />
+                <span className="truncate">{user.email}</span>
+              </li>
+            )}
+          </ul>
+        </section>
+
+        {/* E. Skills */}
+        <section className={`${CARD_CLASS} order-4 md:col-span-6`}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
+              Skills
+            </h2>
+            <button
+              type="button"
+              onClick={openSkillsModal}
+              aria-label="Edit skills"
+              className={EDIT_BTN_CLASS}
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          </div>
+
+          {profile.skills.length === 0 ? (
+            <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+              No skills added yet. Tap the pencil icon to add skills.
+            </p>
+          ) : (
+            <div className="mt-3.5 flex flex-wrap gap-2">
+              {profile.skills.map((skill) => (
+                <span
+                  key={skill}
+                  className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-[#0E2239] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200"
+                >
+                  {skill}
+                </span>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* E. Social Links */}
+        <section className={`${CARD_CLASS} order-5 md:col-span-6`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Globe className="h-4 w-4 text-[#F25C19]" />
+              <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
+                Social Links
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={openLinksModal}
+              aria-label="Edit social links"
+              className={EDIT_BTN_CLASS}
+            >
+              <Pencil className="h-4 w-4" />
+            </button>
+          </div>
+
+          <ul className="mt-3 space-y-2.5 text-sm">
+            {[
+              { label: 'GitHub', value: profile.links.github },
+              { label: 'LinkedIn', value: profile.links.linkedin },
+              { label: 'Portfolio', value: profile.links.portfolio },
+            ].map((row) => (
+              <li
+                key={row.label}
+                className="flex items-center justify-between gap-3"
+              >
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  {row.label}
+                </span>
+                {row.value ? (
+                  <a
+                    href={row.value}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-w-0 items-center gap-1 text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
+                  >
+                    <span className="truncate">{row.value}</span>
+                    <ExternalLink className="h-3 w-3 shrink-0" />
+                  </a>
+                ) : (
+                  <span className="text-xs text-slate-400 dark:text-slate-500">
+                    Not added
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {/* E. Resume Upload (Seekers Only) */}
+        {user?.role === 'seeker' && (
+          <section className={`${CARD_CLASS} order-6 md:col-span-12`}>
+            <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
+              Resume / CV
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Upload PDF or Word document (max 2 MB, private access only)
+            </p>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDraggingResume(true);
+                }}
+                onDragLeave={() => setDraggingResume(false)}
+                onDrop={handleResumeDrop}
+                onClick={() => resumeInputRef.current?.click()}
+                className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center transition ${
+                  draggingResume
+                    ? 'border-[#F25C19] bg-[#F25C19]/5'
+                    : 'border-slate-300 bg-slate-50 hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c]'
+                }`}
+              >
+                <UploadCloud className="h-7 w-7 text-[#F25C19]" />
+                <p className="mt-2 text-xs font-semibold text-[#0E2239] dark:text-slate-200">
+                  {uploadingResume ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#F25C19]" />
+                      Uploading resume...
+                    </span>
+                  ) : (
+                    <>
+                      Tap or drag to upload resume, or{' '}
+                      <span className="text-[#F25C19] underline">browse</span>
+                    </>
+                  )}
+                </p>
+                <p className="mt-1 text-[11px] text-slate-400">
+                  PDF, DOC, DOCX up to 2 MB
+                </p>
+                <input
+                  ref={resumeInputRef}
+                  type="file"
+                  accept=".pdf,.doc,.docx,application/pdf"
+                  onChange={(e) => void handleResumeFile(e.target.files?.[0])}
+                  className="hidden"
+                />
+              </div>
+
+              {profile.resumeName ? (
+                <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-[#262e3d] dark:bg-[#0f141c]">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#0E2239] shadow-xs dark:bg-[#161b26] dark:text-[#F25C19]">
+                      <FileText className="h-5 w-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-[#0E2239] dark:text-slate-100">
+                        {profile.resumeName}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {profile.resumeSize || 'Uploaded'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {profile.hasResume && user?.id && (
+                      <a
+                        href={resolveApiUrl(`/api/profile/resumes/${user.id}`)}
+                        aria-label="Download resume"
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#161b26] dark:text-slate-200"
+                      >
+                        <Download className="h-3.5 w-3.5" />
+                        <span>Download</span>
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await removeResume();
+                        } catch (err) {
+                          showToast(
+                            err instanceof Error
+                              ? err.message
+                              : 'Failed to remove resume.',
+                            'error'
+                          );
+                        }
+                      }}
+                      aria-label="Remove resume"
+                      className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-5 text-center dark:border-[#262e3d] dark:bg-[#0f141c]/50">
+                  <FileText className="h-6 w-6 text-slate-300 dark:text-slate-600" />
+                  <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    No resume uploaded yet
+                  </p>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {/* E. Experience */}
+        <section className={`${CARD_CLASS} order-7 md:col-span-6`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Briefcase className="h-4 w-4 text-[#F25C19]" />
+              <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
+                Experience
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => openExpModal()}
+              className="font-nav inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200"
+            >
+              <Plus className="h-3.5 w-3.5 text-[#F25C19]" />
+              <span>Add</span>
+            </button>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {profile.experience.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                No experience added yet.
+              </p>
+            ) : (
+              profile.experience.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-[#262e3d] dark:bg-[#0f141c]"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-display text-sm font-bold text-[#0E2239] dark:text-white">
+                        {item.role}
+                      </p>
+                      <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        {item.company} · {item.duration}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openExpModal(item)}
+                        aria-label={`Edit ${item.role}`}
+                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-sky-600 hover:bg-sky-50 dark:text-sky-400 dark:hover:bg-sky-500/10"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteExp(item.id)}
+                        aria-label={`Delete ${item.role}`}
+                        className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                  {item.summary && (
+                    <p className="mt-2 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                      {item.summary}
+                    </p>
+                  )}
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+
+        {/* E. Education */}
+        <section className={`${CARD_CLASS} order-8 md:col-span-6`}>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <GraduationCap className="h-4 w-4 text-[#F25C19]" />
+              <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
+                Education
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => openEduModal()}
+              className="font-nav inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200"
+            >
+              <Plus className="h-3.5 w-3.5 text-[#F25C19]" />
+              <span>Add</span>
+            </button>
+          </div>
+
+          <div className="mt-4 space-y-3">
+            {profile.education.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                No education added yet.
+              </p>
+            ) : (
+              profile.education.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-start justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-[#262e3d] dark:bg-[#0f141c]"
+                >
+                  <div className="min-w-0">
+                    <p className="font-display text-sm font-bold text-[#0E2239] dark:text-white">
+                      {item.degree}
+                    </p>
+                    <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                      {item.institution} · {item.year}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openEduModal(item)}
+                      aria-label={`Edit ${item.degree}`}
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-sky-600 hover:bg-sky-50 dark:text-sky-400 dark:hover:bg-sky-500/10"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteEdu(item.id)}
+                      aria-label={`Delete ${item.degree}`}
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* Modals */}
+      <ProfileEditModal
+        open={activeModal === 'hero'}
+        title="Edit Profile Header"
+        subtitle="Update your name, role, company, photo, and short summary"
+        saving={saving}
+        onClose={() => setActiveModal(null)}
+        onSubmit={handleSaveHero}
+      >
+        <div className="space-y-4">
+          <div className="flex items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-[#262e3d] dark:bg-[#0f141c]">
+            {showPhoto ? (
+              <img
+                src={resolvedPhoto}
+                alt={displayName}
+                className="h-14 w-14 rounded-full object-cover"
+              />
+            ) : (
+              <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#0E2239] font-display text-base font-extrabold text-white dark:bg-[#F25C19]">
+                {getInitials(heroDraft.name || displayName)}
+              </div>
+            )}
+            <button
+              type="button"
+              disabled={uploadingPhoto}
+              onClick={() => photoInputRef.current?.click()}
+              className="font-nav inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] disabled:opacity-60 dark:border-[#262e3d] dark:bg-[#161b26] dark:text-slate-100"
+            >
+              <Camera className="h-3.5 w-3.5 text-[#F25C19]" />
+              <span>{uploadingPhoto ? 'Uploading...' : 'Change photo'}</span>
+            </button>
+          </div>
+          <div>
+            <label htmlFor="hero-name" className={LABEL_CLASS}>
+              Full Name
+            </label>
+            <input
+              id="hero-name"
+              type="text"
+              required
+              value={heroDraft.name}
+              onChange={(e) =>
+                setHeroDraft((p) => ({ ...p, name: e.target.value }))
+              }
+              className={INPUT_CLASS}
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="hero-role" className={LABEL_CLASS}>
+                Current Designation
+              </label>
+              <input
+                id="hero-role"
+                type="text"
+                value={heroDraft.currentRole}
+                onChange={(e) =>
+                  setHeroDraft((p) => ({ ...p, currentRole: e.target.value }))
+                }
+                placeholder="e.g., Full Stack Developer"
+                className={INPUT_CLASS}
+              />
+            </div>
+            <div>
+              <label htmlFor="hero-company" className={LABEL_CLASS}>
+                Current Company
+              </label>
+              <input
+                id="hero-company"
+                type="text"
+                value={heroDraft.currentCompany}
+                onChange={(e) =>
+                  setHeroDraft((p) => ({
+                    ...p,
+                    currentCompany: e.target.value,
+                  }))
+                }
+                placeholder="e.g., MileHunt Tech"
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="hero-summary" className={LABEL_CLASS}>
+              Short Summary / Bio
+            </label>
+            <textarea
+              id="hero-summary"
+              rows={3}
+              maxLength={600}
+              value={heroDraft.summary}
+              onChange={(e) =>
+                setHeroDraft((p) => ({ ...p, summary: e.target.value }))
+              }
+              placeholder="Summarize your skills, experience, and target roles..."
+              className={INPUT_CLASS}
+            />
+          </div>
+        </div>
+      </ProfileEditModal>
+
+      <ProfileEditModal
+        open={activeModal === 'performance'}
+        title="Recruiter Actions"
+        subtitle="Real activity recorded on your MileHunt account"
+        hideFooter
+        onClose={() => setActiveModal(null)}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-2.5">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center dark:border-[#262e3d] dark:bg-[#0f141c]">
+              <p className="font-display text-xl font-extrabold text-[#0E2239] dark:text-white">
+                {recruiterStats.invitesSent}
+              </p>
+              <p className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                Invites sent
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center dark:border-[#262e3d] dark:bg-[#0f141c]">
+              <p className="font-display text-xl font-extrabold text-[#0E2239] dark:text-white">
+                {recruiterStats.resumeDownloads}
+              </p>
+              <p className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                Resume downloads
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center dark:border-[#262e3d] dark:bg-[#0f141c]">
+              <p className="font-display text-xl font-extrabold text-[#0E2239] dark:text-white">
+                {recruiterStats.profileBookmarked}
+              </p>
+              <p className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                Bookmarked
+              </p>
+            </div>
+          </div>
+
+          {recruiterActivity.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center dark:border-[#262e3d] dark:bg-[#0f141c]">
+              <p className="font-display text-sm font-bold text-[#0E2239] dark:text-white">
+                No recruiter activity yet
+              </p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Keep your profile and resume updated so hiring teams can reach
+                out directly.
+              </p>
+            </div>
+          ) : (
+            <ul className="space-y-2">
+              {recruiterActivity.map((item) => (
+                <li
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-[#262e3d] dark:bg-[#0f141c]"
+                >
+                  <div className="flex min-w-0 items-center gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                      {item.type === 'bookmark' ? (
+                        <Bookmark className="h-4 w-4" />
+                      ) : (
+                        <MessageCircle className="h-4 w-4" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-[#0E2239] dark:text-white">
+                        {item.title}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        {item.subtitle}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="shrink-0 text-[10px] font-medium text-slate-400">
+                    {item.date}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <div className="grid grid-cols-2 gap-2.5 pt-1">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveModal(null);
+                navigate('/messages');
+              }}
+              className="btn-orange font-nav inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span>Open Chat</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveModal(null);
+                navigate(
+                  user?.role === 'recruiter'
+                    ? '/recruiter'
+                    : user?.role === 'admin'
+                      ? '/admin'
+                      : '/applications'
+                );
+              }}
+              className="font-nav inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-[#0E2239] dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-200"
+            >
+              <Send className="h-3.5 w-3.5 text-[#F25C19]" />
+              <span>
+                {user?.role === 'recruiter'
+                  ? 'Dashboard'
+                  : user?.role === 'admin'
+                    ? 'Admin'
+                    : 'Applications'}
+              </span>
+            </button>
+          </div>
+        </div>
+      </ProfileEditModal>
+
+      <ProfileEditModal
+        open={activeModal === 'preferences'}
+        title="Your career preferences"
+        subtitle="Help recruiters match you with the right opportunities"
+        saving={saving}
+        onClose={() => setActiveModal(null)}
+        onSubmit={handleSavePreferences}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <label htmlFor="pref-locations" className={LABEL_CLASS}>
+              Preferred location(s) (comma-separated)
+            </label>
+            <input
+              id="pref-locations"
+              type="text"
+              value={prefDraft.preferredLocationsText}
+              onChange={(e) =>
+                setPrefDraft((p) => ({
+                  ...p,
+                  preferredLocationsText: e.target.value,
+                }))
+              }
+              placeholder="e.g., Mumbai, Bengaluru, Remote"
+              className={INPUT_CLASS}
+            />
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="pref-role" className={LABEL_CLASS}>
+              Preferred role
+            </label>
+            <input
+              id="pref-role"
+              type="text"
+              value={prefDraft.preferredRole}
+              onChange={(e) =>
+                setPrefDraft((p) => ({ ...p, preferredRole: e.target.value }))
+              }
+              placeholder="e.g., Frontend Engineer"
+              className={INPUT_CLASS}
+            />
+          </div>
+          <div>
+            <label htmlFor="pref-salary" className={LABEL_CLASS}>
+              Preferred salary (INR)
+            </label>
+            <input
+              id="pref-salary"
+              type="text"
+              value={prefDraft.preferredSalary}
+              onChange={(e) =>
+                setPrefDraft((p) => ({ ...p, preferredSalary: e.target.value }))
+              }
+              placeholder="e.g., 1800000"
+              className={INPUT_CLASS}
+            />
+          </div>
+          <div>
+            <label htmlFor="pref-shift" className={LABEL_CLASS}>
+              Preferred shift
+            </label>
+            <select
+              id="pref-shift"
+              value={prefDraft.preferredShift}
+              onChange={(e) =>
+                setPrefDraft((p) => ({ ...p, preferredShift: e.target.value }))
+              }
+              className={INPUT_CLASS}
+            >
+              <option value="">Select shift</option>
+              <option value="Flexible">Flexible</option>
+              <option value="Day">Day</option>
+              <option value="Night">Night</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="pref-jobtype" className={LABEL_CLASS}>
+              Job type
+            </label>
+            <select
+              id="pref-jobtype"
+              value={prefDraft.jobType}
+              onChange={(e) =>
+                setPrefDraft((p) => ({ ...p, jobType: e.target.value }))
+              }
+              className={INPUT_CLASS}
+            >
+              <option value="">Select job type</option>
+              <option value="Permanent">Permanent</option>
+              <option value="Contract">Contract</option>
+              <option value="Internship">Internship</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="pref-emptype" className={LABEL_CLASS}>
+              Employment type
+            </label>
+            <select
+              id="pref-emptype"
+              value={prefDraft.employmentType}
+              onChange={(e) =>
+                setPrefDraft((p) => ({ ...p, employmentType: e.target.value }))
+              }
+              className={INPUT_CLASS}
+            >
+              <option value="">Select employment type</option>
+              <option value="Full Time">Full Time</option>
+              <option value="Part Time">Part Time</option>
+            </select>
+          </div>
+        </div>
+      </ProfileEditModal>
+
+      <ProfileEditModal
+        open={activeModal === 'basic'}
+        title="Edit basic details"
+        saving={saving}
+        onClose={() => setActiveModal(null)}
+        onSubmit={handleSaveBasic}
+      >
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="basic-exp" className={LABEL_CLASS}>
+              Total experience
+            </label>
+            <input
+              id="basic-exp"
+              type="text"
+              value={basicDraft.totalExperience}
+              onChange={(e) =>
+                setBasicDraft((p) => ({
+                  ...p,
+                  totalExperience: e.target.value,
+                }))
+              }
+              placeholder="e.g., Fresher or 3 Years"
+              className={INPUT_CLASS}
+            />
+          </div>
+          <div>
+            <label htmlFor="basic-city" className={LABEL_CLASS}>
+              Current city / location
+            </label>
+            <input
+              id="basic-city"
+              type="text"
+              value={basicDraft.location}
+              onChange={(e) =>
+                setBasicDraft((p) => ({ ...p, location: e.target.value }))
+              }
+              placeholder="e.g., Mumbai, Maharashtra"
+              className={INPUT_CLASS}
+            />
+          </div>
+          <div>
+            <label htmlFor="basic-salary" className={LABEL_CLASS}>
+              Current salary (INR)
+            </label>
+            <input
+              id="basic-salary"
+              type="text"
+              value={basicDraft.currentSalary}
+              onChange={(e) =>
+                setBasicDraft((p) => ({ ...p, currentSalary: e.target.value }))
+              }
+              placeholder="e.g., 1200000"
+              className={INPUT_CLASS}
+            />
+          </div>
+          <div>
+            <label htmlFor="basic-notice" className={LABEL_CLASS}>
+              Notice period
+            </label>
+            <select
+              id="basic-notice"
+              value={basicDraft.noticePeriod}
+              onChange={(e) =>
+                setBasicDraft((p) => ({ ...p, noticePeriod: e.target.value }))
+              }
+              className={INPUT_CLASS}
+            >
+              <option value="">Select notice period</option>
+              <option value="Immediate Joiner">Immediate Joiner</option>
+              <option value="15 Days">15 Days</option>
+              <option value="1 Month">1 Month</option>
+              <option value="2 Months">2 Months</option>
+              <option value="3 months notice period">
+                3 months notice period
+              </option>
+            </select>
+          </div>
+          <div className="sm:col-span-2">
+            <label htmlFor="basic-phone" className={LABEL_CLASS}>
+              Phone number
+            </label>
+            <input
+              id="basic-phone"
+              type="tel"
+              value={basicDraft.phone}
+              onChange={(e) =>
+                setBasicDraft((p) => ({ ...p, phone: e.target.value }))
+              }
+              placeholder="+91 98765 43210"
+              className={INPUT_CLASS}
+            />
+          </div>
+        </div>
+      </ProfileEditModal>
+
+      <ProfileEditModal
+        open={activeModal === 'skills'}
+        title="Edit skills"
+        subtitle="Add technical or domain skills to boost match accuracy"
+        saving={saving}
+        onClose={() => setActiveModal(null)}
+        onSubmit={handleSaveSkills}
+      >
+        <div className="space-y-4">
+          <div className="flex gap-2">
             <input
               type="text"
               value={skillInput}
               onChange={(e) => setSkillInput(e.target.value)}
               onKeyDown={handleSkillKeyDown}
-              placeholder="Type a skill (e.g., Next.js) and press Enter"
-              className="flex-1 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none"
+              placeholder="Type a skill and press Enter"
+              className={INPUT_CLASS}
             />
             <button
               type="button"
-              onClick={addSkill}
-              className="font-nav inline-flex cursor-pointer items-center gap-1 rounded-xl bg-[#0E2239] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#13294B]"
+              onClick={addDraftSkill}
+              className="font-nav inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl bg-[#0E2239] px-4 text-xs font-semibold text-white hover:bg-[#13294B] dark:bg-[#F25C19] dark:hover:bg-[#dc4e10]"
             >
               <Plus className="h-4 w-4" />
               <span>Add</span>
             </button>
           </div>
 
-          <div className="mt-4 flex flex-wrap gap-2">
-            {form.skills.map((skill) => (
-              <span
-                key={skill}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE8F2] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#0E2239]"
-              >
-                <span>{skill}</span>
-                <button
-                  type="button"
-                  onClick={() => removeSkill(skill)}
-                  aria-label={`Remove ${skill}`}
-                  className="cursor-pointer rounded-full text-slate-400 hover:text-rose-600"
+          <div className="flex flex-wrap gap-2">
+            {skillsDraft.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                No skills added yet.
+              </p>
+            ) : (
+              skillsDraft.map((skill) => (
+                <span
+                  key={skill}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1 text-xs font-semibold text-[#0E2239] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200"
                 >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </span>
-            ))}
+                  <span>{skill}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSkillsDraft((prev) => prev.filter((s) => s !== skill))
+                    }
+                    aria-label={`Remove ${skill}`}
+                    className="cursor-pointer rounded-full text-slate-400 hover:text-rose-600"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </span>
+              ))
+            )}
           </div>
-        </section>
-
-        {/* Experience & Education */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          {/* Experience */}
-          <section className="mh-card rounded-3xl p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Briefcase className="h-4 w-4 text-[#F25C19]" />
-                <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-                  Experience
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowExpForm((v) => !v)}
-                className="font-nav inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19]"
-              >
-                <Plus className="h-3.5 w-3.5 text-[#F25C19]" />
-                <span>Add Role</span>
-              </button>
-            </div>
-
-            {showExpForm && (
-              <div className="mt-4 space-y-2.5 rounded-2xl border border-[#DCE8F2] bg-[#F8FAFC] p-4">
-                <input
-                  type="text"
-                  placeholder="Role (e.g., Frontend Developer)"
-                  value={newExp.role}
-                  onChange={(e) => setNewExp({ ...newExp, role: e.target.value })}
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs focus:border-[#F25C19] focus:outline-none"
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    placeholder="Company"
-                    value={newExp.company}
-                    onChange={(e) =>
-                      setNewExp({ ...newExp, company: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs focus:border-[#F25C19] focus:outline-none"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Duration (e.g., 2023–2025)"
-                    value={newExp.duration}
-                    onChange={(e) =>
-                      setNewExp({ ...newExp, duration: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs focus:border-[#F25C19] focus:outline-none"
-                  />
-                </div>
-                <textarea
-                  rows={2}
-                  placeholder="Key impact or responsibilities..."
-                  value={newExp.summary}
-                  onChange={(e) =>
-                    setNewExp({ ...newExp, summary: e.target.value })
-                  }
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs focus:border-[#F25C19] focus:outline-none"
-                />
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowExpForm(false)}
-                    className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-500"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAddExperience}
-                    className="btn-orange cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold"
-                  >
-                    Save Role
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="mt-4 space-y-3">
-              {form.experience.length === 0 ? (
-                <p className="text-xs text-slate-400">
-                  No experience added yet.
-                </p>
-              ) : (
-                form.experience.map((item) => (
-                  <div
-                    key={item.id}
-                    className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-display text-sm font-bold text-[#0E2239]">
-                          {item.role}
-                        </p>
-                        <p className="text-xs font-semibold text-slate-500">
-                          {item.company} · {item.duration}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            experience: prev.experience.filter(
-                              (e) => e.id !== item.id
-                            ),
-                          }))
-                        }
-                        aria-label="Delete experience"
-                        className="cursor-pointer text-slate-400 hover:text-rose-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                    {item.summary && (
-                      <p className="mt-2 text-xs leading-relaxed text-slate-600">
-                        {item.summary}
-                      </p>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
-
-          {/* Education */}
-          <section className="mh-card rounded-3xl p-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <GraduationCap className="h-4 w-4 text-[#F25C19]" />
-                <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-                  Education
-                </h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowEduForm((v) => !v)}
-                className="font-nav inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19]"
-              >
-                <Plus className="h-3.5 w-3.5 text-[#F25C19]" />
-                <span>Add Degree</span>
-              </button>
-            </div>
-
-            {showEduForm && (
-              <div className="mt-4 space-y-2.5 rounded-2xl border border-[#DCE8F2] bg-[#F8FAFC] p-4">
-                <input
-                  type="text"
-                  placeholder="Degree (e.g., B.E. Information Technology)"
-                  value={newEdu.degree}
-                  onChange={(e) => setNewEdu({ ...newEdu, degree: e.target.value })}
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs focus:border-[#F25C19] focus:outline-none"
-                />
-                <div className="grid grid-cols-3 gap-2">
-                  <input
-                    type="text"
-                    placeholder="Institution"
-                    value={newEdu.institution}
-                    onChange={(e) =>
-                      setNewEdu({ ...newEdu, institution: e.target.value })
-                    }
-                    className="col-span-2 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs focus:border-[#F25C19] focus:outline-none"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Year"
-                    value={newEdu.year}
-                    onChange={(e) => setNewEdu({ ...newEdu, year: e.target.value })}
-                    className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-xs focus:border-[#F25C19] focus:outline-none"
-                  />
-                </div>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowEduForm(false)}
-                    className="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-500"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleAddEducation}
-                    className="btn-orange cursor-pointer rounded-lg px-3.5 py-1.5 text-xs font-semibold"
-                  >
-                    Save Degree
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="mt-4 space-y-3">
-              {form.education.length === 0 ? (
-                <p className="text-xs text-slate-400">
-                  No education added yet.
-                </p>
-              ) : (
-                form.education.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-start justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4"
-                  >
-                    <div>
-                      <p className="font-display text-sm font-bold text-[#0E2239]">
-                        {item.degree}
-                      </p>
-                      <p className="text-xs font-semibold text-slate-500">
-                        {item.institution} · Class of {item.year}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setForm((prev) => ({
-                          ...prev,
-                          education: prev.education.filter(
-                            (e) => e.id !== item.id
-                          ),
-                        }))
-                      }
-                      aria-label="Delete education"
-                      className="cursor-pointer text-slate-400 hover:text-rose-600"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          </section>
         </div>
+      </ProfileEditModal>
 
-        {/* Resume Upload (seekers only) + Social Links */}
-        <div
-          className={`grid grid-cols-1 gap-6 ${
-            user?.role === 'seeker' ? 'lg:grid-cols-2' : ''
-          }`}
-        >
-          {user?.role === 'seeker' && (
-          <section className="mh-card rounded-3xl p-6">
-            <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-              Resume / CV
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Upload PDF or Word document (max 2 MB)
-            </p>
-
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setDraggingResume(true);
-              }}
-              onDragLeave={() => setDraggingResume(false)}
-              onDrop={handleResumeDrop}
-              onClick={() => resumeInputRef.current?.click()}
-              className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-6 text-center transition ${
-                draggingResume
-                  ? 'border-[#F25C19] bg-[#F25C19]/[0.05]'
-                  : 'border-[#CBD5E1] bg-[#F8FAFC] hover:border-[#F25C19]'
-              }`}
-            >
-              <UploadCloud className="h-8 w-8 text-[#F25C19]" />
-              <p className="mt-2 text-xs font-semibold text-[#0E2239]">
-                {uploadingResume ? (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#F25C19]" />
-                    Uploading resume...
-                  </span>
-                ) : (
-                  <>
-                    Drag &amp; drop your resume here, or{' '}
-                    <span className="text-[#F25C19] underline">browse</span>
-                  </>
-                )}
-              </p>
-              <p className="mt-1 text-[11px] text-slate-400">
-                PDF, DOC, DOCX up to 2 MB (private access only)
-              </p>
+      <ProfileEditModal
+        open={activeModal === 'experience'}
+        title={editingExpId ? 'Edit experience' : 'Add experience'}
+        saving={saving}
+        onClose={() => setActiveModal(null)}
+        onSubmit={handleSaveExp}
+      >
+        <div className="space-y-3.5">
+          <div>
+            <label htmlFor="exp-role" className={LABEL_CLASS}>
+              Role / Title
+            </label>
+            <input
+              id="exp-role"
+              type="text"
+              required
+              value={expDraft.role}
+              onChange={(e) =>
+                setExpDraft((p) => ({ ...p, role: e.target.value }))
+              }
+              placeholder="e.g., Frontend Developer"
+              className={INPUT_CLASS}
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="exp-company" className={LABEL_CLASS}>
+                Company
+              </label>
               <input
-                ref={resumeInputRef}
-                type="file"
-                accept=".pdf,.doc,.docx,application/pdf"
-                onChange={(e) => void handleResumeFile(e.target.files?.[0])}
-                className="hidden"
+                id="exp-company"
+                type="text"
+                required
+                value={expDraft.company}
+                onChange={(e) =>
+                  setExpDraft((p) => ({ ...p, company: e.target.value }))
+                }
+                placeholder="Company name"
+                className={INPUT_CLASS}
               />
             </div>
-
-            {form.resumeName && (
-              <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-[#DCE8F2] bg-[#DCE8F2]/30 px-4 py-3">
-                <div className="flex min-w-0 items-center gap-3">
-                  <FileText className="h-5 w-5 shrink-0 text-[#0E2239]" />
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-[#0E2239]">
-                      {form.resumeName}
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      {form.resumeSize || 'Ready'}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
-                  {form.hasResume && user?.id && (
-                    <a
-                      href={resolveApiUrl(`/api/profile/resumes/${user.id}`)}
-                      aria-label="Download resume"
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0E2239] hover:text-[#F25C19]"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <span>Download</span>
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await removeResume();
-                        setForm((prev) => ({
-                          ...prev,
-                          resumeName: '',
-                          resumeSize: '',
-                          hasResume: false,
-                        }));
-                      } catch (err) {
-                        showToast(
-                          err instanceof Error
-                            ? err.message
-                            : 'Failed to remove resume.',
-                          'error'
-                        );
-                      }
-                    }}
-                    aria-label="Remove resume"
-                    className="cursor-pointer rounded-lg p-1.5 text-slate-500 hover:bg-white hover:text-rose-600"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            )}
-          </section>
-          )}
-
-          {/* Social Links */}
-          <section className="mh-card rounded-3xl p-6">
-            <div className="flex items-center gap-2">
-              <Globe className="h-4 w-4 text-[#F25C19]" />
-              <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-                Social &amp; Portfolio Links
-              </h2>
+            <div>
+              <label htmlFor="exp-duration" className={LABEL_CLASS}>
+                Duration
+              </label>
+              <input
+                id="exp-duration"
+                type="text"
+                value={expDraft.duration}
+                onChange={(e) =>
+                  setExpDraft((p) => ({ ...p, duration: e.target.value }))
+                }
+                placeholder="e.g., 2023 – Present"
+                className={INPUT_CLASS}
+              />
             </div>
-            <div className="mt-4 space-y-3.5">
-              <div>
-                <label
-                  htmlFor="link-github"
-                  className="mb-1 block text-xs font-semibold text-[#0E2239]"
-                >
-                  GitHub URL
-                </label>
-                <input
-                  id="link-github"
-                  type="url"
-                  value={form.links.github}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      links: { ...form.links, github: e.target.value },
-                    })
-                  }
-                  placeholder="https://github.com/username"
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none"
-                />
-              </div>
+          </div>
+          <div>
+            <label htmlFor="exp-summary" className={LABEL_CLASS}>
+              Key impact / responsibilities
+            </label>
+            <textarea
+              id="exp-summary"
+              rows={3}
+              value={expDraft.summary}
+              onChange={(e) =>
+                setExpDraft((p) => ({ ...p, summary: e.target.value }))
+              }
+              placeholder="Highlight achievements..."
+              className={INPUT_CLASS}
+            />
+          </div>
+        </div>
+      </ProfileEditModal>
 
-              <div>
-                <label
-                  htmlFor="link-linkedin"
-                  className="mb-1 block text-xs font-semibold text-[#0E2239]"
-                >
-                  LinkedIn URL
-                </label>
-                <input
-                  id="link-linkedin"
-                  type="url"
-                  value={form.links.linkedin}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      links: { ...form.links, linkedin: e.target.value },
-                    })
-                  }
-                  placeholder="https://linkedin.com/in/username"
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor="link-portfolio"
-                  className="mb-1 block text-xs font-semibold text-[#0E2239]"
-                >
-                  Portfolio Website
-                </label>
-                <input
-                  id="link-portfolio"
-                  type="url"
-                  value={form.links.portfolio}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      links: { ...form.links, portfolio: e.target.value },
-                    })
-                  }
-                  placeholder="https://yourportfolio.dev"
-                  className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none"
-                />
-              </div>
+      <ProfileEditModal
+        open={activeModal === 'education'}
+        title={editingEduId ? 'Edit education' : 'Add education'}
+        saving={saving}
+        onClose={() => setActiveModal(null)}
+        onSubmit={handleSaveEdu}
+      >
+        <div className="space-y-3.5">
+          <div>
+            <label htmlFor="edu-degree" className={LABEL_CLASS}>
+              Degree / Qualification
+            </label>
+            <input
+              id="edu-degree"
+              type="text"
+              required
+              value={eduDraft.degree}
+              onChange={(e) =>
+                setEduDraft((p) => ({ ...p, degree: e.target.value }))
+              }
+              placeholder="e.g., B.E. Information Technology"
+              className={INPUT_CLASS}
+            />
+          </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="sm:col-span-2">
+              <label htmlFor="edu-inst" className={LABEL_CLASS}>
+                Institution
+              </label>
+              <input
+                id="edu-inst"
+                type="text"
+                required
+                value={eduDraft.institution}
+                onChange={(e) =>
+                  setEduDraft((p) => ({ ...p, institution: e.target.value }))
+                }
+                placeholder="College or university"
+                className={INPUT_CLASS}
+              />
             </div>
-          </section>
+            <div>
+              <label htmlFor="edu-year" className={LABEL_CLASS}>
+                Year
+              </label>
+              <input
+                id="edu-year"
+                type="text"
+                value={eduDraft.year}
+                onChange={(e) =>
+                  setEduDraft((p) => ({ ...p, year: e.target.value }))
+                }
+                placeholder="e.g., 2025"
+                className={INPUT_CLASS}
+              />
+            </div>
+          </div>
         </div>
+      </ProfileEditModal>
 
-        {/* Bottom Save Bar */}
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={saving}
-            className="btn-orange font-nav inline-flex cursor-pointer items-center gap-2 rounded-2xl px-6 py-3 text-sm font-semibold shadow-md shadow-[#F25C19]/20 disabled:opacity-60"
-          >
-            {saving ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="h-4 w-4" />
-            )}
-            <span>{saving ? 'Saving...' : 'Save Profile Changes'}</span>
-          </button>
+      <ProfileEditModal
+        open={activeModal === 'links'}
+        title="Edit social links"
+        subtitle="Add full http(s) URLs to your public profiles"
+        saving={saving}
+        onClose={() => setActiveModal(null)}
+        onSubmit={handleSaveLinks}
+      >
+        <div className="space-y-3.5">
+          <div>
+            <label htmlFor="link-github" className={LABEL_CLASS}>
+              GitHub URL
+            </label>
+            <input
+              id="link-github"
+              type="url"
+              value={linksDraft.github}
+              onChange={(e) =>
+                setLinksDraft((p) => ({ ...p, github: e.target.value }))
+              }
+              placeholder="https://github.com/username"
+              className={INPUT_CLASS}
+            />
+          </div>
+          <div>
+            <label htmlFor="link-linkedin" className={LABEL_CLASS}>
+              LinkedIn URL
+            </label>
+            <input
+              id="link-linkedin"
+              type="url"
+              value={linksDraft.linkedin}
+              onChange={(e) =>
+                setLinksDraft((p) => ({ ...p, linkedin: e.target.value }))
+              }
+              placeholder="https://linkedin.com/in/username"
+              className={INPUT_CLASS}
+            />
+          </div>
+          <div>
+            <label htmlFor="link-portfolio" className={LABEL_CLASS}>
+              Portfolio Website
+            </label>
+            <input
+              id="link-portfolio"
+              type="url"
+              value={linksDraft.portfolio}
+              onChange={(e) =>
+                setLinksDraft((p) => ({ ...p, portfolio: e.target.value }))
+              }
+              placeholder="https://yourportfolio.dev"
+              className={INPUT_CLASS}
+            />
+          </div>
         </div>
-      </form>
+      </ProfileEditModal>
     </main>
   );
 }

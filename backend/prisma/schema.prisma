@@ -104,25 +104,38 @@ model OAuthAccount {
 }
 
 model UserProfile {
-  id           String   @id @default(cuid())
-  userId       String   @unique
-  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  headline     String   @default("")
-  bio          String   @default("")
-  location     String   @default("")
-  phone        String   @default("")
-  skills       String[] @default([])
-  experience   Json     @default("[]")
-  education    Json     @default("[]")
-  resumeName   String   @default("")
-  resumeSize   String   @default("")
-  resumeUrl    String   @default("")
-  photoUrl     String   @default("")
-  githubUrl    String   @default("")
-  linkedinUrl  String   @default("")
-  portfolioUrl String   @default("")
-  openToWork   Boolean  @default(true)
-  updatedAt    DateTime @updatedAt
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headline           String   @default("")
+  bio                String   @default("")
+  location           String   @default("")
+  phone              String   @default("")
+  currentRole        String   @default("")
+  currentCompany     String   @default("")
+  summary            String   @default("")
+  preferredLocations String[] @default([])
+  preferredRole      String   @default("")
+  preferredSalary    String   @default("")
+  preferredShift     String   @default("")
+  jobType            String   @default("")
+  employmentType     String   @default("")
+  totalExperience    String   @default("")
+  currentSalary      String   @default("")
+  noticePeriod       String   @default("")
+  resumeDownloads    Int      @default(0)
+  skills             String[] @default([])
+  experience         Json     @default("[]")
+  education          Json     @default("[]")
+  resumeName         String   @default("")
+  resumeSize         String   @default("")
+  resumeUrl          String   @default("")
+  photoUrl           String   @default("")
+  githubUrl          String   @default("")
+  linkedinUrl        String   @default("")
+  portfolioUrl       String   @default("")
+  openToWork         Boolean  @default(true)
+  updatedAt          DateTime @updatedAt
 }
 
 model Job {

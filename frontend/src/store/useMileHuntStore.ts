@@ -35,6 +35,24 @@ const EMPTY_PROFILE: UserProfile = {
   bio: '',
   location: '',
   phone: '',
+  currentRole: '',
+  currentCompany: '',
+  summary: '',
+  preferredLocations: [],
+  preferredRole: '',
+  preferredSalary: '',
+  preferredShift: '',
+  jobType: '',
+  employmentType: '',
+  totalExperience: '',
+  currentSalary: '',
+  noticePeriod: '',
+  recruiterStats: {
+    invitesSent: 0,
+    resumeDownloads: 0,
+    profileBookmarked: 0,
+  },
+  recruiterActivity: [],
   skills: [],
   experience: [],
   education: [],
@@ -220,7 +238,10 @@ interface MileHuntState {
   }) => Promise<void>;
 
   fetchProfile: () => Promise<void>;
-  updateProfile: (updates: Partial<UserProfile>) => Promise<UserProfile>;
+  updateProfile: (
+    updates: Partial<UserProfile>,
+    toastMessage?: string
+  ) => Promise<UserProfile>;
   uploadPhoto: (file: File) => Promise<string>;
   uploadResume: (
     file: File
@@ -823,7 +844,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     }
   },
 
-  updateProfile: async (updates) => {
+  updateProfile: async (updates, toastMessage = 'Profile updated successfully!') => {
     const { profile } = await api.put<{ profile: UserProfile }>(
       '/api/profile',
       updates
@@ -836,7 +857,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         ? { user: { ...currentUser, name: profile.name } }
         : {}),
     });
-    get().showToast('Profile updated successfully!');
+    get().showToast(toastMessage);
     return profile;
   },
 

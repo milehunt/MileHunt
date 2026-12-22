@@ -44,12 +44,40 @@ export interface EducationItem {
   year: string;
 }
 
+export interface RecruiterStats {
+  invitesSent: number;
+  resumeDownloads: number;
+  profileBookmarked: number;
+}
+
+export interface RecruiterActivityItem {
+  id: string;
+  type: 'invite' | 'bookmark' | 'resume';
+  title: string;
+  subtitle: string;
+  date: string;
+}
+
 export interface UserProfile {
   name: string;
   headline: string;
   bio: string;
   location: string;
   phone: string;
+  currentRole: string;
+  currentCompany: string;
+  summary: string;
+  preferredLocations: string[];
+  preferredRole: string;
+  preferredSalary: string;
+  preferredShift: string;
+  jobType: string;
+  employmentType: string;
+  totalExperience: string;
+  currentSalary: string;
+  noticePeriod: string;
+  recruiterStats?: RecruiterStats;
+  recruiterActivity?: RecruiterActivityItem[];
   skills: string[];
   experience: ExperienceItem[];
   education: EducationItem[];
