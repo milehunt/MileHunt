@@ -282,25 +282,27 @@ describe('Recruiter Company Email, OTP, Admin Approval & Email Logs', () => {
     });
   });
 
-  it('blocks personal/disposable emails for recruiters while allowing them for seekers', async () => {
+  it('allows personal emails like Gmail as well as organization emails for recruiters while rejecting invalid email syntax', async () => {
     const app = createApp({ authRateLimit: { max: 100 } });
 
-    for (const badEmail of [
-      'hr@gmail.com',
-      'rec@yahoo.in',
-      'team@outlook.com',
-      'spam@mailinator.com',
-    ]) {
-      const res = await request(app).post('/api/auth/register').send({
-        name: 'Bad Rec',
-        companyName: 'Test Co',
-        email: badEmail,
-        password: 'StrongPassword@123',
-        role: 'recruiter',
-      });
-      expect(res.status).toBe(400);
-      expect(res.body.error.code).toBe('PERSONAL_EMAIL_NOT_ALLOWED');
-    }
+    const gmailRes = await request(app).post('/api/auth/register').send({
+      name: 'Gmail Recruiter',
+      companyName: 'Test Co',
+      email: 'hr.testco@gmail.com',
+      password: 'StrongPassword@123',
+      role: 'recruiter',
+    });
+    expect(gmailRes.status).toBe(201);
+    expect(gmailRes.body.requiresVerification).toBe(true);
+
+    const invalidRes = await request(app).post('/api/auth/register').send({
+      name: 'Bad Email',
+      companyName: 'Test Co',
+      email: 'not-an-email',
+      password: 'StrongPassword@123',
+      role: 'recruiter',
+    });
+    expect(invalidRes.status).toBe(400);
 
     // Seeker with Gmail still succeeds
     const seekerRes = await request(app).post('/api/auth/register').send({

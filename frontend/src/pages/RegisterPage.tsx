@@ -630,7 +630,7 @@ export function RegisterPage() {
               </h1>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 {selectedRole === 'recruiter'
-                  ? 'Verified company email and Admin approval are required'
+                  ? 'Email verification and Admin approval are required'
                   : 'Choose your role and get started'}
               </p>
             </div>
@@ -810,9 +810,7 @@ export function RegisterPage() {
                   htmlFor="register-email"
                   className="mb-1.5 block text-xs font-semibold text-[#0E2239] dark:text-slate-200"
                 >
-                  {selectedRole === 'recruiter'
-                    ? 'Official Work Email'
-                    : 'Email Address'}
+                  Email Address
                 </label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -823,7 +821,7 @@ export function RegisterPage() {
                     aria-invalid={Boolean(errors.email)}
                     placeholder={
                       selectedRole === 'recruiter'
-                        ? 'you@company.com'
+                        ? 'Preferred organization email ID'
                         : 'you@example.com'
                     }
                     {...register('email', { onBlur: handleWorkEmailBlur })}
@@ -832,8 +830,8 @@ export function RegisterPage() {
                 </div>
                 {selectedRole === 'recruiter' && !errors.email && (
                   <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
-                    Use your official company email address (personal
-                    Gmail/Yahoo emails are not accepted).
+                    Preferred: organization email ID. Gmail and personal emails
+                    are also accepted.
                   </p>
                 )}
                 {errors.email && (
