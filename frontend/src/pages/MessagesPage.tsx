@@ -139,8 +139,20 @@ export function MessagesPage() {
   const warningTimerRef = useRef<number | null>(null);
 
   const triggerContactWarning = useCallback(
-    (removedPhone: boolean, removedEmail: boolean) => {
-      setContactWarning(getContactWarningMessage(removedPhone, removedEmail));
+    (
+      removedPhone: boolean,
+      removedEmail: boolean,
+      removedNumberWord = false,
+      removedRestrictedWord = false
+    ) => {
+      setContactWarning(
+        getContactWarningMessage(
+          removedPhone,
+          removedEmail,
+          removedNumberWord,
+          removedRestrictedWord
+        )
+      );
       if (warningTimerRef.current !== null) {
         window.clearTimeout(warningTimerRef.current);
       }
@@ -263,7 +275,12 @@ export function MessagesPage() {
     const filtered = stripContactInfo(raw);
     if (filtered.changed) {
       setDraft(filtered.sanitized);
-      triggerContactWarning(filtered.removedPhone, filtered.removedEmail);
+      triggerContactWarning(
+        filtered.removedPhone,
+        filtered.removedEmail,
+        filtered.removedNumberWord,
+        filtered.removedRestrictedWord
+      );
       return;
     }
     setDraft(raw);
@@ -274,7 +291,12 @@ export function MessagesPage() {
     if (!selectedPeerId || sending) return;
     const filtered = stripContactInfo(draft);
     if (filtered.changed) {
-      triggerContactWarning(filtered.removedPhone, filtered.removedEmail);
+      triggerContactWarning(
+        filtered.removedPhone,
+        filtered.removedEmail,
+        filtered.removedNumberWord,
+        filtered.removedRestrictedWord
+      );
     }
     const text = filtered.sanitized.trim();
     if (!text) {
@@ -289,6 +311,8 @@ export function MessagesPage() {
         redacted?: boolean;
         removedPhone?: boolean;
         removedEmail?: boolean;
+        removedNumberWord?: boolean;
+        removedRestrictedWord?: boolean;
       }>(
         `/api/chat/conversations/${encodeURIComponent(selectedPeerId)}/messages`,
         { body: text }
@@ -298,7 +322,9 @@ export function MessagesPage() {
       if (res.redacted) {
         triggerContactWarning(
           Boolean(res.removedPhone),
-          Boolean(res.removedEmail)
+          Boolean(res.removedEmail),
+          Boolean(res.removedNumberWord),
+          Boolean(res.removedRestrictedWord)
         );
       }
       void fetchChatPeople({ silent: true });
@@ -329,7 +355,7 @@ export function MessagesPage() {
     : null);
 
   return (
-    <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 pb-16 sm:px-6 md:py-8 animate-fade-up">
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col px-4 py-4 pb-6 sm:px-6 md:py-8 md:pb-16 animate-fade-up">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
@@ -374,15 +400,15 @@ export function MessagesPage() {
       </div>
 
       {/* Split Layout: Live People List (left) + Active Conversation (right) */}
-      <div className="mt-5 grid gap-4 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+      <div className="mt-4 grid gap-4 md:mt-5 md:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         {/* People List Panel */}
         <section
           aria-label="Live people"
-          className={`mh-card flex flex-col overflow-hidden rounded-3xl ${
+          className={`mh-card h-[calc(100dvh-250px)] min-h-[340px] max-h-[620px] flex-col overflow-hidden rounded-3xl md:h-[580px] md:max-h-none ${
             selectedPeerId ? 'hidden md:flex' : 'flex'
-          } md:h-[580px]`}
+          }`}
         >
-          <div className="border-b border-[#E2E8F0] p-3.5 dark:border-[#262e3d]">
+          <div className="shrink-0 border-b border-[#E2E8F0] bg-white p-3.5 dark:border-[#262e3d] dark:bg-[#161b26]">
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
               <input
@@ -395,7 +421,7 @@ export function MessagesPage() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-2">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
             {chatPeopleLoading && chatPeople.length === 0 ? (
               <div className="flex flex-col items-center justify-center gap-2 py-14 text-center">
                 <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
@@ -513,7 +539,7 @@ export function MessagesPage() {
         {/* Conversation Panel */}
         <section
           aria-label="Conversation"
-          className={`mh-card flex min-h-[460px] flex-col overflow-hidden rounded-3xl md:h-[580px] ${
+          className={`mh-card h-[calc(100dvh-250px)] min-h-[380px] max-h-[640px] flex-col overflow-hidden rounded-3xl md:h-[580px] md:max-h-none ${
             selectedPeerId ? 'flex' : 'hidden md:flex'
           }`}
         >
@@ -533,7 +559,7 @@ export function MessagesPage() {
           ) : (
             <>
               {/* Thread Header */}
-              <div className="flex items-center gap-3 border-b border-[#E2E8F0] px-4 py-3 dark:border-[#262e3d]">
+              <div className="flex shrink-0 items-center gap-3 border-b border-[#E2E8F0] px-4 py-3 dark:border-[#262e3d]">
                 <button
                   type="button"
                   onClick={handleCloseChat}
@@ -568,7 +594,7 @@ export function MessagesPage() {
               </div>
 
               {/* Messages List */}
-              <div className="flex-1 space-y-2.5 overflow-y-auto bg-[#F8FAFC]/60 px-4 py-4 dark:bg-[#0f141c]/60">
+              <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain bg-[#F8FAFC]/60 px-4 py-4 dark:bg-[#0f141c]/60">
                 {convLoading ? (
                   <div className="flex h-full items-center justify-center py-12">
                     <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
@@ -632,7 +658,7 @@ export function MessagesPage() {
               </div>
 
               {/* Composer */}
-              <div className="border-t border-[#E2E8F0] bg-white p-3 dark:border-[#262e3d] dark:bg-[#161b26]">
+              <div className="shrink-0 border-t border-[#E2E8F0] bg-white p-3 dark:border-[#262e3d] dark:bg-[#161b26]">
                 {contactWarning && (
                   <div
                     role="alert"
@@ -674,8 +700,8 @@ export function MessagesPage() {
                   </button>
                 </form>
                 <p className="mt-1.5 px-1 text-[10px] text-slate-400 dark:text-slate-500">
-                  Mobile numbers and email addresses are automatically removed
-                  for your safety.
+                  Mobile numbers, emails, number words, social apps, and
+                  restricted words are automatically removed.
                 </p>
               </div>
             </>

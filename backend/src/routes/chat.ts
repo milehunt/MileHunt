@@ -345,12 +345,18 @@ export function createChatRouter() {
         const filtered = stripContactInfo(parsed.data.body);
         const finalBody = filtered.sanitized.trim();
         if (!finalBody) {
+          const isContactOnly =
+            (filtered.removedPhone || filtered.removedEmail) &&
+            !filtered.removedNumberWord &&
+            !filtered.removedRestrictedWord;
           throw new AppError(
             400,
-            'CONTACT_INFO_BLOCKED',
+            isContactOnly ? 'CONTACT_INFO_BLOCKED' : 'CONTENT_RESTRICTED',
             getContactWarningMessage(
               filtered.removedPhone,
-              filtered.removedEmail
+              filtered.removedEmail,
+              filtered.removedNumberWord,
+              filtered.removedRestrictedWord
             )
           );
         }
@@ -377,6 +383,8 @@ export function createChatRouter() {
           redacted: filtered.changed,
           removedPhone: filtered.removedPhone,
           removedEmail: filtered.removedEmail,
+          removedNumberWord: filtered.removedNumberWord,
+          removedRestrictedWord: filtered.removedRestrictedWord,
           message: {
             id: created.id,
             senderId: created.senderId,

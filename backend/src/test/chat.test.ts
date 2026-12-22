@@ -426,4 +426,39 @@ describe('Direct Chat API (/api/chat)', () => {
       'Budget is ₹12,00,000, PIN 400001, joining 2026-12-22.'
     );
   });
+
+  it('strips numerical words, social platforms, abusive terms, and meetup phrases while keeping safe words', async () => {
+    const app = createApp();
+    const seeker = mockUsers.get('u-seeker')!;
+
+    const mixedRes = await request(app)
+      .post('/api/chat/conversations/u-recruiter/messages')
+      .set('Cookie', authCookie(seeker))
+      .send({
+        body: 'Someone called nine eight on gmail whatapp whatsapp facebook instagram linkedin for money love sex fuck rape to meet you soon',
+      });
+    expect(mixedRes.status).toBe(201);
+    expect(mixedRes.body.redacted).toBe(true);
+    expect(mixedRes.body.removedNumberWord).toBe(true);
+    expect(mixedRes.body.removedRestrictedWord).toBe(true);
+    expect(mixedRes.body.message.body).toBe('Someone called on for to soon');
+
+    // Only restricted content -> rejected with 400 CONTENT_RESTRICTED
+    const blockedRes = await request(app)
+      .post('/api/chat/conversations/u-recruiter/messages')
+      .set('Cookie', authCookie(seeker))
+      .send({ body: 'one two whatsapp meet u f*ck' });
+    expect(blockedRes.status).toBe(400);
+    expect(blockedRes.body.error.code).toBe('CONTENT_RESTRICTED');
+
+    // Safe words containing substrings remain intact
+    const safeWords = await request(app)
+      .post('/api/chat/conversations/u-recruiter/messages')
+      .set('Cookie', authCookie(seeker))
+      .send({
+        body: 'Someone with phone skills is done with the instant project content',
+      });
+    expect(safeWords.status).toBe(201);
+    expect(safeWords.body.redacted).toBe(false);
+  });
 });

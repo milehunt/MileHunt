@@ -10,10 +10,20 @@ const OBFUSCATED_EMAIL_REGEX =
 const PHONE_REGEX =
   /(?<![A-Za-z0-9])\+?(?:\d(?:[\s\-()._]{0,2}\d){9,14})(?![A-Za-z0-9])/g;
 
+// Spelled-out numerical words (blocks bypassing phone filters with words like "nine eight seven")
+const NUMBER_WORD_REGEX =
+  /\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fourty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|lakhs?|crores?|million|billion)\b/gi;
+
+// Restricted terms, social platforms, abusive words, and off-platform meetup phrases
+const RESTRICTED_CONTENT_REGEX =
+  /\b(?:g[\s\-_.]*mail|sex(?:y|ual)?|money|lov(?:e|er|ing)|f[\s*._-]*(?:u|[*])[\s*._-]*(?:c|[*])[\s*._-]*k(?:ing|ed|er|s)?|fck|whats?[\s\-_]*app|wats[\s\-_]*app|whts[\s\-_]*app|face[\s\-_]*book|fb|insta[\s\-_]*gram|insta|linked[\s\-_]*in|rap(?:e|ed|ing|ist|ists)|meet[\s\-_]*(?:you|u))\b/gi;
+
 export interface ContactFilterResult {
   sanitized: string;
   removedEmail: boolean;
   removedPhone: boolean;
+  removedNumberWord: boolean;
+  removedRestrictedWord: boolean;
   changed: boolean;
 }
 
@@ -21,8 +31,10 @@ export function stripContactInfo(input: string): ContactFilterResult {
   let text = input;
   let removedEmail = false;
   let removedPhone = false;
+  let removedNumberWord = false;
+  let removedRestrictedWord = false;
 
-  // Up to 3 passes prevents concatenation bypasses like "98765a@b.com43210".
+  // Up to 3 passes prevents concatenation bypasses like "98765 a@b.com 43210".
   for (let pass = 0; pass < 3; pass += 1) {
     let passChanged = false;
 
@@ -47,14 +59,38 @@ export function stripContactInfo(input: string): ContactFilterResult {
       passChanged = true;
       return ' ';
     });
+    const afterNumberWords = afterPhone.replace(NUMBER_WORD_REGEX, () => {
+      removedNumberWord = true;
+      passChanged = true;
+      return ' ';
+    });
+    const afterRestricted = afterNumberWords.replace(
+      RESTRICTED_CONTENT_REGEX,
+      () => {
+        removedRestrictedWord = true;
+        passChanged = true;
+        return ' ';
+      }
+    );
 
-    text = afterPhone;
+    text = afterRestricted;
     if (!passChanged) break;
   }
 
-  const changed = removedEmail || removedPhone;
+  const changed =
+    removedEmail ||
+    removedPhone ||
+    removedNumberWord ||
+    removedRestrictedWord;
   if (!changed) {
-    return { sanitized: input, removedEmail: false, removedPhone: false, changed: false };
+    return {
+      sanitized: input,
+      removedEmail: false,
+      removedPhone: false,
+      removedNumberWord: false,
+      removedRestrictedWord: false,
+      changed: false,
+    };
   }
 
   const sanitized = text
@@ -67,22 +103,31 @@ export function stripContactInfo(input: string): ContactFilterResult {
     sanitized,
     removedEmail,
     removedPhone,
+    removedNumberWord,
+    removedRestrictedWord,
     changed: true,
   };
 }
 
 export function getContactWarningMessage(
   removedPhone: boolean,
-  removedEmail: boolean
+  removedEmail: boolean,
+  removedNumberWord = false,
+  removedRestrictedWord = false
 ): string {
-  if (removedPhone && removedEmail) {
-    return 'Mobile numbers and email addresses cannot be shared in chat and were removed automatically.';
+  const parts: string[] = [];
+  if (removedPhone) parts.push('mobile numbers');
+  if (removedEmail) parts.push('email addresses');
+  if (removedNumberWord) parts.push('number words');
+  if (removedRestrictedWord) parts.push('restricted words or social apps');
+
+  if (parts.length === 0) {
+    return 'This content is not allowed in chat.';
   }
-  if (removedPhone) {
-    return 'Mobile numbers cannot be shared in chat and were removed automatically.';
-  }
-  if (removedEmail) {
-    return 'Email addresses cannot be shared in chat and were removed automatically.';
-  }
-  return 'Mobile numbers and email addresses cannot be shared in chat.';
+  const formatted =
+    parts.length === 1
+      ? parts[0]
+      : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+  const label = formatted.charAt(0).toUpperCase() + formatted.slice(1);
+  return `${label} are not allowed in chat and were removed automatically.`;
 }
