@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { AuthLayout } from '../components/auth/AuthLayout';
-import { resolveApiUrl } from '../lib/api';
+import { ApiError, resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 
 const loginSchema = z.object({
@@ -64,6 +64,14 @@ export function LoginPage() {
       const user = await login(values);
       redirectByRole(user.role);
     } catch (err) {
+      if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') {
+        const targetEmail =
+          (err.details as { email?: string } | undefined)?.email ??
+          values.email.trim().toLowerCase();
+        showToast('Please verify your email to continue.', 'error');
+        navigate(`/register?verifyEmail=${encodeURIComponent(targetEmail)}`);
+        return;
+      }
       const message =
         err instanceof Error ? err.message : 'Unable to log in right now.';
       setFormError(message);

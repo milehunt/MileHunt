@@ -5,6 +5,14 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserRole, UserStatus } from '@prisma/client';
 
+const sentOtps = new Map<string, string>();
+
+vi.mock('../lib/resend.js', () => ({
+  sendOtpEmail: vi.fn(async ({ to, code }: { to: string; code: string }) => {
+    sentOtps.set(to, code);
+  }),
+}));
+
 interface MockUserRow {
   id: string;
   name: string;
@@ -13,11 +21,25 @@ interface MockUserRow {
   role: UserRole;
   status: UserStatus;
   verified: boolean;
+  emailVerified: boolean;
   joinedAt: string;
 }
 
+interface MockOtpRow {
+  id: string;
+  userId: string;
+  codeHash: string;
+  expiresAt: Date;
+  attempts: number;
+  lockedAt: Date | null;
+  usedAt: Date | null;
+  createdAt: Date;
+}
+
 const mockUsers = new Map<string, MockUserRow>();
+const mockOtps = new Map<string, MockOtpRow>();
 let nextId = 1;
+let nextOtpId = 1;
 
 function pickFields<T extends Record<string, unknown>>(
   row: T,
@@ -33,6 +55,7 @@ function pickFields<T extends Record<string, unknown>>(
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
+    $transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
     user: {
       findUnique: vi.fn(
         async ({
@@ -61,17 +84,100 @@ vi.mock('../lib/prisma.js', () => ({
           data,
           select,
         }: {
-          data: Omit<MockUserRow, 'id'>;
+          data: Omit<MockUserRow, 'id' | 'emailVerified'> & { emailVerified?: boolean };
           select?: Record<string, boolean>;
         }) => {
           const row: MockUserRow = {
             id: `usr-${nextId++}`,
+            emailVerified: false,
             ...data,
           };
           mockUsers.set(row.id, row);
           return pickFields(row as unknown as Record<string, unknown>, select);
         }
       ),
+      update: vi.fn(
+        async ({
+          where,
+          data,
+          select,
+        }: {
+          where: { id: string };
+          data: Partial<MockUserRow>;
+          select?: Record<string, boolean>;
+        }) => {
+          const updated = { ...mockUsers.get(where.id)!, ...data };
+          mockUsers.set(where.id, updated);
+          return pickFields(updated as unknown as Record<string, unknown>, select);
+        }
+      ),
+    },
+    emailOtp: {
+      findFirst: vi.fn(
+        async ({
+          where,
+          select,
+        }: {
+          where: { userId: string; usedAt?: null };
+          select?: Record<string, boolean>;
+        }) => {
+          const row = Array.from(mockOtps.values())
+            .filter(
+              (o) =>
+                o.userId === where.userId &&
+                (where.usedAt === undefined || o.usedAt === where.usedAt)
+            )
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0];
+          return row ? pickFields(row as unknown as Record<string, unknown>, select) : null;
+        }
+      ),
+      count: vi.fn(async ({ where }: { where: { userId: string; createdAt?: { gte: Date } } }) =>
+        Array.from(mockOtps.values()).filter(
+          (o) => o.userId === where.userId && (!where.createdAt || o.createdAt >= where.createdAt.gte)
+        ).length
+      ),
+      create: vi.fn(
+        async ({
+          data,
+          select,
+        }: {
+          data: { userId: string; codeHash: string; expiresAt: Date };
+          select?: Record<string, boolean>;
+        }) => {
+          const row: MockOtpRow = {
+            id: `otp-${nextOtpId++}`,
+            ...data,
+            attempts: 0,
+            lockedAt: null,
+            usedAt: null,
+            createdAt: new Date(),
+          };
+          mockOtps.set(row.id, row);
+          return pickFields(row as unknown as Record<string, unknown>, select);
+        }
+      ),
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<MockOtpRow> }) => {
+        const updated = { ...mockOtps.get(where.id)!, ...data };
+        mockOtps.set(where.id, updated);
+        return updated;
+      }),
+      updateMany: vi.fn(
+        async ({ where, data }: { where: { userId: string; usedAt: null }; data: Partial<MockOtpRow> }) => {
+          let count = 0;
+          for (const [id, o] of mockOtps.entries()) {
+            if (o.userId === where.userId && o.usedAt === null) {
+              mockOtps.set(id, { ...o, ...data });
+              count += 1;
+            }
+          }
+          return { count };
+        }
+      ),
+      delete: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const row = mockOtps.get(where.id);
+        mockOtps.delete(where.id);
+        return row;
+      }),
     },
   },
 }));
@@ -91,21 +197,41 @@ function getSetCookies(res: request.Response): string[] {
 describe('Phase 2 - Authentication & Authorization', () => {
   beforeEach(() => {
     mockUsers.clear();
+    mockOtps.clear();
+    sentOtps.clear();
     nextId = 1;
+    nextOtpId = 1;
     process.env.NODE_ENV = 'test';
   });
 
+  async function verifyEmail(agentOrApp: request.Agent | ReturnType<typeof createApp> | express.Express, email: string) {
+    const code = sentOtps.get(email.trim().toLowerCase());
+    const client = typeof agentOrApp === 'function' ? request(agentOrApp) : agentOrApp;
+    return client.post('/api/auth/verify-otp').send({ email, code });
+  }
+
   describe('POST /api/auth/register', () => {
-    it('registers a seeker, hashes password, sets httpOnly expiring Lax cookie, and omits passwordHash', async () => {
+    it('registers a seeker unverified, hashes password, and sets httpOnly expiring Lax cookie after OTP verification', async () => {
       const app = createApp();
-      const res = await request(app).post('/api/auth/register').send({
+      const reg = await request(app).post('/api/auth/register').send({
         name: 'Aarav Sharma',
         email: '  Aarav@Example.com ',
         password: 'StrongPassword@123',
         role: 'seeker',
       });
 
-      expect(res.status).toBe(201);
+      expect(reg.status).toBe(201);
+      expect(reg.body.requiresVerification).toBe(true);
+      expect(reg.body.email).toBe('aarav@example.com');
+      expect(getSetCookies(reg)).toHaveLength(0);
+
+      const stored = mockUsers.get('usr-1')!;
+      expect(stored.emailVerified).toBe(false);
+      expect(stored.passwordHash).not.toBe('StrongPassword@123');
+      expect(stored.passwordHash.startsWith('$2')).toBe(true);
+
+      const res = await verifyEmail(app, 'aarav@example.com');
+      expect(res.status).toBe(200);
       expect(res.body.user).toEqual({
         id: 'usr-1',
         name: 'Aarav Sharma',
@@ -114,10 +240,7 @@ describe('Phase 2 - Authentication & Authorization', () => {
       });
       expect(res.body.user.passwordHash).toBeUndefined();
       expect(res.body.user.password).toBeUndefined();
-
-      const stored = mockUsers.get('usr-1')!;
-      expect(stored.passwordHash).not.toBe('StrongPassword@123');
-      expect(stored.passwordHash.startsWith('$2')).toBe(true);
+      expect(mockUsers.get('usr-1')!.emailVerified).toBe(true);
 
       const cookies = getSetCookies(res);
       expect(cookies.length).toBeGreaterThan(0);
@@ -132,14 +255,16 @@ describe('Phase 2 - Authentication & Authorization', () => {
 
     it('registers a recruiter successfully', async () => {
       const app = createApp();
-      const res = await request(app).post('/api/auth/register').send({
+      const reg = await request(app).post('/api/auth/register').send({
         name: 'Vikram Mehta',
         email: 'vikram@company.in',
         password: 'StrongPassword@123',
         role: 'recruiter',
       });
+      expect(reg.status).toBe(201);
 
-      expect(res.status).toBe(201);
+      const res = await verifyEmail(app, 'vikram@company.in');
+      expect(res.status).toBe(200);
       expect(res.body.user.role).toBe('recruiter');
       expect(res.body.user.passwordHash).toBeUndefined();
     });
@@ -147,14 +272,16 @@ describe('Phase 2 - Authentication & Authorization', () => {
     it('sets Secure flag on session cookie in production', async () => {
       process.env.NODE_ENV = 'production';
       const app = createApp();
-      const res = await request(app).post('/api/auth/register').send({
+      const reg = await request(app).post('/api/auth/register').send({
         name: 'Prod User',
         email: 'prod@example.com',
         password: 'StrongPassword@123',
         role: 'seeker',
       });
+      expect(reg.status).toBe(201);
 
-      expect(res.status).toBe(201);
+      const res = await verifyEmail(app, 'prod@example.com');
+      expect(res.status).toBe(200);
       expect(getSetCookies(res)[0]).toContain('Secure');
       expect(getSetCookies(res)[0]).toContain('SameSite=Lax');
     });
@@ -165,14 +292,16 @@ describe('Phase 2 - Authentication & Authorization', () => {
       process.env.FRONTEND_ORIGIN = 'https://milehunt-jg26.onrender.com';
       try {
         const app = createApp();
-        const res = await request(app).post('/api/auth/register').send({
+        const reg = await request(app).post('/api/auth/register').send({
           name: 'Render User',
           email: 'render@example.com',
           password: 'StrongPassword@123',
           role: 'seeker',
         });
+        expect(reg.status).toBe(201);
 
-        expect(res.status).toBe(201);
+        const res = await verifyEmail(app, 'render@example.com');
+        expect(res.status).toBe(200);
         expect(getSetCookies(res)[0]).toContain('Secure');
         expect(getSetCookies(res)[0]).toContain('SameSite=None');
       } finally {
@@ -194,7 +323,7 @@ describe('Phase 2 - Authentication & Authorization', () => {
       expect(mockUsers.size).toBe(0);
     });
 
-    it('rejects duplicate email registration with 409', async () => {
+    it('rejects duplicate email registration for verified accounts with 409', async () => {
       const app = createApp();
       const payload = {
         name: 'Priya Nair',
@@ -204,6 +333,7 @@ describe('Phase 2 - Authentication & Authorization', () => {
       };
       const first = await request(app).post('/api/auth/register').send(payload);
       expect(first.status).toBe(201);
+      expect((await verifyEmail(app, payload.email)).status).toBe(200);
 
       const second = await request(app).post('/api/auth/register').send(payload);
       expect(second.status).toBe(409);
@@ -220,6 +350,7 @@ describe('Phase 2 - Authentication & Authorization', () => {
         password: 'StrongPassword@123',
         role: 'seeker',
       });
+      await verifyEmail(app, 'ananya@example.com');
 
       const res = await request(app).post('/api/auth/login').send({
         email: 'ananya@example.com',
@@ -246,6 +377,7 @@ describe('Phase 2 - Authentication & Authorization', () => {
         password: 'StrongPassword@123',
         role: 'seeker',
       });
+      await verifyEmail(app, 'ananya@example.com');
 
       const wrongEmail = await request(app).post('/api/auth/login').send({
         email: 'nobody@example.com',
@@ -277,6 +409,7 @@ describe('Phase 2 - Authentication & Authorization', () => {
         role: 'seeker',
         status: 'Suspended',
         verified: false,
+        emailVerified: true,
         joinedAt: '22 Dec 2026',
       });
 
@@ -307,6 +440,7 @@ describe('Phase 2 - Authentication & Authorization', () => {
         role: 'seeker',
       });
       expect(reg.status).toBe(201);
+      expect((await verifyEmail(agent, 'kabir@example.com')).status).toBe(200);
 
       const me = await agent.get('/api/auth/me');
       expect(me.status).toBe(200);
@@ -355,6 +489,7 @@ describe('Phase 2 - Authentication & Authorization', () => {
         password: 'StrongPassword@123',
         role: 'seeker',
       });
+      await verifyEmail(agent, 'ghost@example.com');
 
       mockUsers.clear();
       const me = await agent.get('/api/auth/me');
@@ -374,6 +509,7 @@ describe('Phase 2 - Authentication & Authorization', () => {
         role: 'admin',
         status: 'Active',
         verified: true,
+        emailVerified: true,
         joinedAt: '22 Dec 2026',
       });
 
@@ -401,6 +537,7 @@ describe('Phase 2 - Authentication & Authorization', () => {
         password: 'StrongPassword@123',
         role: 'seeker',
       });
+      await verifyEmail(seekerAgent, 'seeker@example.com');
       expect((await seekerAgent.get('/test/recruiter')).status).toBe(403);
       expect((await seekerAgent.get('/test/admin')).status).toBe(403);
 
@@ -411,6 +548,7 @@ describe('Phase 2 - Authentication & Authorization', () => {
         password: 'StrongPassword@123',
         role: 'recruiter',
       });
+      await verifyEmail(recruiterAgent, 'recruiter@example.com');
       expect((await recruiterAgent.get('/test/recruiter')).status).toBe(200);
       expect((await recruiterAgent.get('/test/admin')).status).toBe(403);
 

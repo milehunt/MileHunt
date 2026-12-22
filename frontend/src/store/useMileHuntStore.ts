@@ -78,6 +78,13 @@ interface RegisterPayload {
   role: AppMode;
 }
 
+export interface RegisterResult {
+  requiresVerification: boolean;
+  email: string;
+  resendCooldownSeconds: number;
+  message: string;
+}
+
 interface MileHuntState {
   mode: AppMode;
   user: AuthUser | null;
@@ -159,7 +166,11 @@ interface MileHuntState {
   setMode: (mode: AppMode) => void;
   restoreSession: () => Promise<void>;
   login: (payload: LoginPayload) => Promise<AuthUser>;
-  register: (payload: RegisterPayload) => Promise<AuthUser>;
+  register: (payload: RegisterPayload) => Promise<RegisterResult>;
+  verifyOtp: (email: string, code: string) => Promise<AuthUser>;
+  resendOtp: (
+    email: string
+  ) => Promise<{ resendCooldownSeconds: number; message: string }>;
   logout: () => Promise<void>;
   resetPassword: (email: string) => Promise<string>;
   resetPasswordConfirm: (token: string, password: string) => Promise<string>;
@@ -412,9 +423,19 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   },
 
   register: async ({ name, email, password, role }) => {
-    const { user } = await api.post<{ user: AuthUser }>(
+    const result = await api.post<RegisterResult>(
       '/api/auth/register',
       { name, email, password, role },
+      { skipUnauthorizedHandler: true }
+    );
+    get().showToast(result.message);
+    return result;
+  },
+
+  verifyOtp: async (email, code) => {
+    const { user } = await api.post<{ user: AuthUser }>(
+      '/api/auth/verify-otp',
+      { email, code },
       { skipUnauthorizedHandler: true }
     );
     set({
@@ -429,9 +450,28 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       shortlistedCandidateIds: [],
       profile: { ...EMPTY_PROFILE, name: user.name },
     });
-    void get().fetchLiveStats();
-    get().showToast(`Account created! Welcome to MileHunt, ${user.name}.`);
+    const tasks: Promise<void>[] = [get().fetchProfile(), get().fetchLiveStats()];
+    if (user.role === 'seeker') {
+      tasks.push(get().fetchSavedJobs(), get().fetchApplications());
+    } else if (user.role === 'recruiter') {
+      tasks.push(get().fetchRecruiterJobs(), get().fetchCandidates());
+    }
+    void Promise.allSettled(tasks);
+    get().showToast(`Email verified! Welcome to MileHunt, ${user.name}.`);
     return user;
+  },
+
+  resendOtp: async (email) => {
+    const res = await api.post<{
+      ok: boolean;
+      resendCooldownSeconds: number;
+      message: string;
+    }>('/api/auth/resend-otp', { email }, { skipUnauthorizedHandler: true });
+    get().showToast(res.message);
+    return {
+      resendCooldownSeconds: res.resendCooldownSeconds ?? 60,
+      message: res.message,
+    };
   },
 
   logout: async () => {

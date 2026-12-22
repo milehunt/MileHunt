@@ -68,6 +68,7 @@ model User {
   role          UserRole   @default(seeker)
   status        UserStatus @default(Active)
   verified      Boolean    @default(false)
+  emailVerified Boolean    @default(false)
   city          String     @default("")
   joinedAt      String     @default("")
   tokenVersion  Int        @default(0)
@@ -83,6 +84,7 @@ model User {
   shortlists          RecruiterShortlist[] @relation("RecruiterShortlists")
   shortlistedBy       RecruiterShortlist[] @relation("ShortlistedSeeker")
   passwordResetTokens PasswordResetToken[]
+  emailOtps           EmailOtp[]
   oauthAccounts       OAuthAccount[]
   transactions        Transaction[]
 }
@@ -251,6 +253,20 @@ model PasswordResetToken {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime  @default(now())
+}
+
+model EmailOtp {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int       @default(0)
+  lockedAt  DateTime?
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model ContactMessage {

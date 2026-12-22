@@ -2,6 +2,14 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserRole, UserStatus } from '@prisma/client';
 
+const sentOtps = new Map<string, string>();
+
+vi.mock('../lib/resend.js', () => ({
+  sendOtpEmail: vi.fn(async ({ to, code }: { to: string; code: string }) => {
+    sentOtps.set(to, code);
+  }),
+}));
+
 const sentEmails: {
   to: string;
   subject: string;
@@ -23,8 +31,20 @@ interface MockUser {
   role: UserRole;
   status: UserStatus;
   verified: boolean;
+  emailVerified: boolean;
   joinedAt: string;
   tokenVersion: number;
+}
+
+interface MockOtp {
+  id: string;
+  userId: string;
+  codeHash: string;
+  expiresAt: Date;
+  attempts: number;
+  lockedAt: Date | null;
+  usedAt: Date | null;
+  createdAt: Date;
 }
 
 interface MockResetToken {
@@ -47,9 +67,11 @@ interface MockContactMessage {
 
 const db = {
   users: new Map<string, MockUser>(),
+  otps: new Map<string, MockOtp>(),
   resetTokens: new Map<string, MockResetToken>(),
   contacts: [] as MockContactMessage[],
   nextUserId: 1,
+  nextOtpId: 1,
   nextTokenId: 1,
   nextContactId: 1,
 };
@@ -116,6 +138,7 @@ vi.mock('../lib/prisma.js', () => ({
           where: { id: string };
           data: {
             passwordHash?: string;
+            emailVerified?: boolean;
             tokenVersion?: { increment: number };
           };
         }) => {
@@ -125,6 +148,9 @@ vi.mock('../lib/prisma.js', () => ({
             ...(data.passwordHash !== undefined
               ? { passwordHash: data.passwordHash }
               : {}),
+            ...(data.emailVerified !== undefined
+              ? { emailVerified: data.emailVerified }
+              : {}),
             ...(data.tokenVersion?.increment
               ? { tokenVersion: row.tokenVersion + data.tokenVersion.increment }
               : {}),
@@ -133,6 +159,51 @@ vi.mock('../lib/prisma.js', () => ({
           return updated;
         }
       ),
+    },
+    emailOtp: {
+      findFirst: vi.fn(
+        async ({ where }: { where: { userId: string; usedAt?: null } }) =>
+          Array.from(db.otps.values())
+            .filter((o) => o.userId === where.userId && (where.usedAt === undefined || o.usedAt === where.usedAt))
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null
+      ),
+      count: vi.fn(async ({ where }: { where: { userId: string; createdAt?: { gte: Date } } }) =>
+        Array.from(db.otps.values()).filter(
+          (o) => o.userId === where.userId && (!where.createdAt || o.createdAt >= where.createdAt.gte)
+        ).length
+      ),
+      create: vi.fn(async ({ data }: { data: { userId: string; codeHash: string; expiresAt: Date } }) => {
+        const row: MockOtp = {
+          id: `otp-${db.nextOtpId++}`,
+          ...data,
+          attempts: 0,
+          lockedAt: null,
+          usedAt: null,
+          createdAt: new Date(),
+        };
+        db.otps.set(row.id, row);
+        return row;
+      }),
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<MockOtp> }) => {
+        const updated = { ...db.otps.get(where.id)!, ...data };
+        db.otps.set(where.id, updated);
+        return updated;
+      }),
+      updateMany: vi.fn(async ({ where, data }: { where: { userId: string; usedAt: null }; data: Partial<MockOtp> }) => {
+        let count = 0;
+        for (const [id, o] of db.otps.entries()) {
+          if (o.userId === where.userId && o.usedAt === null) {
+            db.otps.set(id, { ...o, ...data });
+            count += 1;
+          }
+        }
+        return { count };
+      }),
+      delete: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const row = db.otps.get(where.id);
+        db.otps.delete(where.id);
+        return row;
+      }),
     },
     passwordResetToken: {
       findUnique: vi.fn(
@@ -218,10 +289,13 @@ import { hashResetToken } from '../lib/auth.js';
 describe('Phase 6 - Password Reset & Contact Emails', () => {
   beforeEach(() => {
     sentEmails.length = 0;
+    sentOtps.clear();
     db.users.clear();
+    db.otps.clear();
     db.resetTokens.clear();
     db.contacts.length = 0;
     db.nextUserId = 1;
+    db.nextOtpId = 1;
     db.nextTokenId = 1;
     db.nextContactId = 1;
   });
@@ -231,7 +305,7 @@ describe('Phase 6 - Password Reset & Contact Emails', () => {
     const sessionA = request.agent(app);
     const sessionB = request.agent(app);
 
-    // Register user (creates sessionA) and log in again (creates sessionB)
+    // Register & verify user (creates sessionA) and log in again (creates sessionB)
     const reg = await sessionA.post('/api/auth/register').send({
       name: 'Aarav Sharma',
       email: 'aarav@example.com',
@@ -239,6 +313,11 @@ describe('Phase 6 - Password Reset & Contact Emails', () => {
       role: 'seeker',
     });
     expect(reg.status).toBe(201);
+    const verifyA = await sessionA.post('/api/auth/verify-otp').send({
+      email: 'aarav@example.com',
+      code: sentOtps.get('aarav@example.com'),
+    });
+    expect(verifyA.status).toBe(200);
 
     const loginB = await sessionB.post('/api/auth/login').send({
       email: 'aarav@example.com',

@@ -9,6 +9,14 @@ import type {
   WorkMode,
 } from '@prisma/client';
 
+const sentOtps = new Map<string, string>();
+
+vi.mock('../lib/resend.js', () => ({
+  sendOtpEmail: vi.fn(async ({ to, code }: { to: string; code: string }) => {
+    sentOtps.set(to, code);
+  }),
+}));
+
 interface MockUser {
   id: string;
   name: string;
@@ -17,7 +25,19 @@ interface MockUser {
   role: UserRole;
   status: UserStatus;
   verified: boolean;
+  emailVerified: boolean;
   joinedAt: string;
+}
+
+interface MockOtp {
+  id: string;
+  userId: string;
+  codeHash: string;
+  expiresAt: Date;
+  attempts: number;
+  lockedAt: Date | null;
+  usedAt: Date | null;
+  createdAt: Date;
 }
 
 interface MockProfile {
@@ -86,12 +106,14 @@ interface MockApplication {
 
 const state = {
   users: new Map<string, MockUser>(),
+  otps: new Map<string, MockOtp>(),
   profiles: new Map<string, MockProfile>(),
   jobs: new Map<number, MockJob>(),
   savedJobs: new Map<string, MockSavedJob>(),
   applications: new Map<string, MockApplication>(),
   autoApproveJobs: true,
   nextUserId: 1,
+  nextOtpId: 1,
   nextJobId: 1,
   nextAppId: 1,
   nextSavedId: 1,
@@ -165,6 +187,52 @@ function matchesJobWhere(job: MockJob, where?: Record<string, unknown>): boolean
 
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
+    $transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+    emailOtp: {
+      findFirst: vi.fn(
+        async ({ where }: { where: { userId: string; usedAt?: null } }) =>
+          Array.from(state.otps.values())
+            .filter((o) => o.userId === where.userId && (where.usedAt === undefined || o.usedAt === where.usedAt))
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null
+      ),
+      count: vi.fn(async ({ where }: { where: { userId: string; createdAt?: { gte: Date } } }) =>
+        Array.from(state.otps.values()).filter(
+          (o) => o.userId === where.userId && (!where.createdAt || o.createdAt >= where.createdAt.gte)
+        ).length
+      ),
+      create: vi.fn(async ({ data }: { data: { userId: string; codeHash: string; expiresAt: Date } }) => {
+        const row: MockOtp = {
+          id: `otp-${state.nextOtpId++}`,
+          ...data,
+          attempts: 0,
+          lockedAt: null,
+          usedAt: null,
+          createdAt: new Date(),
+        };
+        state.otps.set(row.id, row);
+        return row;
+      }),
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<MockOtp> }) => {
+        const updated = { ...state.otps.get(where.id)!, ...data };
+        state.otps.set(where.id, updated);
+        return updated;
+      }),
+      updateMany: vi.fn(async ({ where, data }: { where: { userId: string; usedAt: null }; data: Partial<MockOtp> }) => {
+        let count = 0;
+        for (const [id, o] of state.otps.entries()) {
+          if (o.userId === where.userId && o.usedAt === null) {
+            state.otps.set(id, { ...o, ...data });
+            count += 1;
+          }
+        }
+        return { count };
+      }),
+      delete: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const row = state.otps.get(where.id);
+        state.otps.delete(where.id);
+        return row;
+      }),
+    },
     platformSetting: {
       findUnique: vi.fn(async () => ({ autoApproveJobs: state.autoApproveJobs })),
     },
@@ -467,25 +535,31 @@ async function registerAgent(
   role: 'seeker' | 'recruiter'
 ) {
   const agent = request.agent(app);
-  const res = await agent.post('/api/auth/register').send({
+  const reg = await agent.post('/api/auth/register').send({
     name,
     email,
     password: 'StrongPassword@123',
     role,
   });
-  expect(res.status).toBe(201);
+  expect(reg.status).toBe(201);
+  const code = sentOtps.get(email.trim().toLowerCase());
+  const res = await agent.post('/api/auth/verify-otp').send({ email, code });
+  expect(res.status).toBe(200);
   return { agent, user: res.body.user as { id: string; role: UserRole } };
 }
 
 describe('Phase 3 - Jobs, Saved Jobs, Applications, Profile & Uploads', () => {
   beforeEach(() => {
     state.users.clear();
+    state.otps.clear();
+    sentOtps.clear();
     state.profiles.clear();
     state.jobs.clear();
     state.savedJobs.clear();
     state.applications.clear();
     state.autoApproveJobs = true;
     state.nextUserId = 1;
+    state.nextOtpId = 1;
     state.nextJobId = 1;
     state.nextAppId = 1;
     state.nextSavedId = 1;

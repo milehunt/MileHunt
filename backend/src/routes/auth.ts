@@ -2,16 +2,22 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   clearSessionCookie,
+  generateEmailOtp,
   generateResetToken,
   hashPassword,
   hashResetToken,
+  OTP_HOURLY_LIMIT,
+  OTP_MAX_ATTEMPTS,
+  OTP_RESEND_COOLDOWN_MS,
   setSessionCookie,
   signSessionToken,
+  verifyEmailOtpHash,
   verifyPassword,
 } from '../lib/auth.js';
 import { sendEmail } from '../lib/email.js';
 import { getEnv } from '../lib/env.js';
 import { prisma } from '../lib/prisma.js';
+import { sendOtpEmail } from '../lib/resend.js';
 import { requireAuth } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 import {
@@ -22,6 +28,7 @@ import {
 const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';
 const FORGOT_PASSWORD_GENERIC_MESSAGE =
   'If an account exists for that email, a password reset link has been sent.';
+const OTP_RESEND_COOLDOWN_SECONDS = Math.floor(OTP_RESEND_COOLDOWN_MS / 1000);
 
 const registerSchema = z.object({
   name: z
@@ -57,6 +64,26 @@ const loginSchema = z.object({
     .max(128, 'Password must be at most 128 characters'),
 });
 
+const verifyOtpSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address'),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Verification code must be 6 digits'),
+});
+
+const resendOtpSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email('Please enter a valid email address'),
+});
+
 const forgotPasswordSchema = z.object({
   email: z
     .string()
@@ -81,10 +108,86 @@ function formatJoinedDate(date = new Date()): string {
   });
 }
 
+async function assertOtpSendAllowed(userId: string): Promise<void> {
+  const now = Date.now();
+  const oneHourAgo = new Date(now - 60 * 60 * 1000);
+
+  const [latest, hourlyCount] = await Promise.all([
+    prisma.emailOtp.findFirst({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+      select: { createdAt: true },
+    }),
+    prisma.emailOtp.count({
+      where: { userId, createdAt: { gte: oneHourAgo } },
+    }),
+  ]);
+
+  if (latest) {
+    const elapsedMs = now - latest.createdAt.getTime();
+    if (elapsedMs < OTP_RESEND_COOLDOWN_MS) {
+      const retryAfterSeconds = Math.ceil(
+        (OTP_RESEND_COOLDOWN_MS - elapsedMs) / 1000
+      );
+      throw new AppError(
+        429,
+        'OTP_RESEND_COOLDOWN',
+        `Please wait ${retryAfterSeconds}s before requesting another code.`,
+        { retryAfterSeconds }
+      );
+    }
+  }
+
+  if (hourlyCount >= OTP_HOURLY_LIMIT) {
+    throw new AppError(
+      429,
+      'OTP_HOURLY_LIMIT',
+      'Too many verification codes requested. Please try again in an hour.'
+    );
+  }
+}
+
+async function issueAndSendOtp(user: {
+  id: string;
+  name: string;
+  email: string;
+}): Promise<void> {
+  const { code, codeHash, expiresAt } = generateEmailOtp(user.id);
+  const now = new Date();
+
+  await prisma.emailOtp.updateMany({
+    where: { userId: user.id, usedAt: null },
+    data: { usedAt: now },
+  });
+
+  const otpRecord = await prisma.emailOtp.create({
+    data: {
+      userId: user.id,
+      codeHash,
+      expiresAt,
+    },
+    select: { id: true },
+  });
+
+  try {
+    await sendOtpEmail({
+      to: user.email,
+      name: user.name,
+      code,
+    });
+  } catch (err) {
+    // Delete the unsent OTP record so a failed Resend call does not lock the user
+    await prisma.emailOtp.delete({ where: { id: otpRecord.id } }).catch(() => {});
+    throw err;
+  }
+}
+
 export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
   const router = Router();
   const registerLimiter = createAuthRateLimiter(rateLimitOptions);
   const loginLimiter = createAuthRateLimiter(rateLimitOptions);
+  const verifyOtpLimiter = createAuthRateLimiter(rateLimitOptions);
+  const resendOtpLimiter = createAuthRateLimiter(rateLimitOptions);
   const forgotLimiter = createAuthRateLimiter(rateLimitOptions);
   const resetLimiter = createAuthRateLimiter(rateLimitOptions);
 
@@ -94,9 +197,10 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
 
       const existing = await prisma.user.findUnique({
         where: { email: parsed.email },
-        select: { id: true },
+        select: { id: true, emailVerified: true, status: true },
       });
-      if (existing) {
+
+      if (existing && existing.emailVerified) {
         throw new AppError(
           409,
           'EMAIL_TAKEN',
@@ -104,25 +208,170 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
         );
       }
 
+      if (existing && !existing.emailVerified) {
+        if (existing.status === 'Suspended') {
+          throw new AppError(
+            403,
+            'ACCOUNT_SUSPENDED',
+            'Your account has been suspended'
+          );
+        }
+        await assertOtpSendAllowed(existing.id);
+      }
+
       const passwordHash = await hashPassword(parsed.password);
-      const user = await prisma.user.create({
-        data: {
-          name: parsed.name,
-          email: parsed.email,
-          passwordHash,
-          role: parsed.role,
-          status: 'Active',
-          verified: false,
-          joinedAt: formatJoinedDate(),
-        },
+      const user = existing
+        ? await prisma.user.update({
+            where: { id: existing.id },
+            data: {
+              name: parsed.name,
+              passwordHash,
+              role: parsed.role,
+              emailVerified: false,
+            },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+            },
+          })
+        : await prisma.user.create({
+            data: {
+              name: parsed.name,
+              email: parsed.email,
+              passwordHash,
+              role: parsed.role,
+              status: 'Active',
+              verified: false,
+              emailVerified: false,
+              joinedAt: formatJoinedDate(),
+            },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+            },
+          });
+
+      await issueAndSendOtp(user);
+
+      // Do NOT log in or set session cookie until email OTP is verified
+      res.status(201).json({
+        requiresVerification: true,
+        email: user.email,
+        resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+        message: 'We sent a 6-digit verification code to your email.',
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/verify-otp', verifyOtpLimiter, async (req, res, next) => {
+    try {
+      const { email, code } = verifyOtpSchema.parse(req.body);
+
+      const user = await prisma.user.findUnique({
+        where: { email },
         select: {
           id: true,
           name: true,
           email: true,
           role: true,
+          status: true,
+          emailVerified: true,
           tokenVersion: true,
         },
       });
+
+      if (!user) {
+        throw new AppError(
+          400,
+          'INVALID_OTP',
+          'Invalid or expired verification code'
+        );
+      }
+
+      if (user.status === 'Suspended') {
+        throw new AppError(
+          403,
+          'ACCOUNT_SUSPENDED',
+          'Your account has been suspended'
+        );
+      }
+
+      if (user.emailVerified) {
+        throw new AppError(
+          400,
+          'ALREADY_VERIFIED',
+          'This email is already verified. Please log in.'
+        );
+      }
+
+      const otp = await prisma.emailOtp.findFirst({
+        where: { userId: user.id, usedAt: null },
+        orderBy: { createdAt: 'desc' },
+      });
+
+      if (!otp || otp.expiresAt.getTime() < Date.now()) {
+        throw new AppError(
+          400,
+          'OTP_EXPIRED',
+          'Verification code expired. Please request a new code.'
+        );
+      }
+
+      if (otp.lockedAt !== null || otp.attempts >= OTP_MAX_ATTEMPTS) {
+        throw new AppError(
+          429,
+          'OTP_LOCKED',
+          'Too many wrong attempts. Please request a new code.'
+        );
+      }
+
+      const matched = verifyEmailOtpHash(user.id, code, otp.codeHash);
+      if (!matched) {
+        const nextAttempts = otp.attempts + 1;
+        const locked = nextAttempts >= OTP_MAX_ATTEMPTS;
+        await prisma.emailOtp.update({
+          where: { id: otp.id },
+          data: {
+            attempts: nextAttempts,
+            ...(locked ? { lockedAt: new Date() } : {}),
+          },
+        });
+        if (locked) {
+          throw new AppError(
+            429,
+            'OTP_LOCKED',
+            'Too many wrong attempts. Please request a new code.'
+          );
+        }
+        const remaining = OTP_MAX_ATTEMPTS - nextAttempts;
+        throw new AppError(
+          400,
+          'INVALID_OTP',
+          `Incorrect code. ${remaining} ${remaining === 1 ? 'attempt' : 'attempts'} left.`
+        );
+      }
+
+      const now = new Date();
+      await prisma.$transaction([
+        prisma.emailOtp.update({
+          where: { id: otp.id },
+          data: { usedAt: now },
+        }),
+        prisma.emailOtp.updateMany({
+          where: { userId: user.id, usedAt: null },
+          data: { usedAt: now },
+        }),
+        prisma.user.update({
+          where: { id: user.id },
+          data: { emailVerified: true },
+        }),
+      ]);
 
       const safeUser = {
         id: user.id,
@@ -133,7 +382,45 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
       const token = signSessionToken(safeUser, user.tokenVersion ?? 0);
       setSessionCookie(res, token);
 
-      res.status(201).json({ user: safeUser });
+      res.status(200).json({ user: safeUser });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/resend-otp', resendOtpLimiter, async (req, res, next) => {
+    try {
+      const { email } = resendOtpSchema.parse(req.body);
+
+      const user = await prisma.user.findUnique({
+        where: { email },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          status: true,
+          emailVerified: true,
+        },
+      });
+
+      if (!user || user.emailVerified || user.status === 'Suspended') {
+        res.status(200).json({
+          ok: true,
+          resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+          message:
+            'If an unverified account exists for that email, a new code has been sent.',
+        });
+        return;
+      }
+
+      await assertOtpSendAllowed(user.id);
+      await issueAndSendOtp(user);
+
+      res.status(200).json({
+        ok: true,
+        resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
+        message: 'A new 6-digit verification code has been sent.',
+      });
     } catch (err) {
       next(err);
     }
@@ -151,6 +438,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           email: true,
           role: true,
           status: true,
+          emailVerified: true,
           passwordHash: true,
           tokenVersion: true,
         },
@@ -174,6 +462,15 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           403,
           'ACCOUNT_SUSPENDED',
           'Your account has been suspended'
+        );
+      }
+
+      if (user.emailVerified === false) {
+        throw new AppError(
+          403,
+          'EMAIL_NOT_VERIFIED',
+          'Please verify your email address before logging in.',
+          { email: user.email }
         );
       }
 

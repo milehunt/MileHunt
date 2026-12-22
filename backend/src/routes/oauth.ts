@@ -312,6 +312,7 @@ async function handleOAuthCallback(
             role,
             status: 'Active',
             verified: false,
+            emailVerified: true,
             joinedAt: formatJoinedDate(),
           },
           select: {

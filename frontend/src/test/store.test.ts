@@ -88,41 +88,64 @@ describe('MileHunt Store - API Client Integration', () => {
     );
   });
 
-  it('registers a new user via /api/auth/register and never writes tokens/passwords to localStorage', async () => {
-    vi.spyOn(globalThis, 'fetch')
+  it('registers unverified via /api/auth/register, verifies OTP, supports resend, and never writes tokens/passwords to localStorage', async () => {
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(
         mockJsonResponse(
           {
-            user: {
-              id: 'u2',
-              name: 'Priya Nair',
-              email: 'priya@example.com',
-              role: 'seeker',
-            },
+            requiresVerification: true,
+            email: 'priya@example.com',
+            resendCooldownSeconds: 60,
+            message: 'We sent a 6-digit verification code to your email.',
           },
           201
         )
       )
-      .mockResolvedValue(
+      .mockResolvedValueOnce(
         mockJsonResponse({
-          counts: { profilesRegistered: 1, liveProfiles: 1, candidatesHired: 0, livePosts: 1 },
-          popups: {
-            'profile-registered': { title: '', subtitle: '', items: [] },
-            'live-profiles': { title: '', subtitle: '', items: [] },
-            hired: { title: '', subtitle: '', items: [] },
-            'post-feed': { title: '', subtitle: '', items: [] },
-          },
-          ticker: [],
+          ok: true,
+          resendCooldownSeconds: 60,
+          message: 'A new 6-digit verification code has been sent.',
         })
-      );
+      )
+      .mockResolvedValueOnce(
+        mockJsonResponse({
+          user: {
+            id: 'u2',
+            name: 'Priya Nair',
+            email: 'priya@example.com',
+            role: 'seeker',
+          },
+        })
+      )
+      .mockResolvedValue(mockJsonResponse({ items: [], savedJobIds: [], profile: {} }));
 
-    const user = await useMileHuntStore.getState().register({
+    const result = await useMileHuntStore.getState().register({
       name: 'Priya Nair',
       email: 'priya@example.com',
       password: 'Password@123',
       role: 'seeker',
     });
 
+    expect(result).toEqual({
+      requiresVerification: true,
+      email: 'priya@example.com',
+      resendCooldownSeconds: 60,
+      message: 'We sent a 6-digit verification code to your email.',
+    });
+    expect(useMileHuntStore.getState().isAuthenticated).toBe(false);
+    expect(useMileHuntStore.getState().user).toBeNull();
+    expect(localStorage.length).toBe(0);
+
+    const resendRes = await useMileHuntStore.getState().resendOtp('priya@example.com');
+    expect(resendRes.resendCooldownSeconds).toBe(60);
+    expect(spy).toHaveBeenCalledWith(
+      '/api/auth/resend-otp',
+      expect.objectContaining({ method: 'POST', credentials: 'include' })
+    );
+
+    const user = await useMileHuntStore.getState().verifyOtp('priya@example.com', '123456');
     expect(user.name).toBe('Priya Nair');
     expect(useMileHuntStore.getState().isAuthenticated).toBe(true);
     expect(localStorage.length).toBe(0);

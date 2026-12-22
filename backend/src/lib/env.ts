@@ -30,6 +30,7 @@ const envSchema = z.object({
   SMTP_PASS: z.string().default(''),
   EMAIL_FROM: z.string().default('MileHunt <no-reply@milehunt.in>'),
   SUPPORT_EMAIL: z.string().default('support@milehunt.in'),
+  RESEND_API_KEY: z.string().default(''),
   GOOGLE_CLIENT_ID: z.string().default(''),
   GOOGLE_CLIENT_SECRET: z.string().default(''),
   GOOGLE_CALLBACK_URL: z.string().default(''),

@@ -31,6 +31,7 @@ async function main() {
       role: 'admin',
       status: 'Active',
       verified: true,
+      emailVerified: true,
     },
     create: {
       name: 'MileHunt Admin',
@@ -39,6 +40,7 @@ async function main() {
       role: 'admin',
       status: 'Active',
       verified: true,
+      emailVerified: true,
       city: '',
       joinedAt,
     },

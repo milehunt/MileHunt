@@ -1,9 +1,17 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
+  ArrowLeft,
   ArrowRight,
   Briefcase,
   Eye,
@@ -11,6 +19,8 @@ import {
   Loader2,
   Lock,
   Mail,
+  RefreshCw,
+  ShieldCheck,
   User,
   UserCheck,
 } from 'lucide-react';
@@ -61,8 +71,253 @@ function getPasswordStrength(password: string) {
   return { score: 4, label: 'Strong', barColor: 'bg-emerald-500', textColor: 'text-emerald-600' };
 }
 
+interface OtpScreenProps {
+  email: string;
+  initialCooldown: number;
+  onVerified: (role: UserRole) => void;
+  onChangeEmail: () => void;
+}
+
+function OtpVerificationStep({
+  email,
+  initialCooldown,
+  onVerified,
+  onChangeEmail,
+}: OtpScreenProps) {
+  const verifyOtp = useMileHuntStore((s) => s.verifyOtp);
+  const resendOtp = useMileHuntStore((s) => s.resendOtp);
+  const showToast = useMileHuntStore((s) => s.showToast);
+
+  const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const [cooldown, setCooldown] = useState<number>(initialCooldown);
+  const [submitting, setSubmitting] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
+
+  useEffect(() => {
+    inputRefs.current[0]?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setInterval(() => {
+      setCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
+
+  const handleDigitChange = (index: number, raw: string) => {
+    const cleaned = raw.replace(/\D/g, '');
+    if (!cleaned) {
+      setDigits((prev) => {
+        const next = [...prev];
+        next[index] = '';
+        return next;
+      });
+      return;
+    }
+
+    // Handle multi-digit paste/autofill inside a single box
+    if (cleaned.length > 1) {
+      applyDigitsFrom(index, cleaned);
+      return;
+    }
+
+    setDigits((prev) => {
+      const next = [...prev];
+      next[index] = cleaned;
+      return next;
+    });
+    setOtpError(null);
+    if (index < 5) {
+      inputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const applyDigitsFrom = (startIndex: number, raw: string) => {
+    const onlyDigits = raw.replace(/\D/g, '').slice(0, 6);
+    if (!onlyDigits) return;
+    setDigits((prev) => {
+      const next = [...prev];
+      for (let i = 0; i < 6; i += 1) {
+        if (i < onlyDigits.length && startIndex === 0) {
+          next[i] = onlyDigits[i];
+        } else if (startIndex + i < 6 && i < onlyDigits.length) {
+          next[startIndex + i] = onlyDigits[i];
+        }
+      }
+      return next;
+    });
+    setOtpError(null);
+    const focusIdx = Math.min(5, startIndex + onlyDigits.length - 1);
+    inputRefs.current[focusIdx]?.focus();
+  };
+
+  const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    e.preventDefault();
+    const pasted = e.clipboardData.getData('text');
+    applyDigitsFrom(0, pasted);
+  };
+
+  const handleKeyDown = (index: number, e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Backspace' && !digits[index] && index > 0) {
+      inputRefs.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowLeft' && index > 0) {
+      inputRefs.current[index - 1]?.focus();
+    } else if (e.key === 'ArrowRight' && index < 5) {
+      inputRefs.current[index + 1]?.focus();
+    }
+  };
+
+  const handleVerify = async (e: FormEvent) => {
+    e.preventDefault();
+    const code = digits.join('');
+    if (!/^\d{6}$/.test(code)) {
+      setOtpError('Please enter all 6 digits.');
+      return;
+    }
+    setOtpError(null);
+    setSubmitting(true);
+    try {
+      const user = await verifyOtp(email, code);
+      onVerified(user.role);
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Unable to verify code.';
+      setOtpError(message);
+      showToast(message, 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (cooldown > 0 || resending) return;
+    setOtpError(null);
+    setResending(true);
+    try {
+      const res = await resendOtp(email);
+      setCooldown(res.resendCooldownSeconds);
+      setDigits(['', '', '', '', '', '']);
+      inputRefs.current[0]?.focus();
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : 'Could not send code';
+      setOtpError(message);
+      showToast(message, 'error');
+    } finally {
+      setResending(false);
+    }
+  };
+
+  return (
+    <div className="animate-fade-up">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F25C19]/10 text-[#F25C19]">
+        <ShieldCheck className="h-6 w-6" />
+      </div>
+      <h1 className="mt-4 font-display text-2xl font-extrabold text-[#0E2239]">
+        Verify your email
+      </h1>
+      <p className="mt-1 text-sm text-slate-500">
+        Enter the 6-digit code we sent to{' '}
+        <span className="font-semibold text-[#0E2239]">{email}</span>. It
+        expires in 10 minutes.
+      </p>
+
+      {otpError && (
+        <div
+          role="alert"
+          className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700"
+        >
+          {otpError}
+        </div>
+      )}
+
+      <form onSubmit={handleVerify} className="mt-5 space-y-5">
+        <div
+          className="grid grid-cols-6 gap-2 sm:gap-3"
+          aria-label="6-digit verification code"
+        >
+          {digits.map((digit, index) => (
+            <input
+              key={index}
+              ref={(el) => {
+                inputRefs.current[index] = el;
+              }}
+              type="text"
+              inputMode="numeric"
+              autoComplete={index === 0 ? 'one-time-code' : 'off'}
+              maxLength={6}
+              aria-label={`Digit ${index + 1}`}
+              value={digit}
+              onChange={(e) => handleDigitChange(index, e.target.value)}
+              onPaste={handlePaste}
+              onKeyDown={(e) => handleKeyDown(index, e)}
+              className="h-12 w-full rounded-xl border border-[#E2E8F0] bg-white text-center font-display text-lg font-extrabold text-[#0E2239] focus:border-[#F25C19] focus:outline-none focus:ring-4 focus:ring-[#DCE8F2] sm:h-14 sm:text-xl"
+            />
+          ))}
+        </div>
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="btn-orange font-nav flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold shadow-md shadow-[#F25C19]/20 transition active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {submitting ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Verifying...</span>
+            </>
+          ) : (
+            <>
+              <span>Verify &amp; Continue</span>
+              <ArrowRight className="h-4 w-4" />
+            </>
+          )}
+        </button>
+      </form>
+
+      <div className="mt-5 flex flex-col gap-2.5">
+        <button
+          type="button"
+          onClick={() => void handleResend()}
+          disabled={cooldown > 0 || resending}
+          className="flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-4 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {resending ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin text-[#F25C19]" />
+              <span>Sending new code...</span>
+            </>
+          ) : (
+            <>
+              <RefreshCw className="h-3.5 w-3.5 text-[#F25C19]" />
+              <span>
+                {cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
+              </span>
+            </>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={onChangeEmail}
+          className="inline-flex cursor-pointer items-center justify-center gap-1.5 py-1.5 text-xs font-semibold text-[#0E2239] hover:text-[#F25C19]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Change email</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function RegisterPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const verifyEmailParam = searchParams.get('verifyEmail')?.trim() ?? '';
+
   const registerUser = useMileHuntStore((s) => s.register);
   const oauthProviders = useMileHuntStore((s) => s.oauthProviders);
   const fetchOAuthProviders = useMileHuntStore((s) => s.fetchOAuthProviders);
@@ -72,6 +327,10 @@ export function RegisterPage() {
     void fetchOAuthProviders();
   }, [fetchOAuthProviders]);
 
+  const [pendingEmail, setPendingEmail] = useState<string>(verifyEmailParam);
+  const [initialCooldown, setInitialCooldown] = useState<number>(
+    verifyEmailParam ? 0 : 60
+  );
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -111,13 +370,14 @@ export function RegisterPage() {
   const onSubmit = async (values: RegisterFormValues) => {
     setFormError(null);
     try {
-      const user = await registerUser({
+      const result = await registerUser({
         name: values.name,
         email: values.email,
         password: values.password,
         role: values.role,
       });
-      redirectByRole(user.role);
+      setInitialCooldown(result.resendCooldownSeconds ?? 60);
+      setPendingEmail(result.email);
     } catch (err) {
       const message =
         err instanceof Error ? err.message : 'Unable to create account.';
@@ -144,6 +404,23 @@ export function RegisterPage() {
       panelSubtitle="Whether you are hunting for your next tech role or hiring top talent across India, MileHunt connects you directly."
     >
       <div className="mh-card rounded-3xl p-6 sm:p-8">
+        {pendingEmail ? (
+          <OtpVerificationStep
+            key={pendingEmail}
+            email={pendingEmail}
+            initialCooldown={initialCooldown}
+            onVerified={redirectByRole}
+            onChangeEmail={() => {
+              setPendingEmail('');
+              setFormError(null);
+              if (searchParams.has('verifyEmail')) {
+                searchParams.delete('verifyEmail');
+                setSearchParams(searchParams, { replace: true });
+              }
+            }}
+          />
+        ) : (
+        <>
         <div>
           <h1 className="font-display text-2xl font-extrabold text-[#0E2239]">
             Create your account
@@ -489,6 +766,8 @@ export function RegisterPage() {
             Log in
           </Link>
         </p>
+        </>
+        )}
       </div>
     </AuthLayout>
   );

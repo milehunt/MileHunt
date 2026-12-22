@@ -3,6 +3,14 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlanCode, TransactionStatus, UserRole, UserStatus } from '@prisma/client';
 
+const sentOtps = new Map<string, string>();
+
+vi.mock('../lib/resend.js', () => ({
+  sendOtpEmail: vi.fn(async ({ to, code }: { to: string; code: string }) => {
+    sentOtps.set(to, code);
+  }),
+}));
+
 interface MockUser {
   id: string;
   name: string;
@@ -11,10 +19,22 @@ interface MockUser {
   role: UserRole;
   status: UserStatus;
   verified: boolean;
+  emailVerified: boolean;
   joinedAt: string;
   tokenVersion: number;
   plan: PlanCode;
   planExpiresAt: Date | null;
+}
+
+interface MockOtp {
+  id: string;
+  userId: string;
+  codeHash: string;
+  expiresAt: Date;
+  attempts: number;
+  lockedAt: Date | null;
+  usedAt: Date | null;
+  createdAt: Date;
 }
 
 interface MockOAuth {
@@ -42,10 +62,12 @@ interface MockTx {
 
 const db = {
   users: new Map<string, MockUser>(),
+  otps: new Map<string, MockOtp>(),
   oauth: new Map<string, MockOAuth>(),
   txs: new Map<string, MockTx>(),
   jobs: [] as { id: number; recruiterId: string; moderationStatus: string }[],
   nextUserId: 1,
+  nextOtpId: 1,
   nextTxId: 1,
   nextJobId: 1,
 };
@@ -65,6 +87,51 @@ function pick<T extends Record<string, unknown>>(
 vi.mock('../lib/prisma.js', () => ({
   prisma: {
     $transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+    emailOtp: {
+      findFirst: vi.fn(
+        async ({ where }: { where: { userId: string; usedAt?: null } }) =>
+          Array.from(db.otps.values())
+            .filter((o) => o.userId === where.userId && (where.usedAt === undefined || o.usedAt === where.usedAt))
+            .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null
+      ),
+      count: vi.fn(async ({ where }: { where: { userId: string; createdAt?: { gte: Date } } }) =>
+        Array.from(db.otps.values()).filter(
+          (o) => o.userId === where.userId && (!where.createdAt || o.createdAt >= where.createdAt.gte)
+        ).length
+      ),
+      create: vi.fn(async ({ data }: { data: { userId: string; codeHash: string; expiresAt: Date } }) => {
+        const row: MockOtp = {
+          id: `otp-${db.nextOtpId++}`,
+          ...data,
+          attempts: 0,
+          lockedAt: null,
+          usedAt: null,
+          createdAt: new Date(),
+        };
+        db.otps.set(row.id, row);
+        return row;
+      }),
+      update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<MockOtp> }) => {
+        const updated = { ...db.otps.get(where.id)!, ...data };
+        db.otps.set(where.id, updated);
+        return updated;
+      }),
+      updateMany: vi.fn(async ({ where, data }: { where: { userId: string; usedAt: null }; data: Partial<MockOtp> }) => {
+        let count = 0;
+        for (const [id, o] of db.otps.entries()) {
+          if (o.userId === where.userId && o.usedAt === null) {
+            db.otps.set(id, { ...o, ...data });
+            count += 1;
+          }
+        }
+        return { count };
+      }),
+      delete: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const row = db.otps.get(where.id);
+        db.otps.delete(where.id);
+        return row;
+      }),
+    },
     platformSetting: {
       findUnique: vi.fn(async () => ({ autoApproveJobs: true })),
     },
@@ -106,6 +173,7 @@ vi.mock('../lib/prisma.js', () => ({
             role: data.role,
             status: 'Active',
             verified: false,
+            emailVerified: data.emailVerified ?? false,
             joinedAt: data.joinedAt ?? '22 Dec 2026',
             tokenVersion: 0,
             plan: 'free',
@@ -225,10 +293,13 @@ import { createApp } from '../app.js';
 describe('Real OAuth & Razorpay Test-Mode Payments', () => {
   beforeEach(() => {
     db.users.clear();
+    db.otps.clear();
+    sentOtps.clear();
     db.oauth.clear();
     db.txs.clear();
     db.jobs.length = 0;
     db.nextUserId = 1;
+    db.nextOtpId = 1;
     db.nextTxId = 1;
     db.nextJobId = 1;
     delete process.env.GOOGLE_CLIENT_ID;
@@ -331,6 +402,7 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
       role: 'admin',
       status: 'Active',
       verified: true,
+      emailVerified: true,
       joinedAt: '22 Dec 2026',
       tokenVersion: 0,
       plan: 'free',
@@ -365,12 +437,18 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
   it('creates Razorpay orders, verifies HMAC signatures, handles webhooks, and unlocks recruiter unlimited jobs', async () => {
     const app = createApp();
     const rec = request.agent(app);
-    await rec.post('/api/auth/register').send({
+    const regRes = await rec.post('/api/auth/register').send({
       name: 'Recruiter Pay',
       email: 'recpay@test.in',
       password: 'StrongPassword@123',
       role: 'recruiter',
     });
+    expect(regRes.status).toBe(201);
+    const verifyRes = await rec.post('/api/auth/verify-otp').send({
+      email: 'recpay@test.in',
+      code: sentOtps.get('recpay@test.in'),
+    });
+    expect(verifyRes.status).toBe(200);
 
     // Unconfigured keys return configured=false and 503 on create-order
     const unconfPlans = await request(app).get('/api/payments/plans');

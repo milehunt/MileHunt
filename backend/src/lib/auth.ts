@@ -66,6 +66,41 @@ export function hashResetToken(rawToken: string): string {
   return crypto.createHash('sha256').update(rawToken).digest('hex');
 }
 
+export const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+export const OTP_MAX_ATTEMPTS = 5;
+export const OTP_RESEND_COOLDOWN_MS = 60 * 1000; // 60 seconds
+export const OTP_HOURLY_LIMIT = 5;
+
+export function generateEmailOtp(userId: string): {
+  code: string;
+  codeHash: string;
+  expiresAt: Date;
+} {
+  const code = crypto.randomInt(100000, 1000000).toString();
+  const codeHash = hashEmailOtp(userId, code);
+  const expiresAt = new Date(Date.now() + OTP_TTL_MS);
+  return { code, codeHash, expiresAt };
+}
+
+export function hashEmailOtp(userId: string, code: string): string {
+  const env = getEnv();
+  return crypto
+    .createHmac('sha256', env.JWT_SECRET)
+    .update(`${userId}:${code}`)
+    .digest('hex');
+}
+
+export function verifyEmailOtpHash(
+  userId: string,
+  code: string,
+  expectedHash: string
+): boolean {
+  const computed = Buffer.from(hashEmailOtp(userId, code), 'hex');
+  const expected = Buffer.from(expectedHash, 'hex');
+  if (computed.length !== expected.length) return false;
+  return crypto.timingSafeEqual(computed, expected);
+}
+
 export function signSessionToken(user: SafeUser, tokenVersion = 0): string {
   const env = getEnv();
   const payload: SessionPayload = {
