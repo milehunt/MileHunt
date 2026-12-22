@@ -2,6 +2,12 @@ import crypto from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
+import { sendEmail } from '../lib/email.js';
+import {
+  buildRecruiterApprovedEmail,
+  buildRecruiterRejectedEmail,
+} from '../lib/emailTemplates.js';
+import { getEnv } from '../lib/env.js';
 import {
   deleteUploadedFile,
   PHOTOS_DIR,
@@ -38,6 +44,10 @@ const verifyUserSchema = z.object({
 
 const suspendUserSchema = z.object({
   status: z.enum(['Active', 'Suspended']).optional(),
+});
+
+const rejectRecruiterSchema = z.object({
+  reason: z.string().trim().max(500).optional().default(''),
 });
 
 const listUsersQuerySchema = z.object({
@@ -235,6 +245,13 @@ export function createAdminRouter() {
           role: true,
           status: true,
           verified: true,
+          emailVerified: true,
+          approvalStatus: true,
+          companyName: true,
+          companyWebsite: true,
+          rejectionReason: true,
+          requestedAt: true,
+          approvedAt: true,
           city: true,
           joinedAt: true,
         },
@@ -647,6 +664,267 @@ export function createAdminRouter() {
         items,
         monthlyRevenuePaise,
         activePaidPasses,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ---- RECRUITER APPROVALS & SENT EMAIL LOGS ----
+  router.get('/recruiter-approvals', async (_req, res, next) => {
+    try {
+      const recruiters = await prisma.user.findMany({
+        where: { role: 'recruiter' },
+        orderBy: [{ requestedAt: 'desc' }, { createdAt: 'desc' }],
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          companyName: true,
+          companyWebsite: true,
+          emailVerified: true,
+          verified: true,
+          status: true,
+          approvalStatus: true,
+          rejectionReason: true,
+          requestedAt: true,
+          approvedAt: true,
+          joinedAt: true,
+          createdAt: true,
+        },
+      });
+
+      const items = recruiters.map((u) => ({
+        ...u,
+        requestedAt: u.requestedAt ? u.requestedAt.toISOString() : null,
+        approvedAt: u.approvedAt ? u.approvedAt.toISOString() : null,
+        createdAt: u.createdAt.toISOString(),
+      }));
+
+      const pendingCount = items.filter(
+        (u) => u.approvalStatus === 'pending_approval'
+      ).length;
+
+      res.json({ items, pendingCount });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/recruiter-approvals/:id/approve', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const existing = await prisma.user.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          companyName: true,
+          emailVerified: true,
+          status: true,
+        },
+      });
+
+      if (!existing || existing.role !== 'recruiter') {
+        throw new AppError(404, 'RECRUITER_NOT_FOUND', 'Recruiter not found');
+      }
+
+      if (existing.status === 'Suspended') {
+        throw new AppError(
+          400,
+          'ACCOUNT_SUSPENDED',
+          'Unsuspend this recruiter before approving.'
+        );
+      }
+
+      const now = new Date();
+      const updated = await prisma.user.update({
+        where: { id },
+        data: {
+          approvalStatus: 'approved',
+          verified: true,
+          emailVerified: true,
+          approvedAt: now,
+          rejectionReason: '',
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          companyName: true,
+          companyWebsite: true,
+          emailVerified: true,
+          verified: true,
+          status: true,
+          approvalStatus: true,
+          rejectionReason: true,
+          requestedAt: true,
+          approvedAt: true,
+          joinedAt: true,
+          createdAt: true,
+        },
+      });
+
+      await logAdminAction(
+        req.user!,
+        'RECRUITER_APPROVE',
+        'User',
+        id,
+        `Approved recruiter ${existing.name} (${existing.companyName || existing.email})`
+      );
+
+      const env = getEnv();
+      const loginUrl = `${env.FRONTEND_ORIGIN.replace(/\/+$/, '')}/#/login`;
+      const mail = buildRecruiterApprovedEmail({
+        name: existing.name,
+        companyName: existing.companyName,
+        loginUrl,
+      });
+
+      let emailSent = true;
+      let emailError = '';
+      try {
+        await sendEmail({
+          to: existing.email,
+          subject: mail.subject,
+          text: mail.text,
+          html: mail.html,
+          template: mail.template,
+        });
+      } catch (err) {
+        emailSent = false;
+        emailError = err instanceof Error ? err.message : 'Email send failed';
+        console.error('Failed to send recruiter approval email:', err);
+      }
+
+      res.json({
+        recruiter: {
+          ...updated,
+          requestedAt: updated.requestedAt
+            ? updated.requestedAt.toISOString()
+            : null,
+          approvedAt: updated.approvedAt
+            ? updated.approvedAt.toISOString()
+            : null,
+          createdAt: updated.createdAt.toISOString(),
+        },
+        emailSent,
+        emailError,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/recruiter-approvals/:id/reject', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const { reason } = rejectRecruiterSchema.parse(req.body ?? {});
+
+      const existing = await prisma.user.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          companyName: true,
+        },
+      });
+
+      if (!existing || existing.role !== 'recruiter') {
+        throw new AppError(404, 'RECRUITER_NOT_FOUND', 'Recruiter not found');
+      }
+
+      const updated = await prisma.user.update({
+        where: { id },
+        data: {
+          approvalStatus: 'rejected',
+          verified: false,
+          rejectionReason: reason,
+          approvedAt: null,
+          tokenVersion: { increment: 1 },
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          companyName: true,
+          companyWebsite: true,
+          emailVerified: true,
+          verified: true,
+          status: true,
+          approvalStatus: true,
+          rejectionReason: true,
+          requestedAt: true,
+          approvedAt: true,
+          joinedAt: true,
+          createdAt: true,
+        },
+      });
+
+      await logAdminAction(
+        req.user!,
+        'RECRUITER_REJECT',
+        'User',
+        id,
+        `Rejected recruiter ${existing.name}${reason ? ` — Reason: ${reason}` : ''}`
+      );
+
+      const mail = buildRecruiterRejectedEmail({
+        name: existing.name,
+        companyName: existing.companyName,
+        reason,
+      });
+
+      let emailSent = true;
+      let emailError = '';
+      try {
+        await sendEmail({
+          to: existing.email,
+          subject: mail.subject,
+          text: mail.text,
+          html: mail.html,
+          template: mail.template,
+        });
+      } catch (err) {
+        emailSent = false;
+        emailError = err instanceof Error ? err.message : 'Email send failed';
+        console.error('Failed to send recruiter rejection email:', err);
+      }
+
+      res.json({
+        recruiter: {
+          ...updated,
+          requestedAt: updated.requestedAt
+            ? updated.requestedAt.toISOString()
+            : null,
+          approvedAt: updated.approvedAt
+            ? updated.approvedAt.toISOString()
+            : null,
+          createdAt: updated.createdAt.toISOString(),
+        },
+        emailSent,
+        emailError,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/email-logs', async (_req, res, next) => {
+    try {
+      const items = await prisma.emailLog.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+      res.json({
+        items: items.map((e) => ({
+          ...e,
+          createdAt: e.createdAt.toISOString(),
+        })),
       });
     } catch (err) {
       next(err);

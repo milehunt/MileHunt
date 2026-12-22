@@ -8,6 +8,7 @@ import {
   History,
   LayoutDashboard,
   Loader2,
+  Mail,
   Megaphone,
   Pause,
   Pin,
@@ -16,9 +17,12 @@ import {
   Settings,
   ShieldAlert,
   Trash2,
+  UserCheck,
   Users,
   X,
 } from 'lucide-react';
+import { RecruiterApprovalsPanel } from '../components/admin/RecruiterApprovalsPanel';
+import { SentEmailsPanel } from '../components/admin/SentEmailsPanel';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type {
   AdBanner,
@@ -28,6 +32,8 @@ import type {
 
 type AdminTab =
   | 'overview'
+  | 'approvals'
+  | 'emails'
   | 'jobs'
   | 'users'
   | 'reports'
@@ -39,9 +45,11 @@ type AdminTab =
 const ADMIN_TABS: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] =
   [
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'approvals', label: 'Recruiter Approvals', icon: UserCheck },
     { id: 'jobs', label: 'Job Moderation', icon: Briefcase },
     { id: 'users', label: 'Users', icon: Users },
     { id: 'reports', label: 'Reports', icon: ShieldAlert },
+    { id: 'emails', label: 'Sent Emails', icon: Mail },
     { id: 'ads', label: 'Ads Manager', icon: Megaphone },
     { id: 'revenue', label: 'Plans & Revenue', icon: CreditCard },
     { id: 'audit', label: 'Audit Log', icon: History },
@@ -68,6 +76,9 @@ export function AdminDashboardPage() {
   const currentUser = useMileHuntStore((s) => s.user);
   const jobs = useMileHuntStore((s) => s.adminJobs);
   const adminUsers = useMileHuntStore((s) => s.adminUsers);
+  const pendingRecruiterCount = useMileHuntStore(
+    (s) => s.pendingRecruiterCount
+  );
   const reports = useMileHuntStore((s) => s.reports);
   const adBanners = useMileHuntStore((s) => s.adBanners);
   const transactions = useMileHuntStore((s) => s.transactions);
@@ -236,6 +247,11 @@ export function AdminDashboardPage() {
             >
               <Icon className="h-3.5 w-3.5" />
               <span>{tab.label}</span>
+              {tab.id === 'approvals' && pendingRecruiterCount > 0 && (
+                <span className="rounded-full bg-amber-500 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {pendingRecruiterCount}
+                </span>
+              )}
             </button>
           );
         })}
@@ -263,6 +279,11 @@ export function AdminDashboardPage() {
                     <Icon className="h-4 w-4" />
                     <span>{tab.label}</span>
                   </span>
+                  {tab.id === 'approvals' && pendingRecruiterCount > 0 && (
+                    <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                      {pendingRecruiterCount}
+                    </span>
+                  )}
                   {tab.id === 'reports' && openReportsCount > 0 && (
                     <span className="rounded-full bg-[#F25C19] px-2 py-0.5 text-[10px] font-bold text-white">
                       {openReportsCount}
@@ -281,6 +302,9 @@ export function AdminDashboardPage() {
 
         {/* Tab Content */}
         <section className="min-w-0 space-y-6">
+          {activeTab === 'approvals' && <RecruiterApprovalsPanel />}
+          {activeTab === 'emails' && <SentEmailsPanel />}
+
           {/* 1. OVERVIEW TAB */}
           {activeTab === 'overview' && (
             <>
@@ -309,17 +333,21 @@ export function AdminDashboardPage() {
                   </p>
                 </div>
 
-                <div className="mh-card rounded-2xl p-4 sm:p-5">
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('approvals')}
+                  className="mh-card cursor-pointer rounded-2xl p-4 text-left transition hover:border-[#F25C19] sm:p-5"
+                >
                   <p className="text-xs font-semibold text-slate-500">
                     Pending Approvals
                   </p>
                   <p className="mt-1 font-display text-2xl font-extrabold text-[#F25C19]">
-                    {pendingJobsCount}
+                    {pendingRecruiterCount + pendingJobsCount}
                   </p>
                   <p className="mt-1 text-[11px] font-medium text-slate-500">
-                    {openReportsCount} open reports
+                    {pendingRecruiterCount} recruiters · {pendingJobsCount} jobs
                   </p>
-                </div>
+                </button>
 
                 <div className="mh-card rounded-2xl p-4 sm:p-5">
                   <p className="text-xs font-semibold text-slate-500">

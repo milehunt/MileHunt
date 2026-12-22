@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
+import { ArrowRight, Clock, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { AuthLayout } from '../components/auth/AuthLayout';
 import { ApiError, resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
@@ -31,6 +31,9 @@ export function LoginPage() {
 
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [formErrorTone, setFormErrorTone] = useState<'error' | 'pending'>(
+    'error'
+  );
   const displayedError = formError ?? oauthErrorParam;
 
   useEffect(() => {
@@ -71,6 +74,7 @@ export function LoginPage() {
 
   const onSubmit = async (values: LoginFormValues) => {
     setFormError(null);
+    setFormErrorTone('error');
     try {
       const user = await login(values);
       redirectByRole(user.role);
@@ -83,8 +87,18 @@ export function LoginPage() {
         navigate(`/register?verifyEmail=${encodeURIComponent(targetEmail)}`);
         return;
       }
+      if (
+        err instanceof ApiError &&
+        err.code === 'RECRUITER_PENDING_APPROVAL'
+      ) {
+        setFormErrorTone('pending');
+        setFormError(err.message);
+        showToast(err.message, 'error');
+        return;
+      }
       const message =
         err instanceof Error ? err.message : 'Unable to log in right now.';
+      setFormErrorTone('error');
       setFormError(message);
       showToast(message, 'error');
     }
@@ -122,9 +136,16 @@ export function LoginPage() {
         {displayedError && (
           <div
             role="alert"
-            className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700"
+            className={`mt-4 flex items-start gap-2.5 rounded-2xl border px-4 py-3 text-xs font-semibold ${
+              formErrorTone === 'pending'
+                ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300'
+                : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300'
+            }`}
           >
-            {displayedError}
+            {formErrorTone === 'pending' && (
+              <Clock className="mt-0.5 h-4 w-4 shrink-0" />
+            )}
+            <span>{displayedError}</span>
           </div>
         )}
 

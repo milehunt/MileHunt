@@ -15,6 +15,8 @@ import {
   verifyPassword,
 } from '../lib/auth.js';
 import { sendEmail } from '../lib/email.js';
+import { buildApprovalRequestedEmail } from '../lib/emailTemplates.js';
+import { validateCompanyEmail } from '../lib/emailValidation.js';
 import { getEnv } from '../lib/env.js';
 import { prisma } from '../lib/prisma.js';
 import { sendOtpEmail } from '../lib/resend.js';
@@ -29,6 +31,25 @@ const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';
 const FORGOT_PASSWORD_GENERIC_MESSAGE =
   'If an account exists for that email, a password reset link has been sent.';
 const OTP_RESEND_COOLDOWN_SECONDS = Math.floor(OTP_RESEND_COOLDOWN_MS / 1000);
+
+const optionalWebsiteSchema = z
+  .string()
+  .trim()
+  .max(300)
+  .optional()
+  .default('')
+  .refine(
+    (val) => {
+      if (!val) return true;
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Company website must be a valid http(s) URL' }
+  );
 
 const registerSchema = z.object({
   name: z
@@ -50,6 +71,8 @@ const registerSchema = z.object({
       message: 'Role must be either seeker or recruiter',
     }),
   }),
+  companyName: z.string().trim().max(140).optional().default(''),
+  companyWebsite: optionalWebsiteSchema,
 });
 
 const loginSchema = z.object({
@@ -196,6 +219,25 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
     try {
       const parsed = registerSchema.parse(req.body);
 
+      if (parsed.role === 'recruiter') {
+        if (parsed.companyName.length < 2) {
+          throw new AppError(
+            400,
+            'COMPANY_NAME_REQUIRED',
+            'Company name must be at least 2 characters for recruiter accounts'
+          );
+        }
+        const companyCheck = validateCompanyEmail(parsed.email);
+        if (!companyCheck.valid) {
+          throw new AppError(
+            400,
+            'PERSONAL_EMAIL_NOT_ALLOWED',
+            companyCheck.message ??
+              'Please enter your official company email address.'
+          );
+        }
+      }
+
       const existing = await prisma.user.findUnique({
         where: { email: parsed.email },
         select: { id: true, emailVerified: true, status: true },
@@ -221,6 +263,8 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
       }
 
       const passwordHash = await hashPassword(parsed.password);
+      const initialApprovalStatus =
+        parsed.role === 'recruiter' ? 'pending_email' : 'approved';
       const user = existing
         ? await prisma.user.update({
             where: { id: existing.id },
@@ -229,12 +273,19 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
               passwordHash,
               role: parsed.role,
               emailVerified: false,
+              approvalStatus: initialApprovalStatus,
+              companyName:
+                parsed.role === 'recruiter' ? parsed.companyName : '',
+              companyWebsite:
+                parsed.role === 'recruiter' ? parsed.companyWebsite : '',
+              rejectionReason: '',
             },
             select: {
               id: true,
               name: true,
               email: true,
               role: true,
+              companyName: true,
             },
           })
         : await prisma.user.create({
@@ -246,6 +297,11 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
               status: 'Active',
               verified: false,
               emailVerified: false,
+              approvalStatus: initialApprovalStatus,
+              companyName:
+                parsed.role === 'recruiter' ? parsed.companyName : '',
+              companyWebsite:
+                parsed.role === 'recruiter' ? parsed.companyWebsite : '',
               joinedAt: formatJoinedDate(),
             },
             select: {
@@ -253,6 +309,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
               name: true,
               email: true,
               role: true,
+              companyName: true,
             },
           });
 
@@ -261,7 +318,9 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
       // Do NOT log in or set session cookie until email OTP is verified
       res.status(201).json({
         requiresVerification: true,
+        role: user.role,
         email: user.email,
+        companyName: user.companyName,
         resendCooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
         message: 'We sent a 6-digit verification code to your email.',
       });
@@ -283,6 +342,8 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           role: true,
           status: true,
           emailVerified: true,
+          approvalStatus: true,
+          companyName: true,
           tokenVersion: true,
         },
       });
@@ -359,6 +420,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
       }
 
       const now = new Date();
+      const isRecruiter = user.role === 'recruiter';
       await prisma.$transaction([
         prisma.emailOtp.update({
           where: { id: otp.id },
@@ -370,9 +432,48 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
         }),
         prisma.user.update({
           where: { id: user.id },
-          data: { emailVerified: true },
+          data: {
+            emailVerified: true,
+            ...(isRecruiter
+              ? {
+                  approvalStatus: 'pending_approval',
+                  requestedAt: now,
+                  rejectionReason: '',
+                }
+              : {}),
+          },
         }),
       ]);
+
+      // Recruiters must wait for Admin approval before logging in
+      if (isRecruiter) {
+        const companyName = user.companyName ?? '';
+        const mail = buildApprovalRequestedEmail({
+          name: user.name,
+          companyName,
+          email: user.email,
+        });
+        try {
+          await sendEmail({
+            to: user.email,
+            subject: mail.subject,
+            text: mail.text,
+            html: mail.html,
+            template: mail.template,
+          });
+        } catch (err) {
+          console.error('Failed to send recruiter approval-requested email:', err);
+        }
+
+        res.status(200).json({
+          pendingApproval: true,
+          email: user.email,
+          companyName,
+          message:
+            'Your company email is verified. Your approval request has been sent to the Admin.',
+        });
+        return;
+      }
 
       const safeUser = {
         id: user.id,
@@ -440,6 +541,8 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           role: true,
           status: true,
           emailVerified: true,
+          approvalStatus: true,
+          rejectionReason: true,
           passwordHash: true,
           tokenVersion: true,
         },
@@ -473,6 +576,43 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           'Please verify your email address before logging in.',
           { email: user.email }
         );
+      }
+
+      if (user.role === 'recruiter') {
+        const approval = user.approvalStatus ?? 'approved';
+        if (approval === 'pending_email') {
+          throw new AppError(
+            403,
+            'EMAIL_NOT_VERIFIED',
+            'Please verify your work email address before logging in.',
+            { email: user.email }
+          );
+        }
+        if (approval === 'pending_approval') {
+          throw new AppError(
+            403,
+            'RECRUITER_PENDING_APPROVAL',
+            'Your approval request has been sent to the Admin. Please wait for the confirmation email before logging in.'
+          );
+        }
+        if (approval === 'rejected') {
+          const reason = user.rejectionReason?.trim();
+          throw new AppError(
+            403,
+            'RECRUITER_REJECTED',
+            reason
+              ? `Your recruiter account request was rejected: ${reason}`
+              : 'Your recruiter account request was rejected by the Admin.',
+            { reason: reason ?? '' }
+          );
+        }
+        if (approval === 'suspended') {
+          throw new AppError(
+            403,
+            'ACCOUNT_SUSPENDED',
+            'Your account has been suspended'
+          );
+        }
       }
 
       const safeUser = {

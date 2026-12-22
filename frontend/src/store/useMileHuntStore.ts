@@ -10,6 +10,7 @@ import type {
   Candidate,
   ChatPeopleResponse,
   ChatPerson,
+  EmailLogItem,
   Job,
   JobModerationStatus,
   JobPagination,
@@ -19,6 +20,7 @@ import type {
   PlanDefinition,
   PlatformSettings,
   RecruiterApplicant,
+  RecruiterApprovalItem,
   ReportItem,
   ReportStatus,
   ResumeItem,
@@ -101,13 +103,25 @@ interface RegisterPayload {
   email: string;
   password: string;
   role: AppMode;
+  companyName?: string;
+  companyWebsite?: string;
 }
 
 export interface RegisterResult {
   requiresVerification: boolean;
+  role?: AppMode;
   email: string;
+  companyName?: string;
   resendCooldownSeconds: number;
   message: string;
+}
+
+export interface VerifyOtpResult {
+  user?: AuthUser;
+  pendingApproval?: boolean;
+  email?: string;
+  companyName?: string;
+  message?: string;
 }
 
 interface MileHuntState {
@@ -157,6 +171,9 @@ interface MileHuntState {
 
   adminJobs: Job[];
   adminUsers: AdminUserRecord[];
+  recruiterApprovals: RecruiterApprovalItem[];
+  pendingRecruiterCount: number;
+  emailLogs: EmailLogItem[];
   reports: ReportItem[];
   adBanners: AdBanner[];
   transactions: TransactionItem[];
@@ -206,7 +223,7 @@ interface MileHuntState {
   restoreSession: () => Promise<void>;
   login: (payload: LoginPayload) => Promise<AuthUser>;
   register: (payload: RegisterPayload) => Promise<RegisterResult>;
-  verifyOtp: (email: string, code: string) => Promise<AuthUser>;
+  verifyOtp: (email: string, code: string) => Promise<VerifyOtpResult>;
   resendOtp: (
     email: string
   ) => Promise<{ resendCooldownSeconds: number; message: string }>;
@@ -292,6 +309,8 @@ interface MileHuntState {
   closeJob: (jobId: number) => Promise<boolean>;
 
   fetchAdminData: () => Promise<void>;
+  approveRecruiter: (id: string) => Promise<boolean>;
+  rejectRecruiter: (id: string, reason: string) => Promise<boolean>;
   moderateJob: (jobId: number, status: JobModerationStatus) => Promise<void>;
   toggleFeatureJob: (jobId: number) => Promise<void>;
   deleteJob: (jobId: number) => Promise<void>;
@@ -361,6 +380,9 @@ const USER_SCOPED_RESET = {
   shortlistedCandidateIds: [] as string[],
   adminJobs: [] as Job[],
   adminUsers: [] as AdminUserRecord[],
+  recruiterApprovals: [] as RecruiterApprovalItem[],
+  pendingRecruiterCount: 0,
+  emailLogs: [] as EmailLogItem[],
   reports: [] as ReportItem[],
   transactions: [] as TransactionItem[],
   monthlyRevenuePaise: 0,
@@ -475,6 +497,9 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
 
   adminJobs: [],
   adminUsers: [],
+  recruiterApprovals: [],
+  pendingRecruiterCount: 0,
+  emailLogs: [],
   reports: [],
   adBanners: [],
   transactions: [],
@@ -601,10 +626,28 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     return user;
   },
 
-  register: async ({ name, email, password, role }) => {
+  register: async ({
+    name,
+    email,
+    password,
+    role,
+    companyName,
+    companyWebsite,
+  }) => {
     const result = await api.post<RegisterResult>(
       '/api/auth/register',
-      { name, email, password, role },
+      {
+        name,
+        email,
+        password,
+        role,
+        ...(role === 'recruiter'
+          ? {
+              companyName: companyName ?? '',
+              companyWebsite: companyWebsite ?? '',
+            }
+          : {}),
+      },
       { skipUnauthorizedHandler: true }
     );
     get().showToast(result.message);
@@ -612,11 +655,18 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   },
 
   verifyOtp: async (email, code) => {
-    const { user } = await api.post<{ user: AuthUser }>(
+    const data = await api.post<VerifyOtpResult>(
       '/api/auth/verify-otp',
       { email, code },
       { skipUnauthorizedHandler: true }
     );
+    if (data.pendingApproval || !data.user) {
+      get().showToast(
+        data.message ?? 'Approval request sent to Admin.'
+      );
+      return data;
+    }
+    const user = data.user;
     set({
       ...USER_SCOPED_RESET,
       user,
@@ -640,7 +690,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     }
     void Promise.allSettled(tasks);
     get().showToast(`Email verified! Welcome to MileHunt, ${user.name}.`);
-    return user;
+    return data;
   },
 
   resendOtp: async (email) => {
@@ -1327,20 +1377,33 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   fetchAdminData: async () => {
     set({ adminLoading: true, adminError: null });
     try {
-      const [jobsRes, usersRes, reportsRes, adsRes, settingsRes, txRes, logsRes] =
-        await Promise.all([
-          api.get<{ items: Job[] }>('/api/admin/jobs'),
-          api.get<{ items: AdminUserRecord[] }>('/api/admin/users'),
-          api.get<{ items: ReportItem[] }>('/api/admin/reports'),
-          api.get<{ items: AdBanner[] }>('/api/admin/ads'),
-          api.get<{ settings: PlatformSettings }>('/api/admin/settings'),
-          api.get<{
-            items: TransactionItem[];
-            monthlyRevenuePaise: number;
-            activePaidPasses: number;
-          }>('/api/admin/transactions'),
-          api.get<{ items: AdminAuditLogItem[] }>('/api/admin/audit-logs'),
-        ]);
+      const [
+        jobsRes,
+        usersRes,
+        reportsRes,
+        adsRes,
+        settingsRes,
+        txRes,
+        logsRes,
+        approvalsRes,
+        emailLogsRes,
+      ] = await Promise.all([
+        api.get<{ items: Job[] }>('/api/admin/jobs'),
+        api.get<{ items: AdminUserRecord[] }>('/api/admin/users'),
+        api.get<{ items: ReportItem[] }>('/api/admin/reports'),
+        api.get<{ items: AdBanner[] }>('/api/admin/ads'),
+        api.get<{ settings: PlatformSettings }>('/api/admin/settings'),
+        api.get<{
+          items: TransactionItem[];
+          monthlyRevenuePaise: number;
+          activePaidPasses: number;
+        }>('/api/admin/transactions'),
+        api.get<{ items: AdminAuditLogItem[] }>('/api/admin/audit-logs'),
+        api.get<{ items: RecruiterApprovalItem[]; pendingCount: number }>(
+          '/api/admin/recruiter-approvals'
+        ),
+        api.get<{ items: EmailLogItem[] }>('/api/admin/email-logs'),
+      ]);
       set({
         adminJobs: jobsRes.items,
         adminUsers: usersRes.items,
@@ -1351,6 +1414,9 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         monthlyRevenuePaise: txRes.monthlyRevenuePaise ?? 0,
         activePaidPasses: txRes.activePaidPasses ?? 0,
         auditLogs: logsRes.items,
+        recruiterApprovals: approvalsRes.items,
+        pendingRecruiterCount: approvalsRes.pendingCount ?? 0,
+        emailLogs: emailLogsRes.items,
         adminLoading: false,
         adminError: null,
       });
@@ -1359,6 +1425,93 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         adminLoading: false,
         adminError: getErrorMessage(err, 'Unable to load admin data'),
       });
+    }
+  },
+
+  approveRecruiter: async (id) => {
+    try {
+      const res = await api.post<{
+        recruiter: RecruiterApprovalItem;
+        emailSent: boolean;
+        emailError?: string;
+      }>(`/api/admin/recruiter-approvals/${encodeURIComponent(id)}/approve`);
+      set((s) => {
+        const nextList = s.recruiterApprovals.map((r) =>
+          r.id === id ? res.recruiter : r
+        );
+        return {
+          recruiterApprovals: nextList,
+          pendingRecruiterCount: nextList.filter(
+            (r) => r.approvalStatus === 'pending_approval'
+          ).length,
+          adminUsers: s.adminUsers.map((u) =>
+            u.id === id
+              ? { ...u, verified: true, approvalStatus: 'approved' }
+              : u
+          ),
+        };
+      });
+      void get().fetchAdminData();
+      get().showToast(
+        res.emailSent
+          ? `Recruiter approved & confirmation email sent to ${res.recruiter.email}.`
+          : `Recruiter approved, but email failed: ${res.emailError || 'check email config'}.`,
+        res.emailSent ? 'success' : 'error'
+      );
+      return true;
+    } catch (err) {
+      get().showToast(
+        getErrorMessage(err, 'Failed to approve recruiter'),
+        'error'
+      );
+      return false;
+    }
+  },
+
+  rejectRecruiter: async (id, reason) => {
+    try {
+      const res = await api.post<{
+        recruiter: RecruiterApprovalItem;
+        emailSent: boolean;
+        emailError?: string;
+      }>(`/api/admin/recruiter-approvals/${encodeURIComponent(id)}/reject`, {
+        reason,
+      });
+      set((s) => {
+        const nextList = s.recruiterApprovals.map((r) =>
+          r.id === id ? res.recruiter : r
+        );
+        return {
+          recruiterApprovals: nextList,
+          pendingRecruiterCount: nextList.filter(
+            (r) => r.approvalStatus === 'pending_approval'
+          ).length,
+          adminUsers: s.adminUsers.map((u) =>
+            u.id === id
+              ? {
+                  ...u,
+                  verified: false,
+                  approvalStatus: 'rejected',
+                  rejectionReason: reason,
+                }
+              : u
+          ),
+        };
+      });
+      void get().fetchAdminData();
+      get().showToast(
+        res.emailSent
+          ? `Recruiter rejected & email sent to ${res.recruiter.email}.`
+          : `Recruiter rejected, but email failed: ${res.emailError || 'check email config'}.`,
+        res.emailSent ? 'success' : 'error'
+      );
+      return true;
+    } catch (err) {
+      get().showToast(
+        getErrorMessage(err, 'Failed to reject recruiter'),
+        'error'
+      );
+      return false;
     }
   },
 

@@ -36,6 +36,7 @@ export async function requireAuth(
         role: true,
         status: true,
         emailVerified: true,
+        approvalStatus: true,
         tokenVersion: true,
       },
     });
@@ -71,6 +72,26 @@ export async function requireAuth(
           403,
           'EMAIL_NOT_VERIFIED',
           'Please verify your email address before continuing.'
+        )
+      );
+      return;
+    }
+
+    if (
+      user.role === 'recruiter' &&
+      user.approvalStatus &&
+      user.approvalStatus !== 'approved'
+    ) {
+      clearSessionCookie(res);
+      next(
+        new AppError(
+          403,
+          user.approvalStatus === 'rejected'
+            ? 'RECRUITER_REJECTED'
+            : 'RECRUITER_PENDING_APPROVAL',
+          user.approvalStatus === 'rejected'
+            ? 'Your recruiter account request was rejected.'
+            : 'Your recruiter account is waiting for Admin approval.'
         )
       );
       return;
@@ -116,6 +137,7 @@ export async function optionalAuth(
         role: true,
         status: true,
         emailVerified: true,
+        approvalStatus: true,
         tokenVersion: true,
       },
     });
@@ -123,6 +145,9 @@ export async function optionalAuth(
       user &&
       user.status !== 'Suspended' &&
       user.emailVerified !== false &&
+      (user.role !== 'recruiter' ||
+        !user.approvalStatus ||
+        user.approvalStatus === 'approved') &&
       (user.tokenVersion ?? 0) === payload.ver
     ) {
       req.user = {

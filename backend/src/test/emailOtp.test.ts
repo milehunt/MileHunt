@@ -389,6 +389,7 @@ describe('Email OTP Verification (Resend)', () => {
     }
     const reclaim = await request(app).post('/api/auth/register').send({
       name: 'Real Owner',
+      companyName: 'Real Corp',
       email: 'real@example.com',
       password: 'RealPassword@456',
       role: 'recruiter',
@@ -402,8 +403,8 @@ describe('Email OTP Verification (Resend)', () => {
       code: newCode,
     });
     expect(verified.status).toBe(200);
-    expect(verified.body.user.name).toBe('Real Owner');
-    expect(verified.body.user.role).toBe('recruiter');
+    expect(verified.body.pendingApproval).toBe(true);
+    expect(verified.body.companyName).toBe('Real Corp');
 
     // Now that it IS verified, duplicate signup returns 409 EMAIL_TAKEN
     const dup = await request(app).post('/api/auth/register').send({

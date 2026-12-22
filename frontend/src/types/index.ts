@@ -1,4 +1,10 @@
 export type UserRole = 'seeker' | 'recruiter' | 'admin';
+export type RecruiterApprovalStatus =
+  | 'pending_email'
+  | 'pending_approval'
+  | 'approved'
+  | 'rejected'
+  | 'suspended';
 export type AppMode = 'seeker' | 'recruiter';
 export type SortOption = 'newest' | 'salary-desc' | 'match-desc';
 export type WorkMode = 'Remote' | 'Hybrid' | 'On-site';
@@ -27,6 +33,13 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  approvalStatus?: RecruiterApprovalStatus;
+  companyName?: string;
+  companyWebsite?: string;
+  emailVerified?: boolean;
+  rejectionReason?: string;
+  requestedAt?: string | null;
+  approvedAt?: string | null;
 }
 
 export interface ExperienceItem {
@@ -214,8 +227,44 @@ export interface AdminUserRecord {
   role: UserRole;
   status: 'Active' | 'Suspended';
   verified: boolean;
+  emailVerified?: boolean;
+  approvalStatus?: RecruiterApprovalStatus;
+  companyName?: string;
+  companyWebsite?: string;
+  rejectionReason?: string;
+  requestedAt?: string | null;
+  approvedAt?: string | null;
   joinedAt: string;
   city: string;
+}
+
+export interface RecruiterApprovalItem {
+  id: string;
+  name: string;
+  email: string;
+  companyName: string;
+  companyWebsite: string;
+  emailVerified: boolean;
+  verified: boolean;
+  status: 'Active' | 'Suspended';
+  approvalStatus: RecruiterApprovalStatus;
+  rejectionReason: string;
+  requestedAt: string | null;
+  approvedAt: string | null;
+  joinedAt: string;
+  createdAt: string;
+}
+
+export interface EmailLogItem {
+  id: string;
+  to: string;
+  subject: string;
+  template: string;
+  status: 'sent' | 'failed' | string;
+  error: string;
+  bodyHtml: string;
+  bodyText: string;
+  createdAt: string;
 }
 
 export type ReportStatus = 'Open' | 'Reviewing' | 'Resolved' | 'Dismissed';

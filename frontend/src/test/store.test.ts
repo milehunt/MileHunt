@@ -145,8 +145,8 @@ describe('MileHunt Store - API Client Integration', () => {
       expect.objectContaining({ method: 'POST', credentials: 'include' })
     );
 
-    const user = await useMileHuntStore.getState().verifyOtp('priya@example.com', '123456');
-    expect(user.name).toBe('Priya Nair');
+    const { user } = await useMileHuntStore.getState().verifyOtp('priya@example.com', '123456');
+    expect(user?.name).toBe('Priya Nair');
     expect(useMileHuntStore.getState().isAuthenticated).toBe(true);
     expect(localStorage.length).toBe(0);
   });

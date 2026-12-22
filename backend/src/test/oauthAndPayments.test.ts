@@ -468,6 +468,7 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
     const rec = request.agent(app);
     const regRes = await rec.post('/api/auth/register').send({
       name: 'Recruiter Pay',
+      companyName: 'PayCo',
       email: 'recpay@test.in',
       password: 'StrongPassword@123',
       role: 'recruiter',
@@ -478,6 +479,16 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
       code: sentOtps.get('recpay@test.in'),
     });
     expect(verifyRes.status).toBe(200);
+    for (const u of db.users.values()) {
+      if (u.email === 'recpay@test.in') {
+        (u as unknown as { approvalStatus?: string }).approvalStatus = 'approved';
+      }
+    }
+    const recLogin = await rec.post('/api/auth/login').send({
+      email: 'recpay@test.in',
+      password: 'StrongPassword@123',
+    });
+    expect(recLogin.status).toBe(200);
 
     // Unconfigured keys return configured=false and 503 on create-order
     const unconfPlans = await request(app).get('/api/payments/plans');

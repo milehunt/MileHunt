@@ -597,11 +597,25 @@ async function registerAgent(
     email,
     password: 'StrongPassword@123',
     role,
+    ...(role === 'recruiter' ? { companyName: 'TestCorp' } : {}),
   });
   expect(reg.status).toBe(201);
   const code = sentOtps.get(email.trim().toLowerCase());
   const res = await agent.post('/api/auth/verify-otp').send({ email, code });
   expect(res.status).toBe(200);
+  if (role === 'recruiter') {
+    for (const u of db.users.values()) {
+      if (u.email === email.trim().toLowerCase()) {
+        (u as unknown as { approvalStatus?: string }).approvalStatus = 'approved';
+      }
+    }
+    const loginRes = await agent.post('/api/auth/login').send({
+      email,
+      password: 'StrongPassword@123',
+    });
+    expect(loginRes.status).toBe(200);
+    return { agent, user: loginRes.body.user as { id: string; role: UserRole } };
+  }
   return { agent, user: res.body.user as { id: string; role: UserRole } };
 }
 

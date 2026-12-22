@@ -253,10 +253,11 @@ describe('Phase 2 - Authentication & Authorization', () => {
       expect(cookie).not.toContain('Secure');
     });
 
-    it('registers a recruiter successfully', async () => {
+    it('registers a recruiter successfully and holds account pending admin approval after OTP', async () => {
       const app = createApp();
       const reg = await request(app).post('/api/auth/register').send({
         name: 'Vikram Mehta',
+        companyName: 'Company India',
         email: 'vikram@company.in',
         password: 'StrongPassword@123',
         role: 'recruiter',
@@ -265,8 +266,8 @@ describe('Phase 2 - Authentication & Authorization', () => {
 
       const res = await verifyEmail(app, 'vikram@company.in');
       expect(res.status).toBe(200);
-      expect(res.body.user.role).toBe('recruiter');
-      expect(res.body.user.passwordHash).toBeUndefined();
+      expect(res.body.pendingApproval).toBe(true);
+      expect(res.body.companyName).toBe('Company India');
     });
 
     it('sets Secure flag on session cookie in production', async () => {
@@ -544,11 +545,21 @@ describe('Phase 2 - Authentication & Authorization', () => {
       const recruiterAgent = request.agent(app);
       await recruiterAgent.post('/api/auth/register').send({
         name: 'Recruiter',
+        companyName: 'Example Corp',
         email: 'recruiter@example.com',
         password: 'StrongPassword@123',
         role: 'recruiter',
       });
       await verifyEmail(recruiterAgent, 'recruiter@example.com');
+      for (const u of mockUsers.values()) {
+        if (u.email === 'recruiter@example.com') {
+          (u as unknown as { approvalStatus?: string }).approvalStatus = 'approved';
+        }
+      }
+      await recruiterAgent.post('/api/auth/login').send({
+        email: 'recruiter@example.com',
+        password: 'StrongPassword@123',
+      });
       expect((await recruiterAgent.get('/test/recruiter')).status).toBe(200);
       expect((await recruiterAgent.get('/test/admin')).status).toBe(403);
 
