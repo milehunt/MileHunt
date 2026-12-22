@@ -88,6 +88,16 @@ export async function apiRequest<T>(
     throw new ApiError(response.status, code, message, errObj?.details);
   }
 
+  if (response.status !== 204 && !isJson) {
+    throw new ApiError(
+      response.status,
+      'INVALID_API_RESPONSE',
+      !API_BASE_URL && path.startsWith('/api/')
+        ? 'Backend API URL is not configured. Set VITE_API_URL to your Render backend URL and redeploy the frontend.'
+        : 'Unexpected non-JSON response from API. Check that VITE_API_URL points to your backend service.'
+    );
+  }
+
   return payload as T;
 }
 

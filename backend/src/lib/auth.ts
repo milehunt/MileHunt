@@ -103,8 +103,7 @@ export function resolveCookieSameSite(): 'lax' | 'strict' | 'none' {
   if (env.COOKIE_SAME_SITE) return env.COOKIE_SAME_SITE;
   if (
     env.NODE_ENV === 'production' &&
-    env.FRONTEND_ORIGIN.startsWith('https://') &&
-    env.FRONTEND_ORIGIN.includes('.onrender.com')
+    env.FRONTEND_ORIGIN.startsWith('https://')
   ) {
     return 'none';
   }
