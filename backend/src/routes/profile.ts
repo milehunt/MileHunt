@@ -18,8 +18,10 @@ import {
   saveUploadedFile,
 } from '../lib/fileValidation.js';
 import { prisma } from '../lib/prisma.js';
-import { requireAuth, requireRole } from '../middleware/auth.js';
+import { requireAuth } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
+
+const MAX_RESUMES_PER_USER = 5;
 
 const optionalHttpUrl = z
   .string()
@@ -192,7 +194,44 @@ async function loadRecruiterPerformance(
   };
 }
 
+interface ResumeRow {
+  id: string;
+  storedName: string;
+  displayName: string;
+  fileSize: string;
+  createdAt: Date;
+}
+
+function formatResumeList(
+  userId: string,
+  rows: ResumeRow[],
+  legacy?: { resumeUrl: string; resumeName: string; resumeSize: string } | null
+) {
+  if (rows.length > 0) {
+    return rows.map((r) => ({
+      id: r.id,
+      displayName: r.displayName,
+      fileSize: r.fileSize,
+      createdAt: r.createdAt.toISOString(),
+      downloadUrl: `/api/profile/resumes/${userId}/${r.id}`,
+    }));
+  }
+  if (legacy?.resumeUrl) {
+    return [
+      {
+        id: 'primary',
+        displayName: legacy.resumeName || 'Resume',
+        fileSize: legacy.resumeSize || '',
+        createdAt: '',
+        downloadUrl: `/api/profile/resumes/${userId}`,
+      },
+    ];
+  }
+  return [];
+}
+
 function formatProfileResponse(
+  userId: string,
   userName: string,
   profile: {
     headline: string;
@@ -224,8 +263,11 @@ function formatProfileResponse(
     portfolioUrl: string;
     openToWork: boolean;
   } | null,
-  performance?: RecruiterPerformance
+  performance?: RecruiterPerformance,
+  resumeRows: ResumeRow[] = []
 ) {
+  const resumes = formatResumeList(userId, resumeRows, profile);
+  const latest = resumes[0];
   return {
     name: userName,
     headline: profile?.headline ?? '',
@@ -253,9 +295,10 @@ function formatProfileResponse(
     skills: profile?.skills ?? [],
     experience: Array.isArray(profile?.experience) ? profile.experience : [],
     education: Array.isArray(profile?.education) ? profile.education : [],
-    resumeName: profile?.resumeName ?? '',
-    resumeSize: profile?.resumeSize ?? '',
-    hasResume: Boolean(profile?.resumeUrl),
+    resumeName: latest?.displayName ?? profile?.resumeName ?? '',
+    resumeSize: latest?.fileSize ?? profile?.resumeSize ?? '',
+    hasResume: resumes.length > 0 || Boolean(profile?.resumeUrl),
+    resumes,
     photoUrl: profile?.photoUrl
       ? `/api/profile/photo/${profile.photoUrl}`
       : '',
@@ -296,15 +339,27 @@ export function createProfileRouter() {
   // View own profile only
   router.get('/', requireAuth, async (req, res, next) => {
     try {
-      const profile = await prisma.userProfile.findUnique({
-        where: { userId: req.user!.id },
-      });
+      const [profile, resumeRows] = await Promise.all([
+        prisma.userProfile.findUnique({
+          where: { userId: req.user!.id },
+        }),
+        prisma.userResume.findMany({
+          where: { userId: req.user!.id },
+          orderBy: { createdAt: 'desc' },
+        }),
+      ]);
       const performance = await loadRecruiterPerformance(
         req.user!.id,
         profile?.resumeDownloads ?? 0
       );
       res.json({
-        profile: formatProfileResponse(req.user!.name, profile, performance),
+        profile: formatProfileResponse(
+          req.user!.id,
+          req.user!.name,
+          profile,
+          performance,
+          resumeRows
+        ),
       });
     } catch (err) {
       next(err);
@@ -372,12 +427,21 @@ export function createProfileRouter() {
         },
       });
 
-      const performance = await loadRecruiterPerformance(
-        req.user!.id,
-        profile.resumeDownloads ?? 0
-      );
+      const [performance, resumeRows] = await Promise.all([
+        loadRecruiterPerformance(req.user!.id, profile.resumeDownloads ?? 0),
+        prisma.userResume.findMany({
+          where: { userId: req.user!.id },
+          orderBy: { createdAt: 'desc' },
+        }),
+      ]);
       res.json({
-        profile: formatProfileResponse(userName, profile, performance),
+        profile: formatProfileResponse(
+          req.user!.id,
+          userName,
+          profile,
+          performance,
+          resumeRows
+        ),
       });
     } catch (err) {
       next(err);
@@ -438,11 +502,10 @@ export function createProfileRouter() {
     }
   );
 
-  // Upload resume (seeker only, max 2 MB, real magic-byte check, private storage)
+  // Upload resume / CV (multiple allowed up to 5 per user, max 2 MB each, private storage)
   router.post(
     '/resume',
     requireAuth,
-    requireRole('seeker'),
     upload.single('resume'),
     async (req, res, next) => {
       try {
@@ -458,10 +521,16 @@ export function createProfileRouter() {
           );
         }
 
-        const existing = await prisma.userProfile.findUnique({
+        const existingCount = await prisma.userResume.count({
           where: { userId: req.user!.id },
-          select: { resumeUrl: true },
         });
+        if (existingCount >= MAX_RESUMES_PER_USER) {
+          throw new AppError(
+            400,
+            'RESUME_LIMIT_REACHED',
+            `You can upload up to ${MAX_RESUMES_PER_USER} resumes. Delete one to add another.`
+          );
+        }
 
         const storedFilename = generateRandomFilename(detected.ext);
         const displayFilename = sanitizeDownloadFilename(
@@ -472,7 +541,16 @@ export function createProfileRouter() {
 
         await saveUploadedFile(RESUMES_DIR, storedFilename, req.file.buffer);
 
+        let createdResume: ResumeRow;
         try {
+          createdResume = await prisma.userResume.create({
+            data: {
+              userId: req.user!.id,
+              storedName: storedFilename,
+              displayName: displayFilename,
+              fileSize: resumeSize,
+            },
+          });
           await prisma.userProfile.upsert({
             where: { userId: req.user!.id },
             update: {
@@ -492,13 +570,24 @@ export function createProfileRouter() {
           throw dbErr;
         }
 
-        if (existing?.resumeUrl) {
-          await deleteUploadedFile(RESUMES_DIR, existing.resumeUrl);
-        }
+        const resumeRows = await prisma.userResume.findMany({
+          where: { userId: req.user!.id },
+          orderBy: { createdAt: 'desc' },
+        });
+        const resumes = formatResumeList(req.user!.id, resumeRows);
+        const latest = resumes[0];
 
         res.status(201).json({
-          resumeName: displayFilename,
-          resumeSize,
+          resume: {
+            id: createdResume.id,
+            displayName: createdResume.displayName,
+            fileSize: createdResume.fileSize,
+            createdAt: createdResume.createdAt.toISOString(),
+            downloadUrl: `/api/profile/resumes/${req.user!.id}/${createdResume.id}`,
+          },
+          resumes,
+          resumeName: latest?.displayName ?? displayFilename,
+          resumeSize: latest?.fileSize ?? resumeSize,
           hasResume: true,
         });
       } catch (err) {
@@ -507,41 +596,82 @@ export function createProfileRouter() {
     }
   );
 
-  // Remove own resume (seeker only)
+  // Delete a specific resume owned by the current user
   router.delete(
-    '/resume',
+    '/resumes/:resumeId',
     requireAuth,
-    requireRole('seeker'),
     async (req, res, next) => {
       try {
-        const existing = await prisma.userProfile.findUnique({
-          where: { userId: req.user!.id },
-          select: { resumeUrl: true },
-        });
-
-        if (existing?.resumeUrl) {
-          await prisma.userProfile.upsert({
-            where: { userId: req.user!.id },
-            update: {
-              resumeUrl: '',
-              resumeName: '',
-              resumeSize: '',
-            },
-            create: {
-              userId: req.user!.id,
-              resumeUrl: '',
-              resumeName: '',
-              resumeSize: '',
-            },
-          });
-          await deleteUploadedFile(RESUMES_DIR, existing.resumeUrl);
+        const resumeId = String(req.params.resumeId ?? '').trim();
+        if (!resumeId) {
+          throw new AppError(400, 'INVALID_ID', 'Resume ID is required');
         }
 
+        if (resumeId === 'primary') {
+          const existingProfile = await prisma.userProfile.findUnique({
+            where: { userId: req.user!.id },
+            select: { resumeUrl: true },
+          });
+          if (existingProfile?.resumeUrl) {
+            await prisma.userProfile.upsert({
+              where: { userId: req.user!.id },
+              update: { resumeUrl: '', resumeName: '', resumeSize: '' },
+              create: {
+                userId: req.user!.id,
+                resumeUrl: '',
+                resumeName: '',
+                resumeSize: '',
+              },
+            });
+            await deleteUploadedFile(RESUMES_DIR, existingProfile.resumeUrl);
+          }
+          res.json({
+            removed: true,
+            resumes: [],
+            resumeName: '',
+            resumeSize: '',
+            hasResume: false,
+          });
+          return;
+        }
+
+        const existing = await prisma.userResume.findFirst({
+          where: { id: resumeId, userId: req.user!.id },
+        });
+        if (!existing) {
+          throw new AppError(404, 'FILE_NOT_FOUND', 'Resume not found');
+        }
+
+        await prisma.userResume.delete({ where: { id: existing.id } });
+        await deleteUploadedFile(RESUMES_DIR, existing.storedName);
+
+        const remaining = await prisma.userResume.findMany({
+          where: { userId: req.user!.id },
+          orderBy: { createdAt: 'desc' },
+        });
+        const nextPrimary = remaining[0];
+        await prisma.userProfile.upsert({
+          where: { userId: req.user!.id },
+          update: {
+            resumeUrl: nextPrimary?.storedName ?? '',
+            resumeName: nextPrimary?.displayName ?? '',
+            resumeSize: nextPrimary?.fileSize ?? '',
+          },
+          create: {
+            userId: req.user!.id,
+            resumeUrl: nextPrimary?.storedName ?? '',
+            resumeName: nextPrimary?.displayName ?? '',
+            resumeSize: nextPrimary?.fileSize ?? '',
+          },
+        });
+
+        const resumes = formatResumeList(req.user!.id, remaining);
         res.json({
           removed: true,
-          resumeName: '',
-          resumeSize: '',
-          hasResume: false,
+          resumes,
+          resumeName: nextPrimary?.displayName ?? '',
+          resumeSize: nextPrimary?.fileSize ?? '',
+          hasResume: resumes.length > 0,
         });
       } catch (err) {
         next(err);
@@ -549,8 +679,61 @@ export function createProfileRouter() {
     }
   );
 
-  // Download resume: owner OR recruiter who received an application from that seeker
-  router.get('/resumes/:userId', requireAuth, async (req, res, next) => {
+  // Remove all own resumes (and legacy profile resume)
+  router.delete('/resume', requireAuth, async (req, res, next) => {
+    try {
+      const [existingRows, existingProfile] = await Promise.all([
+        prisma.userResume.findMany({ where: { userId: req.user!.id } }),
+        prisma.userProfile.findUnique({
+          where: { userId: req.user!.id },
+          select: { resumeUrl: true },
+        }),
+      ]);
+
+      if (existingRows.length > 0) {
+        await prisma.userResume.deleteMany({ where: { userId: req.user!.id } });
+      }
+      await prisma.userProfile.upsert({
+        where: { userId: req.user!.id },
+        update: { resumeUrl: '', resumeName: '', resumeSize: '' },
+        create: {
+          userId: req.user!.id,
+          resumeUrl: '',
+          resumeName: '',
+          resumeSize: '',
+        },
+      });
+
+      const filesToDelete = new Set<string>(
+        existingRows.map((r) => r.storedName)
+      );
+      if (existingProfile?.resumeUrl) {
+        filesToDelete.add(existingProfile.resumeUrl);
+      }
+      await Promise.all(
+        Array.from(filesToDelete).map((name) =>
+          deleteUploadedFile(RESUMES_DIR, name)
+        )
+      );
+
+      res.json({
+        removed: true,
+        resumes: [],
+        resumeName: '',
+        resumeSize: '',
+        hasResume: false,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  const handleResumeDownload = async (
+    req: Parameters<Parameters<typeof router.get>[1]>[0],
+    res: Parameters<Parameters<typeof router.get>[1]>[1],
+    next: Parameters<Parameters<typeof router.get>[1]>[2],
+    resumeId?: string
+  ) => {
     try {
       const { userId: targetUserId } = userIdParamSchema.parse(req.params);
       const isOwner = req.user!.id === targetUserId;
@@ -575,16 +758,31 @@ export function createProfileRouter() {
         );
       }
 
-      const profile = await prisma.userProfile.findUnique({
-        where: { userId: targetUserId },
-        select: { resumeUrl: true, resumeName: true },
-      });
+      let storedFilename = '';
+      let displayFilename = '';
 
-      if (!profile?.resumeUrl) {
-        throw new AppError(404, 'FILE_NOT_FOUND', 'Resume not found');
+      if (resumeId && resumeId !== 'primary') {
+        const row = await prisma.userResume.findFirst({
+          where: { id: resumeId, userId: targetUserId },
+        });
+        if (!row) {
+          throw new AppError(404, 'FILE_NOT_FOUND', 'Resume not found');
+        }
+        storedFilename = row.storedName;
+        displayFilename = row.displayName;
+      } else {
+        const profile = await prisma.userProfile.findUnique({
+          where: { userId: targetUserId },
+          select: { resumeUrl: true, resumeName: true },
+        });
+        if (!profile?.resumeUrl) {
+          throw new AppError(404, 'FILE_NOT_FOUND', 'Resume not found');
+        }
+        storedFilename = profile.resumeUrl;
+        displayFilename = profile.resumeName;
       }
 
-      const targetPath = resolveSafeFilePath(RESUMES_DIR, profile.resumeUrl);
+      const targetPath = resolveSafeFilePath(RESUMES_DIR, storedFilename);
       if (!targetPath) {
         throw new AppError(404, 'FILE_NOT_FOUND', 'Resume not found');
       }
@@ -599,8 +797,8 @@ export function createProfileRouter() {
           .catch(() => undefined);
       }
 
-      const ext = path.extname(profile.resumeUrl) || '.pdf';
-      const safeName = sanitizeDownloadFilename(profile.resumeName, ext);
+      const ext = path.extname(storedFilename) || '.pdf';
+      const safeName = sanitizeDownloadFilename(displayFilename, ext);
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader(
         'Content-Disposition',
@@ -614,6 +812,21 @@ export function createProfileRouter() {
     } catch (err) {
       next(err);
     }
+  };
+
+  // Download specific resume: owner OR recruiter who received an application from that seeker
+  router.get('/resumes/:userId/:resumeId', requireAuth, (req, res, next) => {
+    void handleResumeDownload(
+      req,
+      res,
+      next,
+      String(req.params.resumeId ?? '').trim()
+    );
+  });
+
+  // Download primary/latest resume: owner OR recruiter who received an application from that seeker
+  router.get('/resumes/:userId', requireAuth, (req, res, next) => {
+    void handleResumeDownload(req, res, next);
   });
 
   return router;

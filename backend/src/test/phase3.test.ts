@@ -117,16 +117,27 @@ interface MockApplication {
   updatedAt: Date;
 }
 
+interface MockResume {
+  id: string;
+  userId: string;
+  storedName: string;
+  displayName: string;
+  fileSize: string;
+  createdAt: Date;
+}
+
 const state = {
   users: new Map<string, MockUser>(),
   otps: new Map<string, MockOtp>(),
   profiles: new Map<string, MockProfile>(),
+  resumes: new Map<string, MockResume>(),
   jobs: new Map<number, MockJob>(),
   savedJobs: new Map<string, MockSavedJob>(),
   applications: new Map<string, MockApplication>(),
   autoApproveJobs: true,
   nextUserId: 1,
   nextOtpId: 1,
+  nextResumeId: 1,
   nextJobId: 1,
   nextAppId: 1,
   nextSavedId: 1,
@@ -381,6 +392,69 @@ vi.mock('../lib/prisma.js', () => ({
         }
       ),
     },
+    userResume: {
+      count: vi.fn(async ({ where }: { where: { userId: string } }) =>
+        Array.from(state.resumes.values()).filter((r) => r.userId === where.userId).length
+      ),
+      findMany: vi.fn(
+        async ({
+          where,
+          orderBy,
+        }: {
+          where: { userId: string };
+          orderBy?: { createdAt?: 'asc' | 'desc' };
+        }) => {
+          const rows = Array.from(state.resumes.values()).filter(
+            (r) => r.userId === where.userId
+          );
+          if (orderBy?.createdAt === 'desc') {
+            rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+          }
+          return rows;
+        }
+      ),
+      findFirst: vi.fn(
+        async ({ where }: { where: { id: string; userId: string } }) => {
+          const r = state.resumes.get(where.id);
+          return r && r.userId === where.userId ? r : null;
+        }
+      ),
+      create: vi.fn(
+        async ({
+          data,
+        }: {
+          data: {
+            userId: string;
+            storedName: string;
+            displayName: string;
+            fileSize: string;
+          };
+        }) => {
+          const row: MockResume = {
+            id: `res-${state.nextResumeId++}`,
+            ...data,
+            createdAt: new Date(Date.now() + state.nextResumeId),
+          };
+          state.resumes.set(row.id, row);
+          return row;
+        }
+      ),
+      delete: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const row = state.resumes.get(where.id);
+        state.resumes.delete(where.id);
+        return row;
+      }),
+      deleteMany: vi.fn(async ({ where }: { where: { userId: string } }) => {
+        let count = 0;
+        for (const [id, r] of state.resumes.entries()) {
+          if (r.userId === where.userId) {
+            state.resumes.delete(id);
+            count += 1;
+          }
+        }
+        return { count };
+      }),
+    },
     recruiterShortlist: {
       count: vi.fn(async () => 0),
       findMany: vi.fn(async () => []),
@@ -630,6 +704,8 @@ describe('Phase 3 - Jobs, Saved Jobs, Applications, Profile & Uploads', () => {
     state.otps.clear();
     sentOtps.clear();
     state.profiles.clear();
+    state.resumes.clear();
+    state.nextResumeId = 1;
     state.jobs.clear();
     state.savedJobs.clear();
     state.applications.clear();
@@ -993,5 +1069,40 @@ describe('Phase 3 - Jobs, Saved Jobs, Applications, Profile & Uploads', () => {
     expect(
       (await recOther.get(`/api/profile/resumes/${seekerUser.id}`)).status
     ).toBe(403);
+
+    // Upload a second resume (multiple resumes supported) and delete the first cleanly
+    const secondRes = await seeker
+      .post('/api/profile/resume')
+      .attach('resume', validPdf, 'portfolio_cv.pdf');
+    expect(secondRes.status).toBe(201);
+    expect(secondRes.body.resumes).toHaveLength(2);
+    const secondStored = state.profiles.get(seekerUser.id)!.resumeUrl;
+    state.createdFiles.push(path.join(RESUMES_DIR, secondStored));
+
+    const firstId = resumeRes.body.resume.id as string;
+    const secondId = secondRes.body.resume.id as string;
+    expect(
+      (await stranger.delete(`/api/profile/resumes/${firstId}`)).status
+    ).toBe(404);
+
+    const delSecond = await seeker.delete(`/api/profile/resumes/${secondId}`);
+    expect(delSecond.status).toBe(200);
+    expect(delSecond.body.resumes).toHaveLength(1);
+    expect(delSecond.body.resumes[0].id).toBe(firstId);
+    expect(delSecond.body.hasResume).toBe(true);
+
+    // Recruiter can also upload and delete their own CV
+    const recResume = await recOwner
+      .post('/api/profile/resume')
+      .attach('resume', validPdf, 'recruiter_cv.pdf');
+    expect(recResume.status).toBe(201);
+    state.createdFiles.push(
+      path.join(RESUMES_DIR, state.profiles.get((await recOwner.get('/api/auth/me')).body.user.id)!.resumeUrl)
+    );
+    const recDel = await recOwner.delete(
+      `/api/profile/resumes/${recResume.body.resume.id}`
+    );
+    expect(recDel.status).toBe(200);
+    expect(recDel.body.hasResume).toBe(false);
   });
 });

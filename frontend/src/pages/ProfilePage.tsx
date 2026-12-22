@@ -99,6 +99,7 @@ export function ProfilePage() {
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingResume, setUploadingResume] = useState(false);
+  const [deletingResumeId, setDeletingResumeId] = useState<string | null>(null);
   const [draggingResume, setDraggingResume] = useState(false);
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
 
@@ -194,13 +195,13 @@ export function ProfilePage() {
       profile.experience.length >= 1,
       profile.education.length >= 1,
       Boolean(profile.preferredRole || profile.preferredLocations.length > 0),
-      Boolean(profile.resumeName || user?.role !== 'seeker'),
+      Boolean(profile.resumes?.length || profile.resumeName),
       Boolean(
         profile.links.linkedin || profile.links.github || profile.links.portfolio
       ),
     ];
     return Math.round((checks.filter(Boolean).length / checks.length) * 100);
-  }, [profile, user?.name, user?.role]);
+  }, [profile, user?.name]);
 
   // Modal openers
   const openHeroModal = () => {
@@ -307,25 +308,71 @@ export function ProfilePage() {
     }
   };
 
-  const handleResumeFile = async (file: File | undefined) => {
-    if (!file) return;
-    const isPdfOrDoc =
-      file.type === 'application/pdf' ||
-      file.name.toLowerCase().endsWith('.pdf') ||
-      file.name.toLowerCase().endsWith('.doc') ||
-      file.name.toLowerCase().endsWith('.docx');
+  const MAX_RESUMES = 5;
+  const resumeList = useMemo(() => {
+    if (profile.resumes && profile.resumes.length > 0) {
+      return profile.resumes;
+    }
+    if (profile.resumeName && profile.hasResume && user?.id) {
+      return [
+        {
+          id: 'primary',
+          displayName: profile.resumeName,
+          fileSize: profile.resumeSize || 'Uploaded',
+          createdAt: '',
+          downloadUrl: `/api/profile/resumes/${user.id}`,
+        },
+      ];
+    }
+    return [];
+  }, [profile.resumes, profile.resumeName, profile.resumeSize, profile.hasResume, user]);
 
-    if (!isPdfOrDoc) {
-      showToast('Please upload a PDF or Word document.', 'error');
+  const handleResumeFiles = async (fileList: FileList | File[] | null | undefined) => {
+    const files = fileList ? Array.from(fileList) : [];
+    if (files.length === 0) return;
+
+    const remainingSlots = MAX_RESUMES - resumeList.length;
+    if (remainingSlots <= 0) {
+      showToast(
+        `You can upload up to ${MAX_RESUMES} resumes. Delete one to add another.`,
+        'error'
+      );
       return;
     }
-    if (file.size > 2 * 1024 * 1024) {
-      showToast('Resume file size must be 2 MB or less.', 'error');
-      return;
+
+    const toUpload = files.slice(0, remainingSlots);
+    if (files.length > remainingSlots) {
+      showToast(
+        `Only ${remainingSlots} more resume${remainingSlots === 1 ? '' : 's'} can be added (max ${MAX_RESUMES}).`,
+        'error'
+      );
     }
+
     setUploadingResume(true);
     try {
-      await uploadResume(file);
+      for (const file of toUpload) {
+        const isPdfOrDoc =
+          file.type === 'application/pdf' ||
+          file.name.toLowerCase().endsWith('.pdf') ||
+          file.name.toLowerCase().endsWith('.doc') ||
+          file.name.toLowerCase().endsWith('.docx');
+
+        if (!isPdfOrDoc) {
+          showToast(
+            `"${file.name}" skipped — upload PDF, DOC, or DOCX only.`,
+            'error'
+          );
+          continue;
+        }
+        if (file.size > 2 * 1024 * 1024) {
+          showToast(
+            `"${file.name}" skipped — file must be 2 MB or less.`,
+            'error'
+          );
+          continue;
+        }
+        await uploadResume(file);
+      }
     } catch (err) {
       showToast(
         err instanceof Error ? err.message : 'Failed to upload resume.',
@@ -339,7 +386,21 @@ export function ProfilePage() {
   const handleResumeDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDraggingResume(false);
-    void handleResumeFile(e.dataTransfer.files?.[0]);
+    void handleResumeFiles(e.dataTransfer.files);
+  };
+
+  const handleDeleteResume = async (resumeId: string) => {
+    setDeletingResumeId(resumeId);
+    try {
+      await removeResume(resumeId);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Failed to delete resume.',
+        'error'
+      );
+    } finally {
+      setDeletingResumeId(null);
+    }
   };
 
   // Save handlers
@@ -882,115 +943,166 @@ export function ProfilePage() {
           </ul>
         </section>
 
-        {/* E. Resume Upload (Seekers Only) */}
-        {user?.role === 'seeker' && (
-          <section className={`${CARD_CLASS} order-6 md:col-span-12`}>
-            <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
-              Resume / CV
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Upload PDF or Word document (max 2 MB, private access only)
-            </p>
-
-            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDraggingResume(true);
-                }}
-                onDragLeave={() => setDraggingResume(false)}
-                onDrop={handleResumeDrop}
-                onClick={() => resumeInputRef.current?.click()}
-                className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center transition ${
-                  draggingResume
-                    ? 'border-[#F25C19] bg-[#F25C19]/5'
-                    : 'border-slate-300 bg-slate-50 hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c]'
-                }`}
-              >
-                <UploadCloud className="h-7 w-7 text-[#F25C19]" />
-                <p className="mt-2 text-xs font-semibold text-[#0E2239] dark:text-slate-200">
-                  {uploadingResume ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-[#F25C19]" />
-                      Uploading resume...
-                    </span>
-                  ) : (
-                    <>
-                      Tap or drag to upload resume, or{' '}
-                      <span className="text-[#F25C19] underline">browse</span>
-                    </>
-                  )}
-                </p>
-                <p className="mt-1 text-[11px] text-slate-400">
-                  PDF, DOC, DOCX up to 2 MB
-                </p>
-                <input
-                  ref={resumeInputRef}
-                  type="file"
-                  accept=".pdf,.doc,.docx,application/pdf"
-                  onChange={(e) => void handleResumeFile(e.target.files?.[0])}
-                  className="hidden"
-                />
-              </div>
-
-              {profile.resumeName ? (
-                <div className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 dark:border-[#262e3d] dark:bg-[#0f141c]">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#0E2239] shadow-xs dark:bg-[#161b26] dark:text-[#F25C19]">
-                      <FileText className="h-5 w-5" />
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-[#0E2239] dark:text-slate-100">
-                        {profile.resumeName}
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {profile.resumeSize || 'Uploaded'}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    {profile.hasResume && user?.id && (
-                      <a
-                        href={resolveApiUrl(`/api/profile/resumes/${user.id}`)}
-                        aria-label="Download resume"
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#161b26] dark:text-slate-200"
-                      >
-                        <Download className="h-3.5 w-3.5" />
-                        <span>Download</span>
-                      </a>
-                    )}
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await removeResume();
-                        } catch (err) {
-                          showToast(
-                            err instanceof Error
-                              ? err.message
-                              : 'Failed to remove resume.',
-                            'error'
-                          );
-                        }
-                      }}
-                      aria-label="Remove resume"
-                      className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-5 text-center dark:border-[#262e3d] dark:bg-[#0f141c]/50">
-                  <FileText className="h-6 w-6 text-slate-300 dark:text-slate-600" />
-                  <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                    No resume uploaded yet
-                  </p>
-                </div>
+        {/* E. Resume / CV Upload (multiple resumes allowed, all signed-in users) */}
+        <section className={`${CARD_CLASS} order-6 md:col-span-12`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
+                Resume / CV
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Upload up to {MAX_RESUMES} PDF or Word documents (max 2 MB each,
+                private access only)
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-[#0E2239] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200">
+                {resumeList.length} / {MAX_RESUMES}
+              </span>
+              {resumeList.length < MAX_RESUMES && (
+                <button
+                  type="button"
+                  disabled={uploadingResume}
+                  onClick={() => resumeInputRef.current?.click()}
+                  className="font-nav inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] disabled:opacity-60 dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200"
+                >
+                  <Plus className="h-3.5 w-3.5 text-[#F25C19]" />
+                  <span>Add CV</span>
+                </button>
               )}
             </div>
-          </section>
-        )}
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDraggingResume(true);
+              }}
+              onDragLeave={() => setDraggingResume(false)}
+              onDrop={handleResumeDrop}
+              onClick={() => {
+                if (resumeList.length < MAX_RESUMES && !uploadingResume) {
+                  resumeInputRef.current?.click();
+                }
+              }}
+              className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed p-5 text-center transition ${
+                resumeList.length >= MAX_RESUMES
+                  ? 'cursor-not-allowed border-slate-200 bg-slate-50/60 opacity-70 dark:border-[#262e3d] dark:bg-[#0f141c]/50'
+                  : draggingResume
+                    ? 'cursor-pointer border-[#F25C19] bg-[#F25C19]/5'
+                    : 'cursor-pointer border-slate-300 bg-slate-50 hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c]'
+              }`}
+            >
+              <UploadCloud className="h-7 w-7 text-[#F25C19]" />
+              <p className="mt-2 text-xs font-semibold text-[#0E2239] dark:text-slate-200">
+                {uploadingResume ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#F25C19]" />
+                    Uploading resume...
+                  </span>
+                ) : resumeList.length >= MAX_RESUMES ? (
+                  `Maximum ${MAX_RESUMES} resumes uploaded`
+                ) : (
+                  <>
+                    Tap or drag to upload resume(s), or{' '}
+                    <span className="text-[#F25C19] underline">browse</span>
+                  </>
+                )}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-400">
+                PDF, DOC, DOCX · multiple files supported · max 2 MB each
+              </p>
+              <input
+                ref={resumeInputRef}
+                type="file"
+                multiple
+                accept=".pdf,.doc,.docx,application/pdf"
+                onChange={(e) => {
+                  void handleResumeFiles(e.target.files);
+                  e.target.value = '';
+                }}
+                className="hidden"
+              />
+            </div>
+
+            {resumeList.length > 0 ? (
+              <ul className="space-y-2.5">
+                {resumeList.map((resume, idx) => {
+                  const isDeleting = deletingResumeId === resume.id;
+                  return (
+                    <li
+                      key={resume.id}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3.5 dark:border-[#262e3d] dark:bg-[#0f141c]"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#0E2239] shadow-xs dark:bg-[#161b26] dark:text-[#F25C19]">
+                          <FileText className="h-5 w-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <p className="truncate text-xs font-bold text-[#0E2239] dark:text-slate-100">
+                              {resume.displayName}
+                            </p>
+                            {idx === 0 && (
+                              <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
+                                Primary
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                            {resume.fileSize || 'Uploaded'}
+                            {resume.createdAt
+                              ? ` · ${new Date(resume.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`
+                              : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <a
+                          href={resolveApiUrl(resume.downloadUrl)}
+                          aria-label={`Download ${resume.displayName}`}
+                          className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#161b26] dark:text-slate-200"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span className="hidden sm:inline">Download</span>
+                        </a>
+                        <button
+                          type="button"
+                          disabled={isDeleting}
+                          onClick={() => void handleDeleteResume(resume.id)}
+                          aria-label={`Delete ${resume.displayName}`}
+                          className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                        >
+                          {isDeleting ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Trash2 className="h-4 w-4" />
+                          )}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-5 text-center dark:border-[#262e3d] dark:bg-[#0f141c]/50">
+                <FileText className="h-6 w-6 text-slate-300 dark:text-slate-600" />
+                <p className="mt-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                  No resumes uploaded yet
+                </p>
+                <button
+                  type="button"
+                  onClick={() => resumeInputRef.current?.click()}
+                  className="btn-orange font-nav mt-3 inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-4 text-xs font-semibold"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add your first CV</span>
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
 
         {/* E. Experience */}
         <section className={`${CARD_CLASS} order-7 md:col-span-6`}>

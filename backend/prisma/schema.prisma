@@ -86,6 +86,7 @@ model User {
   shortlistedBy       RecruiterShortlist[] @relation("ShortlistedSeeker")
   sentMessages        Message[]            @relation("SentMessages")
   receivedMessages    Message[]            @relation("ReceivedMessages")
+  resumes             UserResume[]
   passwordResetTokens PasswordResetToken[]
   emailOtps           EmailOtp[]
   oauthAccounts       OAuthAccount[]
@@ -136,6 +137,18 @@ model UserProfile {
   portfolioUrl       String   @default("")
   openToWork         Boolean  @default(true)
   updatedAt          DateTime @updatedAt
+}
+
+model UserResume {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  storedName  String   @unique
+  displayName String
+  fileSize    String
+  createdAt   DateTime @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model Job {

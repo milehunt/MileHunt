@@ -21,6 +21,7 @@ import type {
   RecruiterApplicant,
   ReportItem,
   ReportStatus,
+  ResumeItem,
   SortOption,
   StatsModalKey,
   ToastMessage,
@@ -59,6 +60,7 @@ const EMPTY_PROFILE: UserProfile = {
   resumeName: '',
   resumeSize: '',
   hasResume: false,
+  resumes: [],
   photoUrl: '',
   openToWork: true,
   links: {
@@ -245,8 +247,14 @@ interface MileHuntState {
   uploadPhoto: (file: File) => Promise<string>;
   uploadResume: (
     file: File
-  ) => Promise<{ resumeName: string; resumeSize: string; hasResume: boolean }>;
-  removeResume: () => Promise<void>;
+  ) => Promise<{
+    resume?: ResumeItem;
+    resumes?: ResumeItem[];
+    resumeName: string;
+    resumeSize: string;
+    hasResume: boolean;
+  }>;
+  removeResume: (resumeId?: string) => Promise<void>;
 
   setKeyword: (keyword: string) => void;
   setLocation: (location: string) => void;
@@ -877,6 +885,8 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     const formData = new FormData();
     formData.append('resume', file);
     const result = await api.post<{
+      resume?: ResumeItem;
+      resumes?: ResumeItem[];
       resumeName: string;
       resumeSize: string;
       hasResume: boolean;
@@ -887,17 +897,39 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         resumeName: result.resumeName,
         resumeSize: result.resumeSize,
         hasResume: result.hasResume,
+        resumes: result.resumes ?? s.profile.resumes,
       },
     }));
     get().showToast(`Resume "${result.resumeName}" uploaded!`);
     return result;
   },
 
-  removeResume: async () => {
+  removeResume: async (resumeId) => {
+    if (resumeId) {
+      const result = await api.delete<{
+        removed: boolean;
+        resumes: ResumeItem[];
+        resumeName: string;
+        resumeSize: string;
+        hasResume: boolean;
+      }>(`/api/profile/resumes/${encodeURIComponent(resumeId)}`);
+      set((s) => ({
+        profile: {
+          ...s.profile,
+          resumes: result.resumes,
+          resumeName: result.resumeName,
+          resumeSize: result.resumeSize,
+          hasResume: result.hasResume,
+        },
+      }));
+      get().showToast('Resume deleted.');
+      return;
+    }
     await api.delete('/api/profile/resume');
     set((s) => ({
       profile: {
         ...s.profile,
+        resumes: [],
         resumeName: '',
         resumeSize: '',
         hasResume: false,

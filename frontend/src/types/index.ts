@@ -58,6 +58,14 @@ export interface RecruiterActivityItem {
   date: string;
 }
 
+export interface ResumeItem {
+  id: string;
+  displayName: string;
+  fileSize: string;
+  createdAt: string;
+  downloadUrl: string;
+}
+
 export interface UserProfile {
   name: string;
   headline: string;
@@ -84,6 +92,7 @@ export interface UserProfile {
   resumeName: string;
   resumeSize: string;
   hasResume?: boolean;
+  resumes?: ResumeItem[];
   photoUrl: string;
   openToWork?: boolean;
   links: {
