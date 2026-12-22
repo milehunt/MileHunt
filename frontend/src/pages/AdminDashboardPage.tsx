@@ -1,0 +1,990 @@
+import { useState, type FormEvent } from 'react';
+import {
+  AlertTriangle,
+  BadgeCheck,
+  Briefcase,
+  Check,
+  CreditCard,
+  LayoutDashboard,
+  Megaphone,
+  Pause,
+  Pin,
+  Plus,
+  Search,
+  Settings,
+  ShieldAlert,
+  Trash2,
+  Users,
+  X,
+} from 'lucide-react';
+import { useMileHuntStore } from '../store/useMileHuntStore';
+import type {
+  AdBanner,
+  JobModerationStatus,
+  ReportStatus,
+} from '../types';
+
+type AdminTab =
+  | 'overview'
+  | 'jobs'
+  | 'users'
+  | 'reports'
+  | 'ads'
+  | 'revenue'
+  | 'settings';
+
+const ADMIN_TABS: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] =
+  [
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+    { id: 'jobs', label: 'Job Moderation', icon: Briefcase },
+    { id: 'users', label: 'Users', icon: Users },
+    { id: 'reports', label: 'Reports', icon: ShieldAlert },
+    { id: 'ads', label: 'Ads Manager', icon: Megaphone },
+    { id: 'revenue', label: 'Plans & Revenue', icon: CreditCard },
+    { id: 'settings', label: 'Settings', icon: Settings },
+  ];
+
+const JOB_FILTERS: ('All' | JobModerationStatus)[] = [
+  'All',
+  'Pending',
+  'Live',
+  'Paused',
+  'Rejected',
+];
+
+export function AdminDashboardPage() {
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [jobFilter, setJobFilter] = useState<'All' | JobModerationStatus>('All');
+  const [userQuery, setUserQuery] = useState('');
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'seeker' | 'recruiter'>('all');
+  const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'Active' | 'Suspended'>('all');
+
+  const jobs = useMileHuntStore((s) => s.jobs);
+  const adminUsers = useMileHuntStore((s) => s.adminUsers);
+  const reports = useMileHuntStore((s) => s.reports);
+  const adBanners = useMileHuntStore((s) => s.adBanners);
+  const transactions = useMileHuntStore((s) => s.transactions);
+  const platformSettings = useMileHuntStore((s) => s.platformSettings);
+
+  const moderateJob = useMileHuntStore((s) => s.moderateJob);
+  const toggleFeatureJob = useMileHuntStore((s) => s.toggleFeatureJob);
+  const deleteJob = useMileHuntStore((s) => s.deleteJob);
+  const toggleVerifyUser = useMileHuntStore((s) => s.toggleVerifyUser);
+  const toggleSuspendUser = useMileHuntStore((s) => s.toggleSuspendUser);
+  const deleteAdminUser = useMileHuntStore((s) => s.deleteAdminUser);
+  const updateReportStatus = useMileHuntStore((s) => s.updateReportStatus);
+  const saveAdBanner = useMileHuntStore((s) => s.saveAdBanner);
+  const toggleAdBanner = useMileHuntStore((s) => s.toggleAdBanner);
+  const deleteAdBanner = useMileHuntStore((s) => s.deleteAdBanner);
+  const updatePlatformSettings = useMileHuntStore(
+    (s) => s.updatePlatformSettings
+  );
+
+  // Ads Manager Form State
+  const [editingAdId, setEditingAdId] = useState<string | null>(null);
+  const [adTitle, setAdTitle] = useState('');
+  const [adSubtitle, setAdSubtitle] = useState('');
+  const [adImageUrl, setAdImageUrl] = useState('');
+  const [adLinkUrl, setAdLinkUrl] = useState('/jobs');
+  const [adActive, setAdActive] = useState(true);
+
+  // Platform Settings Local State
+  const [bannerDraft, setBannerDraft] = useState(
+    platformSettings.announcementBanner
+  );
+
+  // KPI Metrics
+  const seekersCount = adminUsers.filter((u) => u.role === 'seeker').length;
+  const recruitersCount = adminUsers.filter((u) => u.role === 'recruiter').length;
+  const liveJobsCount = jobs.filter(
+    (j) => (j.moderationStatus ?? 'Live') === 'Live'
+  ).length;
+  const pendingJobsCount = jobs.filter(
+    (j) => j.moderationStatus === 'Pending'
+  ).length;
+  const openReportsCount = reports.filter(
+    (r) => r.status === 'Open' || r.status === 'Reviewing'
+  ).length;
+
+  const filteredJobs = jobs.filter((j) => {
+    const status = j.moderationStatus ?? 'Live';
+    return jobFilter === 'All' || status === jobFilter;
+  });
+
+  const filteredUsers = adminUsers.filter((u) => {
+    const q = userQuery.trim().toLowerCase();
+    const matchesQ =
+      !q || `${u.name} ${u.email} ${u.city}`.toLowerCase().includes(q);
+    const matchesRole = userRoleFilter === 'all' || u.role === userRoleFilter;
+    const matchesStatus =
+      userStatusFilter === 'all' || u.status === userStatusFilter;
+    return matchesQ && matchesRole && matchesStatus;
+  });
+
+  const startEditAd = (ad: AdBanner) => {
+    setEditingAdId(ad.id);
+    setAdTitle(ad.title);
+    setAdSubtitle(ad.subtitle);
+    setAdImageUrl(ad.imageUrl);
+    setAdLinkUrl(ad.linkUrl);
+    setAdActive(ad.active);
+  };
+
+  const resetAdForm = () => {
+    setEditingAdId(null);
+    setAdTitle('');
+    setAdSubtitle('');
+    setAdImageUrl('');
+    setAdLinkUrl('/jobs');
+    setAdActive(true);
+  };
+
+  const handleSaveAd = (e: FormEvent) => {
+    e.preventDefault();
+    if (!adTitle.trim()) return;
+    saveAdBanner({
+      id: editingAdId ?? undefined,
+      title: adTitle.trim(),
+      subtitle: adSubtitle.trim(),
+      imageUrl: adImageUrl.trim(),
+      linkUrl: adLinkUrl.trim() || '/jobs',
+      active: adActive,
+    });
+    resetAdForm();
+  };
+
+  return (
+    <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-8 pb-16 sm:px-8 animate-fade-up">
+      {/* Header */}
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white">
+            <span className="h-2 w-2 rounded-full bg-white" />
+            Admin Control Center
+          </span>
+          <h1 className="mt-2 font-display text-2xl font-extrabold text-[#0E2239] sm:text-3xl">
+            MileHunt Admin Dashboard
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Moderate jobs, verify recruiters, manage ads, and monitor platform
+            health
+          </p>
+        </div>
+      </div>
+
+      {/* Mobile Scrollable Tabs */}
+      <div className="no-scrollbar mb-6 flex items-center gap-2 overflow-x-auto pb-1 lg:hidden">
+        {ADMIN_TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`font-nav inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
+                active
+                  ? 'bg-[#0E2239] text-white shadow-xs'
+                  : 'border border-[#E2E8F0] bg-white text-[#0E2239]'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Desktop Sidebar + Main Content */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[240px_1fr]">
+        <aside className="mh-card sticky top-24 hidden rounded-3xl p-3 lg:block">
+          <nav aria-label="Admin Sections" className="space-y-1">
+            {ADMIN_TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`font-nav flex min-h-[42px] w-full cursor-pointer items-center justify-between rounded-2xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
+                    active
+                      ? 'bg-[#0E2239] font-semibold text-white'
+                      : 'text-[#0E2239] hover:bg-[#F8FAFC] hover:text-[#F25C19]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="h-4 w-4" />
+                    <span>{tab.label}</span>
+                  </span>
+                  {tab.id === 'reports' && openReportsCount > 0 && (
+                    <span className="rounded-full bg-[#F25C19] px-2 py-0.5 text-[10px] font-bold text-white">
+                      {openReportsCount}
+                    </span>
+                  )}
+                  {tab.id === 'jobs' && pendingJobsCount > 0 && (
+                    <span className="rounded-full bg-amber-500 px-2 py-0.5 text-[10px] font-bold text-white">
+                      {pendingJobsCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </aside>
+
+        {/* Tab Content */}
+        <section className="min-w-0 space-y-6">
+          {/* 1. OVERVIEW TAB */}
+          {activeTab === 'overview' && (
+            <>
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+                <div className="mh-card rounded-2xl p-4 sm:p-5">
+                  <p className="text-xs font-semibold text-slate-500">
+                    Total Users
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-[#0E2239]">
+                    {adminUsers.length}
+                  </p>
+                  <p className="mt-1 text-[11px] font-medium text-slate-500">
+                    {seekersCount} Seekers · {recruitersCount} Recruiters
+                  </p>
+                </div>
+
+                <div className="mh-card rounded-2xl p-4 sm:p-5">
+                  <p className="text-xs font-semibold text-slate-500">
+                    Live Jobs
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-[#0E2239]">
+                    {liveJobsCount}
+                  </p>
+                  <p className="mt-1 text-[11px] font-medium text-emerald-600">
+                    Verified active feed
+                  </p>
+                </div>
+
+                <div className="mh-card rounded-2xl p-4 sm:p-5">
+                  <p className="text-xs font-semibold text-slate-500">
+                    Pending Approvals
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-[#F25C19]">
+                    {pendingJobsCount}
+                  </p>
+                  <p className="mt-1 text-[11px] font-medium text-slate-500">
+                    {openReportsCount} open reports
+                  </p>
+                </div>
+
+                <div className="mh-card rounded-2xl p-4 sm:p-5">
+                  <p className="text-xs font-semibold text-slate-500">
+                    Monthly Revenue
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-emerald-600">
+                    ₹1,197
+                  </p>
+                  <p className="mt-1 text-[11px] font-medium text-slate-500">
+                    3 active paid passes (Demo)
+                  </p>
+                </div>
+              </div>
+
+              <div className="mh-card rounded-3xl p-6">
+                <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+                  Recent Platform Activity
+                </h2>
+                <div className="mt-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                    <div>
+                      <p className="text-xs font-bold text-[#0E2239]">
+                        Ananya Verma signed up as Recruiter
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        PayPulse Commerce · Hyderabad
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-[#DCE8F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#0E2239]">
+                      User
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                    <div>
+                      <p className="text-xs font-bold text-[#0E2239]">
+                        Software Engineer (React &amp; Node.js) is Live
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        KiteStack Technologies · Mumbai
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      Job
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+                    <div>
+                      <p className="text-xs font-bold text-[#0E2239]">
+                        {openReportsCount} reports awaiting moderation
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        Review in Reports &amp; Safety tab
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('reports')}
+                      className="cursor-pointer rounded-full bg-[#F25C19] px-3 py-1 text-[11px] font-semibold text-white"
+                    >
+                      Review
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* 2. JOB MODERATION TAB */}
+          {activeTab === 'jobs' && (
+            <div className="mh-card rounded-3xl p-5 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+                  Job Moderation ({filteredJobs.length})
+                </h2>
+                <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
+                  {JOB_FILTERS.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      onClick={() => setJobFilter(f)}
+                      className={`font-nav min-h-[36px] shrink-0 cursor-pointer rounded-full px-3.5 py-1 text-xs font-semibold transition ${
+                        jobFilter === f
+                          ? 'bg-[#0E2239] text-white'
+                          : 'border border-[#E2E8F0] bg-white text-[#0E2239] hover:border-[#F25C19]'
+                      }`}
+                    >
+                      {f}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="mt-5 space-y-3">
+                {filteredJobs.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-slate-500">
+                    No jobs match this filter.
+                  </p>
+                ) : (
+                  filteredJobs.map((job) => {
+                    const status = job.moderationStatus ?? 'Live';
+                    return (
+                      <div
+                        key={job.id}
+                        className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:flex-row sm:items-center"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="truncate font-display text-sm font-bold text-[#0E2239]">
+                              {job.title}
+                            </p>
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                status === 'Live'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : status === 'Pending'
+                                  ? 'bg-amber-50 text-amber-800'
+                                  : status === 'Paused'
+                                  ? 'bg-slate-200 text-slate-700'
+                                  : 'bg-rose-50 text-rose-700'
+                              }`}
+                            >
+                              {status}
+                            </span>
+                            {job.featured && (
+                              <span className="rounded-full bg-[#F25C19]/15 px-2 py-0.5 text-[10px] font-bold text-[#F25C19]">
+                                Featured
+                              </span>
+                            )}
+                          </div>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {job.company} · {job.location} · {job.salary}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2">
+                          {status !== 'Live' && (
+                            <button
+                              type="button"
+                              onClick={() => moderateJob(job.id, 'Live')}
+                              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                              <span>Approve</span>
+                            </button>
+                          )}
+                          {status === 'Live' && (
+                            <button
+                              type="button"
+                              onClick={() => moderateJob(job.id, 'Paused')}
+                              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239] hover:bg-slate-100"
+                            >
+                              <Pause className="h-3.5 w-3.5" />
+                              <span>Pause</span>
+                            </button>
+                          )}
+                          {status !== 'Rejected' && (
+                            <button
+                              type="button"
+                              onClick={() => moderateJob(job.id, 'Rejected')}
+                              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                              <span>Reject</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => toggleFeatureJob(job.id)}
+                            className={`inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                              job.featured
+                                ? 'border-[#F25C19] bg-[#F25C19] text-white'
+                                : 'border-[#E2E8F0] bg-white text-[#0E2239] hover:border-[#F25C19]'
+                            }`}
+                          >
+                            <Pin className="h-3.5 w-3.5" />
+                            <span>{job.featured ? 'Pinned' : 'Pin'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteJob(job.id)}
+                            aria-label="Delete job"
+                            className="inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-xl border border-rose-200 bg-white px-2.5 text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 3. USER MANAGEMENT TAB */}
+          {activeTab === 'users' && (
+            <div className="mh-card rounded-3xl p-5 sm:p-6">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+                  User Management ({filteredUsers.length})
+                </h2>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-3.5 py-1.5">
+                    <Search className="h-3.5 w-3.5 text-slate-400" />
+                    <input
+                      type="text"
+                      value={userQuery}
+                      onChange={(e) => setUserQuery(e.target.value)}
+                      placeholder="Search name or email..."
+                      className="w-36 bg-transparent text-xs focus:outline-none sm:w-44"
+                    />
+                  </label>
+                  <select
+                    value={userRoleFilter}
+                    onChange={(e) =>
+                      setUserRoleFilter(
+                        e.target.value as 'all' | 'seeker' | 'recruiter'
+                      )
+                    }
+                    className="rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239]"
+                  >
+                    <option value="all">All Roles</option>
+                    <option value="seeker">Seekers</option>
+                    <option value="recruiter">Recruiters</option>
+                  </select>
+                  <select
+                    value={userStatusFilter}
+                    onChange={(e) =>
+                      setUserStatusFilter(
+                        e.target.value as 'all' | 'Active' | 'Suspended'
+                      )
+                    }
+                    className="rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239]"
+                  >
+                    <option value="all">All Status</option>
+                    <option value="Active">Active</option>
+                    <option value="Suspended">Suspended</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="mt-5 space-y-3">
+                {filteredUsers.map((u) => (
+                  <div
+                    key={u.id}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-display text-sm font-bold text-[#0E2239]">
+                          {u.name}
+                        </p>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                            u.role === 'recruiter'
+                              ? 'bg-[#F25C19]/15 text-[#F25C19]'
+                              : 'bg-[#DCE8F2] text-[#0E2239]'
+                          }`}
+                        >
+                          {u.role === 'recruiter' ? 'Recruiter' : 'Seeker'}
+                        </span>
+                        {u.verified && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                            <BadgeCheck className="h-3 w-3" />
+                            Verified
+                          </span>
+                        )}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            u.status === 'Active'
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-rose-50 text-rose-700'
+                          }`}
+                        >
+                          {u.status}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-slate-500">
+                        {u.email} · {u.city} · Joined {u.joinedAt}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => toggleVerifyUser(u.id)}
+                        className={`min-h-[36px] cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                          u.verified
+                            ? 'border-[#E2E8F0] bg-white text-[#0E2239]'
+                            : 'border-emerald-200 bg-emerald-600 text-white'
+                        }`}
+                      >
+                        {u.verified ? 'Unverify' : 'Verify'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleSuspendUser(u.id)}
+                        className={`min-h-[36px] cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                          u.status === 'Active'
+                            ? 'border-amber-200 bg-amber-50 text-amber-800'
+                            : 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        {u.status === 'Active' ? 'Suspend' : 'Activate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteAdminUser(u.id)}
+                        aria-label={`Delete ${u.name}`}
+                        className="inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-xl border border-rose-200 bg-white px-2.5 text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 4. REPORTS & SAFETY TAB */}
+          {activeTab === 'reports' && (
+            <div className="mh-card rounded-3xl p-5 sm:p-6">
+              <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+                Reports &amp; Safety Queue ({reports.length})
+              </h2>
+              <div className="mt-5 space-y-3">
+                {reports.map((rep) => (
+                  <div
+                    key={rep.id}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <AlertTriangle className="h-4 w-4 shrink-0 text-[#F25C19]" />
+                        <span className="rounded-full bg-[#DCE8F2] px-2 py-0.5 text-[10px] font-bold text-[#0E2239]">
+                          {rep.targetType}
+                        </span>
+                        <p className="truncate font-display text-sm font-bold text-[#0E2239]">
+                          {rep.targetTitle}
+                        </p>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-600">{rep.reason}</p>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        Reported by {rep.reportedBy} · {rep.createdAt}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(['Open', 'Reviewing', 'Resolved', 'Dismissed'] as ReportStatus[]).map(
+                        (status) => (
+                          <button
+                            key={status}
+                            type="button"
+                            onClick={() => updateReportStatus(rep.id, status)}
+                            className={`min-h-[34px] cursor-pointer rounded-xl px-3 py-1 text-xs font-semibold transition ${
+                              rep.status === status
+                                ? 'bg-[#0E2239] text-white'
+                                : 'border border-[#E2E8F0] bg-white text-slate-600 hover:border-[#0E2239]'
+                            }`}
+                          >
+                            {status}
+                          </button>
+                        )
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 5. ADS MANAGER TAB */}
+          {activeTab === 'ads' && (
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
+              <form
+                onSubmit={handleSaveAd}
+                className="mh-card space-y-4 rounded-3xl p-6 xl:col-span-5"
+              >
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+                    {editingAdId ? 'Edit Ad Banner' : 'Create Ad Banner'}
+                  </h2>
+                  {editingAdId && (
+                    <button
+                      type="button"
+                      onClick={resetAdForm}
+                      className="cursor-pointer text-xs font-semibold text-slate-500 hover:text-[#0E2239]"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#0E2239]">
+                    Banner Title
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    value={adTitle}
+                    onChange={(e) => setAdTitle(e.target.value)}
+                    placeholder="e.g., KiteStack Cloud Cohort"
+                    className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm focus:border-[#F25C19] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#0E2239]">
+                    Subtitle / Copy
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={adSubtitle}
+                    onChange={(e) => setAdSubtitle(e.target.value)}
+                    placeholder="Short promotional copy..."
+                    className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm focus:border-[#F25C19] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#0E2239]">
+                    Image URL (optional)
+                  </label>
+                  <input
+                    type="url"
+                    value={adImageUrl}
+                    onChange={(e) => setAdImageUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm focus:border-[#F25C19] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-[#0E2239]">
+                    Destination Link
+                  </label>
+                  <input
+                    type="text"
+                    value={adLinkUrl}
+                    onChange={(e) => setAdLinkUrl(e.target.value)}
+                    placeholder="/jobs or https://..."
+                    className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm focus:border-[#F25C19] focus:outline-none"
+                  />
+                </div>
+
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#0E2239]">
+                  <input
+                    type="checkbox"
+                    checked={adActive}
+                    onChange={(e) => setAdActive(e.target.checked)}
+                    className="h-4 w-4 accent-[#F25C19]"
+                  />
+                  <span>Active in JobsPage AdSidebar</span>
+                </label>
+
+                <button
+                  type="submit"
+                  className="btn-orange font-nav inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2 text-xs font-semibold shadow-sm"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{editingAdId ? 'Update Ad Banner' : 'Add Ad Banner'}</span>
+                </button>
+              </form>
+
+              <div className="mh-card space-y-3 rounded-3xl p-6 xl:col-span-7">
+                <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+                  Active &amp; Paused Ad Slots ({adBanners.length})
+                </h2>
+                {adBanners.map((ad) => (
+                  <div
+                    key={ad.id}
+                    className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="truncate font-display text-sm font-bold text-[#0E2239]">
+                          {ad.title}
+                        </p>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                            ad.active
+                              ? 'bg-emerald-50 text-emerald-700'
+                              : 'bg-slate-200 text-slate-600'
+                          }`}
+                        >
+                          {ad.active ? 'Active' : 'Paused'}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-slate-500">
+                        {ad.subtitle}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => startEditAd(ad)}
+                        className="min-h-[36px] cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239]"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleAdBanner(ad.id)}
+                        className="min-h-[36px] cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239]"
+                      >
+                        {ad.active ? 'Pause' : 'Activate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteAdBanner(ad.id)}
+                        aria-label="Delete ad"
+                        className="inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-xl border border-rose-200 bg-white px-2.5 text-rose-600 hover:bg-rose-50"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 6. PLANS & REVENUE TAB */}
+          {activeTab === 'revenue' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div className="mh-card rounded-3xl p-5">
+                  <p className="font-display text-base font-bold text-[#0E2239]">
+                    Free Plan
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-[#0E2239]">
+                    ₹0
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Standard candidate &amp; job browsing
+                  </p>
+                </div>
+                <div className="mh-card rounded-3xl border-2 border-[#F25C19] p-5">
+                  <p className="font-display text-base font-bold text-[#0E2239]">
+                    Seeker Pass
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-[#F25C19]">
+                    ₹199/mo
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Priority badge &amp; WhatsApp alerts
+                  </p>
+                </div>
+                <div className="mh-card rounded-3xl p-5">
+                  <p className="font-display text-base font-bold text-[#0E2239]">
+                    Recruiter Pass
+                  </p>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-[#0E2239]">
+                    ₹499/mo
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Unlimited posts &amp; Verified Hirer badge
+                  </p>
+                </div>
+              </div>
+
+              <div className="mh-card rounded-3xl p-5 sm:p-6">
+                <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+                  Mock Transaction Log (Demo Only)
+                </h2>
+                <div className="mt-4 overflow-x-auto">
+                  <table className="w-full min-w-[540px] text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E2E8F0] text-slate-400 uppercase">
+                        <th className="py-2.5 font-semibold">Txn ID</th>
+                        <th className="py-2.5 font-semibold">User</th>
+                        <th className="py-2.5 font-semibold">Plan</th>
+                        <th className="py-2.5 font-semibold">Amount</th>
+                        <th className="py-2.5 font-semibold">Date</th>
+                        <th className="py-2.5 font-semibold">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {transactions.map((t) => (
+                        <tr key={t.id}>
+                          <td className="py-3 font-mono font-semibold text-[#0E2239]">
+                            {t.id}
+                          </td>
+                          <td className="py-3 font-semibold text-[#0E2239]">
+                            {t.userName}
+                          </td>
+                          <td className="py-3 text-slate-600">{t.planName}</td>
+                          <td className="py-3 font-display font-bold text-[#0E2239]">
+                            {t.amount}
+                          </td>
+                          <td className="py-3 text-slate-500">{t.date}</td>
+                          <td className="py-3">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                                t.status === 'Paid'
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-amber-50 text-amber-800'
+                              }`}
+                            >
+                              {t.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 7. PLATFORM SETTINGS TAB */}
+          {activeTab === 'settings' && (
+            <div className="mh-card space-y-5 rounded-3xl p-6">
+              <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+                Platform Settings
+              </h2>
+
+              <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <div>
+                  <p className="text-sm font-bold text-[#0E2239]">
+                    Auto-Approve New Jobs
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    When disabled, newly posted recruiter jobs enter Pending
+                    status for moderation.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePlatformSettings({
+                      autoApproveJobs: !platformSettings.autoApproveJobs,
+                    })
+                  }
+                  className={`min-h-[38px] cursor-pointer rounded-full px-4 text-xs font-semibold transition ${
+                    platformSettings.autoApproveJobs
+                      ? 'bg-emerald-600 text-white'
+                      : 'bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {platformSettings.autoApproveJobs ? 'Enabled' : 'Disabled'}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <div>
+                  <p className="text-sm font-bold text-[#0E2239]">
+                    Maintenance Mode
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Display a scheduled maintenance notice across the platform.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updatePlatformSettings({
+                      maintenanceMode: !platformSettings.maintenanceMode,
+                    })
+                  }
+                  className={`min-h-[38px] cursor-pointer rounded-full px-4 text-xs font-semibold transition ${
+                    platformSettings.maintenanceMode
+                      ? 'bg-[#F25C19] text-white'
+                      : 'bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  {platformSettings.maintenanceMode ? 'Active' : 'Off'}
+                </button>
+              </div>
+
+              <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <label
+                  htmlFor="admin-announcement"
+                  className="block text-sm font-bold text-[#0E2239]"
+                >
+                  Site-Wide Announcement Banner
+                </label>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Leave empty to hide the top announcement bar.
+                </p>
+                <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                  <input
+                    id="admin-announcement"
+                    type="text"
+                    value={bannerDraft}
+                    onChange={(e) => setBannerDraft(e.target.value)}
+                    placeholder="e.g., New Mumbai Tech Hiring Drive starts this Friday!"
+                    className="flex-1 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updatePlatformSettings({
+                        announcementBanner: bannerDraft.trim(),
+                      })
+                    }
+                    className="btn-orange font-nav min-h-[42px] cursor-pointer rounded-xl px-5 py-2 text-xs font-semibold"
+                  >
+                    Save Banner
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}

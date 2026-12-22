@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+:root {
+  --navy: #0E2239;
+  --navy-mid: #13294B;
+  --orange: #F25C19;
+  --orange-bright: #FF6B1A;
+  --ice: #DCE8F2;
+  --ice-bg: #F8FAFC;
+}
+
+html,
+body {
+  font-family: 'Inter', sans-serif;
+  background-color: #F8FAFC;
+  color: #0E2239;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+.font-display {
+  font-family: 'Montserrat', sans-serif;
+  letter-spacing: -0.025em;
+}
+
+.font-nav {
+  font-family: 'Space Grotesk', sans-serif;
+  letter-spacing: -0.01em;
+}
+
+/* Architectural Crisp Card Surface */
+.mh-card {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 4px 20px -6px rgba(14, 34, 57, 0.06);
+}
+
+.mh-hover {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease;
+}
+
+.mh-hover:hover {
+  transform: translateY(-3px);
+  border-color: #CBD5E1;
+  box-shadow: 0 14px 32px -10px rgba(14, 34, 57, 0.12);
+}
+
+/* Primary Flame Orange CTA */
+.btn-orange {
+  background: linear-gradient(135deg, #F25C19 0%, #FF6B1A 100%);
+  color: #FFFFFF;
+}
+.btn-orange:hover {
+  background: linear-gradient(135deg, #DC4E10 0%, #F25C19 100%);
+}
+
+/* Subtle 3D Tilt + Gloss Sheen on Job Cards */
+.tilt-card {
+  position: relative;
+  overflow: hidden;
+  transform-style: preserve-3d;
+  will-change: transform;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
+}
+.tilt-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    320px circle at var(--glint-x, 50%) var(--glint-y, 50%),
+    rgba(220, 232, 242, 0.45),
+    rgba(255, 255, 255, 0) 62%
+  );
+  transition: opacity 0.25s ease;
+}
+.tilt-card:hover::after {
+  opacity: 1;
+}
+
+/* Staggered Entrance & Drawer Animations */
+@keyframes cardEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+.card-stagger {
+  opacity: 0;
+  animation: cardEnter 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fadeUp {
+  from {
+    transform: translateY(10px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+.animate-fade-up {
+  animation: fadeUp 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes slideInRight {
+  from {
+    transform: translateX(100%);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+.animate-drawer-in {
+  animation: slideInRight 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes badgePop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.4); }
+  70% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+.badge-pop {
+  animation: badgePop 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ticker-text {
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
