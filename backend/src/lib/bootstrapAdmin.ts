@@ -1,4 +1,4 @@
-import { hashPassword } from './auth.js';
+import { hashPassword, verifyPassword } from './auth.js';
 import { prisma } from './prisma.js';
 
 export async function ensureAdminFromEnv(): Promise<void> {
@@ -28,7 +28,14 @@ export async function ensureAdminFromEnv(): Promise<void> {
 
   const existing = await prisma.user.findUnique({
     where: { email: adminEmail },
-    select: { id: true, role: true },
+    select: {
+      id: true,
+      role: true,
+      status: true,
+      verified: true,
+      emailVerified: true,
+      passwordHash: true,
+    },
   });
 
   if (existing) {
@@ -36,7 +43,38 @@ export async function ensureAdminFromEnv(): Promise<void> {
       console.warn(
         `Admin bootstrap skipped: ${adminEmail} already exists as ${existing.role}.`
       );
+      return;
     }
+
+    const passwordMatches = await verifyPassword(
+      adminPassword,
+      existing.passwordHash
+    );
+    const needsSync =
+      !passwordMatches ||
+      existing.status !== 'Active' ||
+      !existing.verified ||
+      !existing.emailVerified;
+
+    if (!needsSync) {
+      return;
+    }
+
+    const nextPasswordHash = passwordMatches
+      ? existing.passwordHash
+      : await hashPassword(adminPassword);
+
+    await prisma.user.update({
+      where: { id: existing.id },
+      data: {
+        passwordHash: nextPasswordHash,
+        status: 'Active',
+        verified: true,
+        emailVerified: true,
+        ...(!passwordMatches ? { tokenVersion: { increment: 1 } } : {}),
+      },
+    });
+    console.log(`Admin account synced from environment: ${adminEmail}`);
     return;
   }
 
