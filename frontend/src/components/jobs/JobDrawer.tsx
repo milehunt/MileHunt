@@ -1,4 +1,4 @@
-import { useEffect, useState, type MouseEvent } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -10,13 +10,21 @@ import {
 } from 'lucide-react';
 import { USER_SKILLS } from '../../data/candidates';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
+import type { Job } from '../../types';
 import { computeMonthlyInHand } from '../../utils/salary';
 
 export function JobDrawer() {
-  const navigate = useNavigate();
-  const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
   const drawerJobId = useMileHuntStore((s) => s.drawerJobId);
   const jobs = useMileHuntStore((s) => s.jobs);
+  const job = jobs.find((j) => j.id === drawerJobId) ?? null;
+
+  if (!job) return null;
+  return <JobDrawerContent key={job.id} job={job} />;
+}
+
+function JobDrawerContent({ job }: { job: Job }) {
+  const navigate = useNavigate();
+  const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
   const savedJobIds = useMileHuntStore((s) => s.savedJobIds);
   const applications = useMileHuntStore((s) => s.applications);
   const closeJobDrawer = useMileHuntStore((s) => s.closeJobDrawer);
@@ -24,17 +32,9 @@ export function JobDrawer() {
   const applyToJob = useMileHuntStore((s) => s.applyToJob);
   const showToast = useMileHuntStore((s) => s.showToast);
 
-  const job = jobs.find((j) => j.id === drawerJobId) ?? null;
-
-  const [estimatedLpa, setEstimatedLpa] = useState<number>(10);
-
-  useEffect(() => {
-    if (job) {
-      setEstimatedLpa(Number(((job.minSalary + job.maxSalary) / 2).toFixed(1)));
-    }
-  }, [job]);
-
-  if (!job) return null;
+  const [estimatedLpa, setEstimatedLpa] = useState<number>(() =>
+    Number(((job.minSalary + job.maxSalary) / 2).toFixed(1))
+  );
 
   const applied = isAuthenticated && applications.some((a) => a.jobId === job.id);
   const saved = isAuthenticated && savedJobIds.includes(job.id);

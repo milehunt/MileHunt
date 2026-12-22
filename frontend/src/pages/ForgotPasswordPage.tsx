@@ -76,12 +76,17 @@ export function ForgotPasswordPage() {
         {!submittedEmail ? (
           <>
             <div>
-              <h1 className="font-display text-2xl font-extrabold text-[#0E2239]">
-                Forgot password?
-              </h1>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h1 className="font-display text-2xl font-extrabold text-[#0E2239]">
+                  Forgot password?
+                </h1>
+                <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                  Demo
+                </span>
+              </div>
               <p className="mt-1 text-sm text-slate-500">
-                No worries — enter your email and we&apos;ll send reset
-                instructions.
+                Demo preview: enter your email to simulate a reset request (no
+                email is actually sent).
               </p>
             </div>
 
@@ -156,10 +161,10 @@ export function ForgotPasswordPage() {
             </div>
 
             <h1 className="mt-4 font-display text-2xl font-extrabold text-[#0E2239]">
-              Check your email
+              Reset preview complete
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              We sent a password reset link to{' '}
+              Demo mode: no real email was sent to{' '}
               <span className="font-semibold text-[#0E2239]">
                 {submittedEmail}
               </span>

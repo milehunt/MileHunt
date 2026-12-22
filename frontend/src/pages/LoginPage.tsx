@@ -84,7 +84,7 @@ export function LoginPage() {
       admin: 'admin@milehunt.in',
     };
     setValue('email', emailMap[role], { shouldValidate: true });
-    setValue('password', 'milehunt123', { shouldValidate: true });
+    setValue('password', 'Demo@1234', { shouldValidate: true });
     setFormError(null);
   };
 
@@ -264,12 +264,12 @@ export function LoginPage() {
         <div className="my-5 flex items-center gap-3">
           <div className="h-px flex-1 bg-[#E2E8F0]" />
           <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-            Or continue with
+            Or continue with (Demo)
           </span>
           <div className="h-px flex-1 bg-[#E2E8F0]" />
         </div>
 
-        {/* Social Buttons (Mocked) */}
+        {/* Social Buttons (Demo) */}
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
@@ -282,7 +282,7 @@ export function LoginPage() {
             ) : (
               <span className="font-display font-extrabold text-[#F25C19]">G</span>
             )}
-            <span>Google</span>
+            <span>Google (Demo)</span>
           </button>
           <button
             type="button"
@@ -295,7 +295,7 @@ export function LoginPage() {
             ) : (
               <span className="font-display font-extrabold text-[#0E2239]">in</span>
             )}
-            <span>LinkedIn</span>
+            <span>LinkedIn (Demo)</span>
           </button>
         </div>
 

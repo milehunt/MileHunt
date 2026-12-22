@@ -38,6 +38,10 @@ const AUTH_STORAGE_KEY = 'milehunt_auth_user';
 const REGISTERED_USERS_KEY = 'milehunt_registered_users';
 const PROFILE_STORAGE_KEY = 'milehunt_user_profile';
 const ADMIN_STORAGE_KEY = 'milehunt_admin_state';
+const JOBS_STORAGE_KEY = 'milehunt_jobs';
+const SAVED_JOBS_STORAGE_KEY = 'milehunt_saved_jobs_by_user';
+const APPLICATIONS_STORAGE_KEY = 'milehunt_applications_by_user';
+const SHORTLISTS_STORAGE_KEY = 'milehunt_shortlists_by_recruiter';
 
 interface StoredAdminState {
   adminUsers: AdminUserRecord[];
@@ -140,7 +144,13 @@ function readStoredAuthUser(): AuthUser | null {
     const raw = localStorage.getItem(AUTH_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as AuthUser;
-    if (parsed && parsed.id && parsed.email && parsed.role) {
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof parsed.id === 'string' &&
+      typeof parsed.email === 'string' &&
+      typeof parsed.role === 'string'
+    ) {
       return parsed;
     }
     return null;
@@ -153,11 +163,183 @@ function readRegisteredUsers(): StoredUserRecord[] {
   try {
     const raw = localStorage.getItem(REGISTERED_USERS_KEY);
     if (!raw) return [];
-    return JSON.parse(raw) as StoredUserRecord[];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (u): u is StoredUserRecord =>
+        Boolean(
+          u &&
+            typeof u === 'object' &&
+            typeof u.id === 'string' &&
+            typeof u.email === 'string' &&
+            typeof u.password === 'string' &&
+            typeof u.role === 'string'
+        )
+    );
   } catch {
     return [];
   }
 }
+
+function getDefaultJobs(): Job[] {
+  return JOBS_DATA.map((j) => ({
+    ...j,
+    moderationStatus: j.moderationStatus ?? 'Live',
+    featured: j.featured ?? false,
+  }));
+}
+
+function readStoredJobs(): Job[] {
+  const defaults = getDefaultJobs();
+  try {
+    const raw = localStorage.getItem(JOBS_STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return defaults;
+    const valid = parsed.filter(
+      (j): j is Job =>
+        Boolean(
+          j &&
+            typeof j === 'object' &&
+            typeof j.id === 'number' &&
+            typeof j.title === 'string' &&
+            typeof j.company === 'string'
+        )
+    );
+    if (valid.length === 0 && parsed.length > 0) {
+      return defaults;
+    }
+    return valid.map((j) => ({
+      ...j,
+      moderationStatus: j.moderationStatus ?? 'Live',
+      featured: j.featured ?? false,
+    }));
+  } catch {
+    return defaults;
+  }
+}
+
+function saveJobs(jobs: Job[]) {
+  try {
+    localStorage.setItem(JOBS_STORAGE_KEY, JSON.stringify(jobs));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function readUserMap<T>(storageKey: string): Record<string, T> {
+  try {
+    const raw = localStorage.getItem(storageKey);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    return parsed as Record<string, T>;
+  } catch {
+    return {};
+  }
+}
+
+function writeUserMap<T>(storageKey: string, map: Record<string, T>) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function readSavedJobsForUser(user: AuthUser | null): number[] {
+  if (!user) return [];
+  const map = readUserMap<unknown>(SAVED_JOBS_STORAGE_KEY);
+  if (Object.prototype.hasOwnProperty.call(map, user.id)) {
+    const entry = map[user.id];
+    if (Array.isArray(entry)) {
+      return entry.filter((id): id is number => typeof id === 'number');
+    }
+  }
+  return user.id === 'demo-seeker' ? [...INITIAL_SAVED_JOB_IDS] : [];
+}
+
+function saveSavedJobsForUser(userId: string, savedJobIds: number[]) {
+  const map = readUserMap<number[]>(SAVED_JOBS_STORAGE_KEY);
+  map[userId] = savedJobIds;
+  writeUserMap(SAVED_JOBS_STORAGE_KEY, map);
+}
+
+function readApplicationsForUser(user: AuthUser | null): ApplicationItem[] {
+  if (!user) return [];
+  const map = readUserMap<unknown>(APPLICATIONS_STORAGE_KEY);
+  if (Object.prototype.hasOwnProperty.call(map, user.id)) {
+    const entry = map[user.id];
+    if (Array.isArray(entry)) {
+      return entry.filter(
+        (a): a is ApplicationItem =>
+          Boolean(
+            a &&
+              typeof a === 'object' &&
+              typeof (a as ApplicationItem).jobId === 'number' &&
+              typeof (a as ApplicationItem).status === 'string'
+          )
+      );
+    }
+  }
+  return user.id === 'demo-seeker' ? [...INITIAL_APPLICATIONS] : [];
+}
+
+function saveApplicationsForUser(
+  userId: string,
+  applications: ApplicationItem[]
+) {
+  const map = readUserMap<ApplicationItem[]>(APPLICATIONS_STORAGE_KEY);
+  map[userId] = applications;
+  writeUserMap(APPLICATIONS_STORAGE_KEY, map);
+}
+
+function readShortlistForRecruiter(user: AuthUser | null): string[] {
+  if (!user) return [];
+  const map = readUserMap<unknown>(SHORTLISTS_STORAGE_KEY);
+  if (Object.prototype.hasOwnProperty.call(map, user.id)) {
+    const entry = map[user.id];
+    if (Array.isArray(entry)) {
+      return entry.filter((id): id is string => typeof id === 'string');
+    }
+  }
+  return user.id === 'demo-recruiter'
+    ? [...INITIAL_SHORTLISTED_CANDIDATE_IDS]
+    : [];
+}
+
+function saveShortlistForRecruiter(
+  userId: string,
+  shortlistedCandidateIds: string[]
+) {
+  const map = readUserMap<string[]>(SHORTLISTS_STORAGE_KEY);
+  map[userId] = shortlistedCandidateIds;
+  writeUserMap(SHORTLISTS_STORAGE_KEY, map);
+}
+
+const DEMO_PASSWORD = 'Demo@1234';
+const DEMO_ACCOUNTS: Record<string, AuthUser> = {
+  'admin@milehunt.in': {
+    id: 'demo-admin',
+    name: 'MileHunt Admin',
+    email: 'admin@milehunt.in',
+    role: 'admin',
+  },
+  'recruiter@milehunt.in': {
+    id: 'demo-recruiter',
+    name: 'Vikram Mehta',
+    email: 'recruiter@milehunt.in',
+    role: 'recruiter',
+  },
+  'seeker@milehunt.in': {
+    id: 'demo-seeker',
+    name: 'Aarav Sharma',
+    email: 'seeker@milehunt.in',
+    role: 'seeker',
+  },
+};
 
 function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -279,6 +461,10 @@ interface MileHuntState {
 const initialUser = readStoredAuthUser();
 const initialProfile = readStoredProfile();
 const initialAdmin = readStoredAdminState();
+const initialJobs = readStoredJobs();
+const initialSavedJobIds = readSavedJobsForUser(initialUser);
+const initialApplications = readApplicationsForUser(initialUser);
+const initialShortlist = readShortlistForRecruiter(initialUser);
 
 export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   mode: initialUser?.role === 'recruiter' ? 'recruiter' : 'seeker',
@@ -293,14 +479,10 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   savedOnly: false,
   openToWork: true,
 
-  jobs: JOBS_DATA.map((j) => ({
-    ...j,
-    moderationStatus: j.moderationStatus ?? 'Live',
-    featured: j.featured ?? false,
-  })),
-  savedJobIds: [...INITIAL_SAVED_JOB_IDS],
-  applications: [...INITIAL_APPLICATIONS],
-  shortlistedCandidateIds: [...INITIAL_SHORTLISTED_CANDIDATE_IDS],
+  jobs: initialJobs,
+  savedJobIds: initialSavedJobIds,
+  applications: initialApplications,
+  shortlistedCandidateIds: initialShortlist,
   compareJobIds: [],
 
   adminUsers: initialAdmin.adminUsers,
@@ -329,55 +511,28 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       (u) => u.email.toLowerCase() === normalizedEmail
     );
 
-    if (matched && matched.password !== password) {
-      throw new Error('Incorrect password. Please try again.');
-    }
-
     let authUser: AuthUser;
     if (matched) {
+      if (matched.password !== password) {
+        throw new Error('Incorrect password. Please try again.');
+      }
       authUser = {
         id: matched.id,
         name: matched.name,
         email: matched.email,
         role: matched.role,
       };
-    } else if (normalizedEmail === 'admin@milehunt.in') {
-      authUser = {
-        id: 'demo-admin',
-        name: 'MileHunt Admin',
-        email: normalizedEmail,
-        role: 'admin',
-      };
-    } else if (normalizedEmail === 'recruiter@milehunt.in') {
-      authUser = {
-        id: 'demo-recruiter',
-        name: 'Vikram Mehta',
-        email: normalizedEmail,
-        role: 'recruiter',
-      };
-    } else if (normalizedEmail === 'seeker@milehunt.in') {
-      authUser = {
-        id: 'demo-seeker',
-        name: 'Aarav Sharma',
-        email: normalizedEmail,
-        role: 'seeker',
-      };
+    } else if (Object.prototype.hasOwnProperty.call(DEMO_ACCOUNTS, normalizedEmail)) {
+      if (password !== DEMO_PASSWORD) {
+        throw new Error(
+          'Incorrect password. Demo accounts use password "Demo@1234".'
+        );
+      }
+      authUser = DEMO_ACCOUNTS[normalizedEmail];
     } else {
-      const inferredRole: AppMode = normalizedEmail.includes('recruiter')
-        ? 'recruiter'
-        : 'seeker';
-      const rawName = normalizedEmail.split('@')[0].replace(/[._-]+/g, ' ');
-      const formattedName = rawName
-        .split(' ')
-        .filter(Boolean)
-        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-        .join(' ');
-      authUser = {
-        id: `usr-${Date.now()}`,
-        name: formattedName || 'MileHunt Member',
-        email: normalizedEmail,
-        role: inferredRole,
-      };
+      throw new Error(
+        'No account found with this email. Please register first or use a demo account.'
+      );
     }
 
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
@@ -385,6 +540,9 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       user: authUser,
       isAuthenticated: true,
       mode: authUser.role === 'recruiter' ? 'recruiter' : 'seeker',
+      savedJobIds: readSavedJobsForUser(authUser),
+      applications: readApplicationsForUser(authUser),
+      shortlistedCandidateIds: readShortlistForRecruiter(authUser),
     });
     get().showToast(`Welcome back, ${authUser.name}!`);
     return authUser;
@@ -394,7 +552,10 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     await delay(650);
     const normalizedEmail = email.trim().toLowerCase();
     const existing = readRegisteredUsers();
-    if (existing.some((u) => u.email.toLowerCase() === normalizedEmail)) {
+    if (
+      Object.prototype.hasOwnProperty.call(DEMO_ACCOUNTS, normalizedEmail) ||
+      existing.some((u) => u.email.toLowerCase() === normalizedEmail)
+    ) {
       throw new Error('An account with this email already exists.');
     }
 
@@ -423,6 +584,9 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       user: authUser,
       isAuthenticated: true,
       mode: authUser.role === 'recruiter' ? 'recruiter' : 'seeker',
+      savedJobIds: readSavedJobsForUser(authUser),
+      applications: readApplicationsForUser(authUser),
+      shortlistedCandidateIds: readShortlistForRecruiter(authUser),
     });
     get().showToast(`Account created! Welcome to MileHunt, ${authUser.name}.`);
     return authUser;
@@ -445,6 +609,9 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       user: authUser,
       isAuthenticated: true,
       mode: authUser.role === 'recruiter' ? 'recruiter' : 'seeker',
+      savedJobIds: readSavedJobsForUser(authUser),
+      applications: readApplicationsForUser(authUser),
+      shortlistedCandidateIds: readShortlistForRecruiter(authUser),
     });
     get().showToast(`Signed in with ${providerLabel} (Demo)`);
     return authUser;
@@ -456,13 +623,16 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       user: null,
       isAuthenticated: false,
       mode: 'seeker',
+      savedJobIds: [],
+      applications: [],
+      shortlistedCandidateIds: [],
     });
     get().showToast('You have been logged out.');
   },
 
   resetPassword: async (email) => {
     await delay(600);
-    get().showToast(`Password reset link sent to ${email.trim()}`);
+    get().showToast(`Demo: reset preview for ${email.trim()} (no email sent)`);
   },
 
   updateProfile: (updates) => {
@@ -529,8 +699,13 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       note: `Application sent to ${job.hiringGroup}`,
     };
 
+    const nextApps = [newApp, ...applications];
+    if (get().user) {
+      saveApplicationsForUser(get().user!.id, nextApps);
+    }
+
     set((s) => ({
-      applications: [newApp, ...s.applications],
+      applications: nextApps,
       appsBadgePopKey: s.appsBadgePopKey + 1,
     }));
 
@@ -539,25 +714,33 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   },
 
   withdrawApplication: (jobId) => {
-    set((s) => ({
-      applications: s.applications.filter((a) => a.jobId !== jobId),
-    }));
+    const nextApps = get().applications.filter((a) => a.jobId !== jobId);
+    if (get().user) {
+      saveApplicationsForUser(get().user!.id, nextApps);
+    }
+    set({ applications: nextApps });
     get().showToast('Application withdrawn');
   },
 
   toggleSaveJob: (jobId) => {
-    const { jobs, savedJobIds, showToast } = get();
+    const { jobs, savedJobIds, showToast, user } = get();
     const job = jobs.find((j) => j.id === jobId);
     if (!job) return;
 
     const exists = savedJobIds.includes(jobId);
-    if (exists) {
-      set({ savedJobIds: savedJobIds.filter((id) => id !== jobId) });
-      showToast(`Removed ${job.title} from saved jobs`);
-    } else {
-      set({ savedJobIds: [...savedJobIds, jobId] });
-      showToast(`Saved ${job.title} for later!`);
+    const nextSaved = exists
+      ? savedJobIds.filter((id) => id !== jobId)
+      : [...savedJobIds, jobId];
+
+    if (user) {
+      saveSavedJobsForUser(user.id, nextSaved);
     }
+    set({ savedJobIds: nextSaved });
+    showToast(
+      exists
+        ? `Removed ${job.title} from saved jobs`
+        : `Saved ${job.title} for later!`
+    );
   },
 
   toggleCompareJob: (jobId) => {
@@ -576,21 +759,21 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   clearCompare: () => set({ compareJobIds: [] }),
 
   toggleShortlistCandidate: (candidateId, candidateName) => {
-    const { shortlistedCandidateIds, showToast } = get();
+    const { shortlistedCandidateIds, showToast, user } = get();
     const exists = shortlistedCandidateIds.includes(candidateId);
-    if (exists) {
-      set({
-        shortlistedCandidateIds: shortlistedCandidateIds.filter(
-          (id) => id !== candidateId
-        ),
-      });
-      showToast(`Removed ${candidateName} from shortlist`);
-    } else {
-      set({
-        shortlistedCandidateIds: [...shortlistedCandidateIds, candidateId],
-      });
-      showToast(`${candidateName} shortlisted!`);
+    const nextShortlist = exists
+      ? shortlistedCandidateIds.filter((id) => id !== candidateId)
+      : [...shortlistedCandidateIds, candidateId];
+
+    if (user) {
+      saveShortlistForRecruiter(user.id, nextShortlist);
     }
+    set({ shortlistedCandidateIds: nextShortlist });
+    showToast(
+      exists
+        ? `Removed ${candidateName} from shortlist`
+        : `${candidateName} shortlisted!`
+    );
   },
 
   postNewJob: (payload) => {
@@ -623,10 +806,12 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       featured: false,
     };
 
-    set((s) => ({
-      jobs: [newJob, ...s.jobs],
+    const nextJobs = [newJob, ...get().jobs];
+    saveJobs(nextJobs);
+    set({
+      jobs: nextJobs,
       postJobModalOpen: false,
-    }));
+    });
     get().showToast(
       autoApprove
         ? `Published "${newJob.title}" live to the Seeker feed!`
@@ -635,11 +820,11 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   },
 
   moderateJob: (jobId, status) => {
-    set((s) => ({
-      jobs: s.jobs.map((j) =>
-        j.id === jobId ? { ...j, moderationStatus: status } : j
-      ),
-    }));
+    const nextJobs = get().jobs.map((j) =>
+      j.id === jobId ? { ...j, moderationStatus: status } : j
+    );
+    saveJobs(nextJobs);
+    set({ jobs: nextJobs });
     get().showToast(`Job status updated to ${status}`);
   },
 
@@ -647,20 +832,26 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     const job = get().jobs.find((j) => j.id === jobId);
     if (!job) return;
     const nextFeatured = !job.featured;
-    set((s) => ({
-      jobs: s.jobs.map((j) =>
-        j.id === jobId ? { ...j, featured: nextFeatured } : j
-      ),
-    }));
+    const nextJobs = get().jobs.map((j) =>
+      j.id === jobId ? { ...j, featured: nextFeatured } : j
+    );
+    saveJobs(nextJobs);
+    set({ jobs: nextJobs });
     get().showToast(
       nextFeatured ? 'Job pinned as Featured' : 'Removed Featured pin'
     );
   },
 
   deleteJob: (jobId) => {
+    const nextJobs = get().jobs.filter((j) => j.id !== jobId);
+    const nextSaved = get().savedJobIds.filter((id) => id !== jobId);
+    saveJobs(nextJobs);
+    if (get().user) {
+      saveSavedJobsForUser(get().user!.id, nextSaved);
+    }
     set((s) => ({
-      jobs: s.jobs.filter((j) => j.id !== jobId),
-      savedJobIds: s.savedJobIds.filter((id) => id !== jobId),
+      jobs: nextJobs,
+      savedJobIds: nextSaved,
       compareJobIds: s.compareJobIds.filter((id) => id !== jobId),
     }));
     get().showToast('Job deleted from platform');

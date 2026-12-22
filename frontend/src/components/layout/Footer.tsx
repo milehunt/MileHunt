@@ -1,5 +1,5 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Globe, Mail, MessageSquare, Share2 } from 'lucide-react';
+import { Globe, Mail } from 'lucide-react';
 import { Logo } from '../common/Logo';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 
@@ -57,28 +57,6 @@ export function Footer() {
             </div>
 
             <div className="mt-4 flex items-center gap-2.5">
-              <a
-                href="#linkedin"
-                onClick={(e) => {
-                  e.preventDefault();
-                  showToast('MileHunt LinkedIn (Demo link)');
-                }}
-                aria-label="MileHunt on LinkedIn"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#0E2239] transition hover:border-[#F25C19] hover:text-[#F25C19]"
-              >
-                <Share2 className="h-4 w-4" />
-              </a>
-              <a
-                href="#twitter"
-                onClick={(e) => {
-                  e.preventDefault();
-                  showToast('MileHunt X / Twitter (Demo link)');
-                }}
-                aria-label="MileHunt on Twitter"
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#0E2239] transition hover:border-[#F25C19] hover:text-[#F25C19]"
-              >
-                <MessageSquare className="h-4 w-4" />
-              </a>
               <Link
                 to="/about"
                 aria-label="About MileHunt"

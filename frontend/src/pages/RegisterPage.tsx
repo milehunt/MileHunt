@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import {
@@ -76,7 +76,7 @@ export function RegisterPage() {
   const {
     register,
     handleSubmit,
-    watch,
+    control,
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormValues>({
@@ -91,8 +91,8 @@ export function RegisterPage() {
     },
   });
 
-  const selectedRole = watch('role');
-  const passwordValue = watch('password');
+  const selectedRole = useWatch({ control, name: 'role' });
+  const passwordValue = useWatch({ control, name: 'password' });
   const strength = getPasswordStrength(passwordValue);
 
   const redirectByRole = (role: UserRole) => {
@@ -450,12 +450,12 @@ export function RegisterPage() {
         <div className="my-5 flex items-center gap-3">
           <div className="h-px flex-1 bg-[#E2E8F0]" />
           <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-            Or sign up with
+            Or sign up with (Demo)
           </span>
           <div className="h-px flex-1 bg-[#E2E8F0]" />
         </div>
 
-        {/* Social Sign-up */}
+        {/* Social Sign-up (Demo) */}
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
@@ -468,7 +468,7 @@ export function RegisterPage() {
             ) : (
               <span className="font-display font-extrabold text-[#F25C19]">G</span>
             )}
-            <span>Google</span>
+            <span>Google (Demo)</span>
           </button>
           <button
             type="button"
@@ -481,7 +481,7 @@ export function RegisterPage() {
             ) : (
               <span className="font-display font-extrabold text-[#0E2239]">in</span>
             )}
-            <span>LinkedIn</span>
+            <span>LinkedIn (Demo)</span>
           </button>
         </div>
 

@@ -1,0 +1,210 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  seeker
+  recruiter
+  admin
+}
+
+enum UserStatus {
+  Active
+  Suspended
+}
+
+enum WorkMode {
+  Remote
+  Hybrid
+  OnSite @map("On-site")
+}
+
+enum JobModerationStatus {
+  Pending
+  Live
+  Paused
+  Rejected
+}
+
+enum ReportTargetType {
+  Job
+  User
+}
+
+enum ReportStatus {
+  Open
+  Reviewing
+  Resolved
+  Dismissed
+}
+
+enum TransactionStatus {
+  Paid
+  Pending
+  Refunded
+}
+
+model User {
+  id           String     @id @default(cuid())
+  name         String
+  email        String     @unique
+  passwordHash String
+  role         UserRole   @default(seeker)
+  status       UserStatus @default(Active)
+  verified     Boolean    @default(false)
+  city         String     @default("")
+  joinedAt     String     @default("")
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  profile      UserProfile?
+  postedJobs   Job[]                @relation("RecruiterJobs")
+  savedJobs    SavedJob[]
+  applications Application[]
+  shortlists   RecruiterShortlist[]
+}
+
+model UserProfile {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headline     String   @default("")
+  bio          String   @default("")
+  location     String   @default("")
+  phone        String   @default("")
+  skills       String[] @default([])
+  experience   Json     @default("[]")
+  education    Json     @default("[]")
+  resumeName   String   @default("")
+  resumeSize   String   @default("")
+  resumeUrl    String   @default("")
+  photoUrl     String   @default("")
+  githubUrl    String   @default("")
+  linkedinUrl  String   @default("")
+  portfolioUrl String   @default("")
+  openToWork   Boolean  @default(true)
+  updatedAt    DateTime @updatedAt
+}
+
+model Job {
+  id               Int                 @id @default(autoincrement())
+  title            String
+  company          String
+  monogram         String
+  location         String
+  workMode         WorkMode
+  salary           String
+  minSalary        Float
+  maxSalary        Float
+  experience       String
+  match            Int                 @default(85)
+  category         String?
+  skills           String[]            @default([])
+  postedAgo        String              @default("Just now")
+  hiringGroup      String              @default("Recruiter Direct Post")
+  description      String
+  moderationStatus JobModerationStatus @default(Live)
+  featured         Boolean             @default(false)
+  recruiterId      String?
+  recruiter        User?               @relation("RecruiterJobs", fields: [recruiterId], references: [id], onDelete: SetNull)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  savedBy      SavedJob[]
+  applications Application[]
+}
+
+model SavedJob {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId     Int
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, jobId])
+}
+
+model Application {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobId       Int
+  job         Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  status      String   @default("Applied")
+  stepIndex   Int      @default(0)
+  appliedDate String
+  note        String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([userId, jobId])
+}
+
+model Candidate {
+  id        String   @id
+  name      String
+  role      String
+  city      String
+  exp       String
+  ctc       String
+  notice    String
+  skills    String[] @default([])
+  createdAt DateTime @default(now())
+
+  shortlistedBy RecruiterShortlist[]
+}
+
+model RecruiterShortlist {
+  id          String    @id @default(cuid())
+  recruiterId String
+  recruiter   User      @relation(fields: [recruiterId], references: [id], onDelete: Cascade)
+  candidateId String
+  candidate   Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  createdAt   DateTime  @default(now())
+
+  @@unique([recruiterId, candidateId])
+}
+
+model Report {
+  id          String           @id
+  targetType  ReportTargetType
+  targetTitle String
+  reason      String
+  reportedBy  String
+  createdAt   String
+  status      ReportStatus     @default(Open)
+}
+
+model AdBanner {
+  id        String   @id
+  title     String
+  subtitle  String
+  imageUrl  String   @default("")
+  linkUrl   String   @default("/jobs")
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Transaction {
+  id       String            @id
+  userName String
+  planName String
+  amount   String
+  date     String
+  status   TransactionStatus
+}
+
+model PlatformSetting {
+  id                 Int      @id @default(1)
+  autoApproveJobs    Boolean  @default(true)
+  maintenanceMode    Boolean  @default(false)
+  announcementBanner String   @default("")
+  updatedAt          DateTime @updatedAt
+}

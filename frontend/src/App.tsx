@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { HashRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { ConfettiCanvas } from './components/common/ConfettiCanvas';
 import { ToastContainer } from './components/common/ToastContainer';
 import { CompareDock } from './components/jobs/CompareDock';
@@ -12,23 +13,81 @@ import { CommandPaletteModal } from './components/modals/CommandPaletteModal';
 import { PlansModal } from './components/modals/PlansModal';
 import { PostJobModal } from './components/modals/PostJobModal';
 import { StatsModal } from './components/modals/StatsModal';
-import { AboutPage } from './pages/AboutPage';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { ApplicationsPage } from './pages/ApplicationsPage';
-import { ContactPage } from './pages/ContactPage';
-import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
-import { HomePage } from './pages/HomePage';
-import { JobsPage } from './pages/JobsPage';
-import { LoginPage } from './pages/LoginPage';
-import { NotFoundPage } from './pages/NotFoundPage';
-import { PrivacyPolicyPage } from './pages/PrivacyPolicyPage';
-import { ProfilePage } from './pages/ProfilePage';
-import { RecruiterDashboardPage } from './pages/RecruiterDashboardPage';
-import { RefundPolicyPage } from './pages/RefundPolicyPage';
-import { RegisterPage } from './pages/RegisterPage';
-import { SavedJobsPage } from './pages/SavedJobsPage';
-import { TermsPage } from './pages/TermsPage';
 import { useMileHuntStore } from './store/useMileHuntStore';
+
+const HomePage = lazy(() =>
+  import('./pages/HomePage').then((m) => ({ default: m.HomePage }))
+);
+const JobsPage = lazy(() =>
+  import('./pages/JobsPage').then((m) => ({ default: m.JobsPage }))
+);
+const SavedJobsPage = lazy(() =>
+  import('./pages/SavedJobsPage').then((m) => ({ default: m.SavedJobsPage }))
+);
+const ApplicationsPage = lazy(() =>
+  import('./pages/ApplicationsPage').then((m) => ({
+    default: m.ApplicationsPage,
+  }))
+);
+const ProfilePage = lazy(() =>
+  import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
+);
+const RecruiterDashboardPage = lazy(() =>
+  import('./pages/RecruiterDashboardPage').then((m) => ({
+    default: m.RecruiterDashboardPage,
+  }))
+);
+const AdminDashboardPage = lazy(() =>
+  import('./pages/AdminDashboardPage').then((m) => ({
+    default: m.AdminDashboardPage,
+  }))
+);
+const LoginPage = lazy(() =>
+  import('./pages/LoginPage').then((m) => ({ default: m.LoginPage }))
+);
+const RegisterPage = lazy(() =>
+  import('./pages/RegisterPage').then((m) => ({ default: m.RegisterPage }))
+);
+const ForgotPasswordPage = lazy(() =>
+  import('./pages/ForgotPasswordPage').then((m) => ({
+    default: m.ForgotPasswordPage,
+  }))
+);
+const AboutPage = lazy(() =>
+  import('./pages/AboutPage').then((m) => ({ default: m.AboutPage }))
+);
+const ContactPage = lazy(() =>
+  import('./pages/ContactPage').then((m) => ({ default: m.ContactPage }))
+);
+const PrivacyPolicyPage = lazy(() =>
+  import('./pages/PrivacyPolicyPage').then((m) => ({
+    default: m.PrivacyPolicyPage,
+  }))
+);
+const TermsPage = lazy(() =>
+  import('./pages/TermsPage').then((m) => ({ default: m.TermsPage }))
+);
+const RefundPolicyPage = lazy(() =>
+  import('./pages/RefundPolicyPage').then((m) => ({
+    default: m.RefundPolicyPage,
+  }))
+);
+const NotFoundPage = lazy(() =>
+  import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage }))
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div className="flex flex-1 items-center justify-center px-4 py-20">
+      <div className="flex flex-col items-center gap-3 text-center">
+        <Loader2 className="h-8 w-8 animate-spin text-[#F25C19]" />
+        <p className="text-xs font-semibold text-slate-500">
+          Loading page...
+        </p>
+      </div>
+    </div>
+  );
+}
 
 const AUTH_ROUTES = ['/login', '/register', '/forgot-password'];
 
@@ -91,65 +150,67 @@ function AppShell() {
       )}
       {!isAuthPage && <Navbar />}
 
-      <Routes>
-        <Route path="/" element={<HomePage />} />
-        <Route path="/jobs" element={<JobsPage />} />
-        <Route
-          path="/saved"
-          element={
-            <ProtectedRoute authToastMessage="Please log in to view your saved jobs">
-              <SavedJobsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/applications"
-          element={
-            <ProtectedRoute authToastMessage="Please log in to view your applications">
-              <ApplicationsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/profile"
-          element={
-            <ProtectedRoute authToastMessage="Please log in to view your profile">
-              <ProfilePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/recruiter"
-          element={
-            <ProtectedRoute
-              allowedRoles={['recruiter']}
-              authToastMessage="Please log in as a Recruiter to access Recruiter Mode"
-            >
-              <RecruiterDashboardPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute
-              allowedRoles={['admin']}
-              authToastMessage="Admin access required"
-            >
-              <AdminDashboardPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/about" element={<AboutPage />} />
-        <Route path="/contact" element={<ContactPage />} />
-        <Route path="/privacy" element={<PrivacyPolicyPage />} />
-        <Route path="/terms" element={<TermsPage />} />
-        <Route path="/refund" element={<RefundPolicyPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <Routes>
+          <Route path="/" element={<HomePage />} />
+          <Route path="/jobs" element={<JobsPage />} />
+          <Route
+            path="/saved"
+            element={
+              <ProtectedRoute authToastMessage="Please log in to view your saved jobs">
+                <SavedJobsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/applications"
+            element={
+              <ProtectedRoute authToastMessage="Please log in to view your applications">
+                <ApplicationsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute authToastMessage="Please log in to view your profile">
+                <ProfilePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/recruiter"
+            element={
+              <ProtectedRoute
+                allowedRoles={['recruiter']}
+                authToastMessage="Please log in as a Recruiter to access Recruiter Mode"
+              >
+                <RecruiterDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <ProtectedRoute
+                allowedRoles={['admin']}
+                authToastMessage="Admin access required"
+              >
+                <AdminDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="/about" element={<AboutPage />} />
+          <Route path="/contact" element={<ContactPage />} />
+          <Route path="/privacy" element={<PrivacyPolicyPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/refund" element={<RefundPolicyPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </Suspense>
 
       {!isAuthPage && <Footer />}
       {!isAuthPage && <CompareDock />}

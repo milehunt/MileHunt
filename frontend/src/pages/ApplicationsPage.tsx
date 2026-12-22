@@ -9,6 +9,10 @@ export function ApplicationsPage() {
   const applications = useMileHuntStore((s) => s.applications);
   const withdrawApplication = useMileHuntStore((s) => s.withdrawApplication);
 
+  const visibleApplications = applications.filter((app) =>
+    jobs.some((j) => j.id === app.jobId)
+  );
+
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-8 pb-16 sm:px-8 animate-fade-up">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -30,7 +34,7 @@ export function ApplicationsPage() {
       </div>
 
       <div className="mt-6 space-y-4">
-        {applications.length === 0 ? (
+        {visibleApplications.length === 0 ? (
           <div className="mh-card rounded-3xl p-10 text-center">
             <h2 className="font-display text-lg font-bold text-[#0E2239]">
               No applications yet
@@ -47,7 +51,7 @@ export function ApplicationsPage() {
             </button>
           </div>
         ) : (
-          applications.map((app) => {
+          visibleApplications.map((app) => {
             const job = jobs.find((j) => j.id === app.jobId);
             if (!job) return null;
             return (
@@ -66,7 +70,7 @@ export function ApplicationsPage() {
                   </span>
                 </div>
 
-                <div className="mt-4 grid grid-cols-4 gap-2">
+                <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {STEPS.map((step, i) => (
                     <div key={step}>
                       <div

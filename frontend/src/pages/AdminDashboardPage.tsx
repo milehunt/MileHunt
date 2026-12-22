@@ -87,6 +87,7 @@ export function AdminDashboardPage() {
   const [adImageUrl, setAdImageUrl] = useState('');
   const [adLinkUrl, setAdLinkUrl] = useState('/jobs');
   const [adActive, setAdActive] = useState(true);
+  const [adFormError, setAdFormError] = useState<string | null>(null);
 
   // Platform Settings Local State
   const [bannerDraft, setBannerDraft] = useState(
@@ -141,7 +142,11 @@ export function AdminDashboardPage() {
 
   const handleSaveAd = (e: FormEvent) => {
     e.preventDefault();
-    if (!adTitle.trim()) return;
+    if (!adTitle.trim()) {
+      setAdFormError('Please enter a banner title.');
+      return;
+    }
+    setAdFormError(null);
     saveAdBanner({
       id: editingAdId ?? undefined,
       title: adTitle.trim(),
@@ -517,7 +522,17 @@ export function AdminDashboardPage() {
               </div>
 
               <div className="mt-5 space-y-3">
-                {filteredUsers.map((u) => (
+                {filteredUsers.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
+                    <p className="font-display text-sm font-bold text-[#0E2239]">
+                      No matching users found
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Try clearing your search or role/status filters.
+                    </p>
+                  </div>
+                ) : (
+                  filteredUsers.map((u) => (
                   <div
                     key={u.id}
                     className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:flex-row sm:items-center"
@@ -590,7 +605,8 @@ export function AdminDashboardPage() {
                       </button>
                     </div>
                   </div>
-                ))}
+                ))
+                )}
               </div>
             </div>
           )}
@@ -602,7 +618,17 @@ export function AdminDashboardPage() {
                 Reports &amp; Safety Queue ({reports.length})
               </h2>
               <div className="mt-5 space-y-3">
-                {reports.map((rep) => (
+                {reports.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
+                    <p className="font-display text-sm font-bold text-[#0E2239]">
+                      No reports in the queue
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      All reported jobs and user accounts have been handled.
+                    </p>
+                  </div>
+                ) : (
+                  reports.map((rep) => (
                   <div
                     key={rep.id}
                     className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:flex-row sm:items-center"
@@ -642,7 +668,8 @@ export function AdminDashboardPage() {
                       )}
                     </div>
                   </div>
-                ))}
+                ))
+                )}
               </div>
             </div>
           )}
@@ -732,6 +759,12 @@ export function AdminDashboardPage() {
                   <span>Active in JobsPage AdSidebar</span>
                 </label>
 
+                {adFormError && (
+                  <p className="text-xs font-medium text-rose-600">
+                    {adFormError}
+                  </p>
+                )}
+
                 <button
                   type="submit"
                   className="btn-orange font-nav inline-flex min-h-[42px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl px-5 py-2 text-xs font-semibold shadow-sm"
@@ -745,7 +778,17 @@ export function AdminDashboardPage() {
                 <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
                   Active &amp; Paused Ad Slots ({adBanners.length})
                 </h2>
-                {adBanners.map((ad) => (
+                {adBanners.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
+                    <p className="font-display text-sm font-bold text-[#0E2239]">
+                      No ad banners configured
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Use the form to add a sponsored banner slot.
+                    </p>
+                  </div>
+                ) : (
+                  adBanners.map((ad) => (
                   <div
                     key={ad.id}
                     className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:flex-row sm:items-center"
@@ -795,7 +838,8 @@ export function AdminDashboardPage() {
                       </button>
                     </div>
                   </div>
-                ))}
+                ))
+                )}
               </div>
             </div>
           )}

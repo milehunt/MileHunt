@@ -8,7 +8,10 @@ export function RecruiterDashboardPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
 
-  const jobsCount = useMileHuntStore((s) => s.jobs.length);
+  const jobsCount = useMileHuntStore(
+    (s) =>
+      s.jobs.filter((j) => (j.moderationStatus ?? 'Live') === 'Live').length
+  );
   const shortlistedCandidateIds = useMileHuntStore(
     (s) => s.shortlistedCandidateIds
   );
@@ -116,7 +119,24 @@ export function RecruiterDashboardPage() {
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3 lg:gap-5">
-        {filteredCandidates.map((c) => {
+        {filteredCandidates.length === 0 ? (
+          <div className="mh-card col-span-full rounded-3xl p-10 text-center">
+            <h3 className="font-display text-lg font-bold text-[#0E2239]">
+              No matching candidates found
+            </h3>
+            <p className="mt-1 text-sm text-slate-500">
+              Try a different skill, role, or city keyword.
+            </p>
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="btn-orange mt-4 cursor-pointer rounded-full px-6 py-2.5 text-sm font-semibold"
+            >
+              Clear Search
+            </button>
+          </div>
+        ) : (
+          filteredCandidates.map((c) => {
           const shortlisted = shortlistedCandidateIds.includes(c.id);
           return (
             <div
@@ -174,7 +194,8 @@ export function RecruiterDashboardPage() {
               </div>
             </div>
           );
-        })}
+        })
+        )}
       </div>
     </main>
   );

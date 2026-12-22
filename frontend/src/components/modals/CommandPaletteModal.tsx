@@ -12,11 +12,16 @@ import {
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 
 export function CommandPaletteModal() {
+  const open = useMileHuntStore((s) => s.commandPaletteOpen);
+  if (!open) return null;
+  return <CommandPaletteContent />;
+}
+
+function CommandPaletteContent() {
   const navigate = useNavigate();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
 
-  const open = useMileHuntStore((s) => s.commandPaletteOpen);
   const setOpen = useMileHuntStore((s) => s.setCommandPaletteOpen);
   const openToWork = useMileHuntStore((s) => s.openToWork);
   const jobs = useMileHuntStore((s) => s.jobs);
@@ -28,14 +33,9 @@ export function CommandPaletteModal() {
   const showToast = useMileHuntStore((s) => s.showToast);
 
   useEffect(() => {
-    if (open) {
-      setQuery('');
-      const t = setTimeout(() => inputRef.current?.focus(), 40);
-      return () => clearTimeout(t);
-    }
-  }, [open]);
-
-  if (!open) return null;
+    const t = setTimeout(() => inputRef.current?.focus(), 40);
+    return () => clearTimeout(t);
+  }, []);
 
   const q = query.trim().toLowerCase();
 
