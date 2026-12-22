@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import multer from 'multer';
 import { ZodError } from 'zod';
 
 export class AppError extends Error {
@@ -31,6 +32,25 @@ export function errorHandler(
         code: 'VALIDATION_ERROR',
         message: 'Validation failed',
         details: err.flatten().fieldErrors,
+      },
+    });
+    return;
+  }
+
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') {
+      res.status(400).json({
+        error: {
+          code: 'FILE_TOO_LARGE',
+          message: 'File size must not exceed 2 MB',
+        },
+      });
+      return;
+    }
+    res.status(400).json({
+      error: {
+        code: 'UPLOAD_ERROR',
+        message: err.message,
       },
     });
     return;

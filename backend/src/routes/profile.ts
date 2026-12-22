@@ -1,0 +1,391 @@
+import path from 'node:path';
+import { Router } from 'express';
+import multer from 'multer';
+import { z } from 'zod';
+import {
+  deleteUploadedFile,
+  detectImageType,
+  detectResumeType,
+  formatFileSize,
+  generateRandomFilename,
+  getPhotoMimeFromExt,
+  MAX_UPLOAD_BYTES,
+  PHOTOS_DIR,
+  RESUMES_DIR,
+  resolveSafeFilePath,
+  SAFE_PHOTO_FILENAME_RE,
+  sanitizeDownloadFilename,
+  saveUploadedFile,
+} from '../lib/fileValidation.js';
+import { prisma } from '../lib/prisma.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { AppError } from '../middleware/errorHandler.js';
+
+const optionalHttpUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .refine(
+    (val) => {
+      if (!val) return true;
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Link must be a valid http(s) URL' }
+  );
+
+const experienceItemSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  role: z.string().trim().min(1).max(120),
+  company: z.string().trim().min(1).max(120),
+  duration: z.string().trim().min(1).max(80),
+  summary: z.string().trim().max(1000).default(''),
+});
+
+const educationItemSchema = z.object({
+  id: z.string().trim().min(1).max(80),
+  degree: z.string().trim().min(1).max(120),
+  institution: z.string().trim().min(1).max(160),
+  year: z.string().trim().min(1).max(20),
+});
+
+const updateProfileSchema = z.object({
+  name: z.string().trim().min(2).max(100).optional(),
+  headline: z.string().trim().max(200).optional(),
+  bio: z.string().trim().max(2000).optional(),
+  location: z.string().trim().max(120).optional(),
+  phone: z.string().trim().max(40).optional(),
+  skills: z.array(z.string().trim().min(1).max(40)).max(50).optional(),
+  experience: z.array(experienceItemSchema).max(30).optional(),
+  education: z.array(educationItemSchema).max(20).optional(),
+  openToWork: z.boolean().optional(),
+  links: z
+    .object({
+      github: optionalHttpUrl.optional(),
+      linkedin: optionalHttpUrl.optional(),
+      portfolio: optionalHttpUrl.optional(),
+    })
+    .optional(),
+});
+
+const userIdParamSchema = z.object({
+  userId: z.string().trim().min(1, 'User ID is required').max(120),
+});
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: MAX_UPLOAD_BYTES,
+    files: 1,
+  },
+});
+
+function formatProfileResponse(
+  userName: string,
+  profile: {
+    headline: string;
+    bio: string;
+    location: string;
+    phone: string;
+    skills: string[];
+    experience: unknown;
+    education: unknown;
+    resumeName: string;
+    resumeSize: string;
+    resumeUrl: string;
+    photoUrl: string;
+    githubUrl: string;
+    linkedinUrl: string;
+    portfolioUrl: string;
+    openToWork: boolean;
+  } | null
+) {
+  return {
+    name: userName,
+    headline: profile?.headline ?? '',
+    bio: profile?.bio ?? '',
+    location: profile?.location ?? '',
+    phone: profile?.phone ?? '',
+    skills: profile?.skills ?? [],
+    experience: Array.isArray(profile?.experience) ? profile.experience : [],
+    education: Array.isArray(profile?.education) ? profile.education : [],
+    resumeName: profile?.resumeName ?? '',
+    resumeSize: profile?.resumeSize ?? '',
+    hasResume: Boolean(profile?.resumeUrl),
+    photoUrl: profile?.photoUrl
+      ? `/api/profile/photo/${profile.photoUrl}`
+      : '',
+    openToWork: profile?.openToWork ?? true,
+    links: {
+      github: profile?.githubUrl ?? '',
+      linkedin: profile?.linkedinUrl ?? '',
+      portfolio: profile?.portfolioUrl ?? '',
+    },
+  };
+}
+
+export function createProfileRouter() {
+  const router = Router();
+
+  // Serve uploaded photos safely (only random UUID filenames matching strict regex)
+  router.get('/photo/:filename', (req, res, next) => {
+    const rawFilename = req.params.filename;
+    const filename = typeof rawFilename === 'string' ? rawFilename : '';
+    if (!SAFE_PHOTO_FILENAME_RE.test(filename)) {
+      next(new AppError(404, 'FILE_NOT_FOUND', 'Photo not found'));
+      return;
+    }
+    const target = resolveSafeFilePath(PHOTOS_DIR, filename);
+    if (!target) {
+      next(new AppError(404, 'FILE_NOT_FOUND', 'Photo not found'));
+      return;
+    }
+    res.setHeader('Content-Type', getPhotoMimeFromExt(filename));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.sendFile(target, (err) => {
+      if (err) {
+        next(new AppError(404, 'FILE_NOT_FOUND', 'Photo not found'));
+      }
+    });
+  });
+
+  // View own profile only
+  router.get('/', requireAuth, async (req, res, next) => {
+    try {
+      const profile = await prisma.userProfile.findUnique({
+        where: { userId: req.user!.id },
+      });
+      res.json({ profile: formatProfileResponse(req.user!.name, profile) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Update own profile only (userId strictly from session)
+  const handleUpdateProfile = async (
+    req: Parameters<Parameters<typeof router.put>[1]>[0],
+    res: Parameters<Parameters<typeof router.put>[1]>[1],
+    next: Parameters<Parameters<typeof router.put>[1]>[2]
+  ) => {
+    try {
+      const data = updateProfileSchema.parse(req.body);
+      let userName = req.user!.name;
+
+      if (data.name !== undefined) {
+        const updatedUser = await prisma.user.update({
+          where: { id: req.user!.id },
+          data: { name: data.name },
+          select: { name: true },
+        });
+        userName = updatedUser.name;
+      }
+
+      const existing = await prisma.userProfile.findUnique({
+        where: { userId: req.user!.id },
+      });
+
+      const nextData = {
+        headline: data.headline ?? existing?.headline ?? '',
+        bio: data.bio ?? existing?.bio ?? '',
+        location: data.location ?? existing?.location ?? '',
+        phone: data.phone ?? existing?.phone ?? '',
+        skills: data.skills ?? existing?.skills ?? [],
+        experience: (data.experience ?? existing?.experience ?? []) as object,
+        education: (data.education ?? existing?.education ?? []) as object,
+        openToWork: data.openToWork ?? existing?.openToWork ?? true,
+        githubUrl: data.links?.github ?? existing?.githubUrl ?? '',
+        linkedinUrl: data.links?.linkedin ?? existing?.linkedinUrl ?? '',
+        portfolioUrl: data.links?.portfolio ?? existing?.portfolioUrl ?? '',
+      };
+
+      const profile = await prisma.userProfile.upsert({
+        where: { userId: req.user!.id },
+        update: nextData,
+        create: {
+          userId: req.user!.id,
+          ...nextData,
+        },
+      });
+
+      res.json({ profile: formatProfileResponse(userName, profile) });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  router.put('/', requireAuth, handleUpdateProfile);
+  router.patch('/', requireAuth, handleUpdateProfile);
+
+  // Upload profile photo (max 2 MB, real magic-byte check, random UUID filename)
+  router.post(
+    '/photo',
+    requireAuth,
+    upload.single('photo'),
+    async (req, res, next) => {
+      try {
+        if (!req.file) {
+          throw new AppError(400, 'FILE_REQUIRED', 'Photo file is required');
+        }
+        const detected = detectImageType(req.file.buffer);
+        if (!detected) {
+          throw new AppError(
+            400,
+            'INVALID_FILE_TYPE',
+            'Only valid JPEG, PNG, or WebP images are allowed'
+          );
+        }
+
+        const existing = await prisma.userProfile.findUnique({
+          where: { userId: req.user!.id },
+          select: { photoUrl: true },
+        });
+
+        const filename = generateRandomFilename(detected.ext);
+        await saveUploadedFile(PHOTOS_DIR, filename, req.file.buffer);
+
+        await prisma.userProfile.upsert({
+          where: { userId: req.user!.id },
+          update: { photoUrl: filename },
+          create: { userId: req.user!.id, photoUrl: filename },
+        });
+
+        if (existing?.photoUrl) {
+          await deleteUploadedFile(PHOTOS_DIR, existing.photoUrl);
+        }
+
+        res.status(201).json({
+          photoUrl: `/api/profile/photo/${filename}`,
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Upload resume (seeker only, max 2 MB, real magic-byte check, private storage)
+  router.post(
+    '/resume',
+    requireAuth,
+    requireRole('seeker'),
+    upload.single('resume'),
+    async (req, res, next) => {
+      try {
+        if (!req.file) {
+          throw new AppError(400, 'FILE_REQUIRED', 'Resume file is required');
+        }
+        const detected = detectResumeType(req.file.buffer);
+        if (!detected) {
+          throw new AppError(
+            400,
+            'INVALID_FILE_TYPE',
+            'Only valid PDF, DOC, or DOCX resumes are allowed'
+          );
+        }
+
+        const existing = await prisma.userProfile.findUnique({
+          where: { userId: req.user!.id },
+          select: { resumeUrl: true },
+        });
+
+        const storedFilename = generateRandomFilename(detected.ext);
+        const displayFilename = sanitizeDownloadFilename(
+          req.file.originalname,
+          detected.ext
+        );
+        const resumeSize = formatFileSize(req.file.size);
+
+        await saveUploadedFile(RESUMES_DIR, storedFilename, req.file.buffer);
+
+        await prisma.userProfile.upsert({
+          where: { userId: req.user!.id },
+          update: {
+            resumeUrl: storedFilename,
+            resumeName: displayFilename,
+            resumeSize,
+          },
+          create: {
+            userId: req.user!.id,
+            resumeUrl: storedFilename,
+            resumeName: displayFilename,
+            resumeSize,
+          },
+        });
+
+        if (existing?.resumeUrl) {
+          await deleteUploadedFile(RESUMES_DIR, existing.resumeUrl);
+        }
+
+        res.status(201).json({
+          resumeName: displayFilename,
+          resumeSize,
+          hasResume: true,
+        });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Download resume: owner OR recruiter who received an application from that seeker
+  router.get('/resumes/:userId', requireAuth, async (req, res, next) => {
+    try {
+      const { userId: targetUserId } = userIdParamSchema.parse(req.params);
+      const isOwner = req.user!.id === targetUserId;
+
+      let allowed = isOwner;
+      if (!allowed && req.user!.role === 'recruiter') {
+        const application = await prisma.application.findFirst({
+          where: {
+            userId: targetUserId,
+            job: { recruiterId: req.user!.id },
+          },
+          select: { id: true },
+        });
+        allowed = Boolean(application);
+      }
+
+      if (!allowed) {
+        throw new AppError(
+          403,
+          'FORBIDDEN',
+          'You do not have permission to access this resume'
+        );
+      }
+
+      const profile = await prisma.userProfile.findUnique({
+        where: { userId: targetUserId },
+        select: { resumeUrl: true, resumeName: true },
+      });
+
+      if (!profile?.resumeUrl) {
+        throw new AppError(404, 'FILE_NOT_FOUND', 'Resume not found');
+      }
+
+      const targetPath = resolveSafeFilePath(RESUMES_DIR, profile.resumeUrl);
+      if (!targetPath) {
+        throw new AppError(404, 'FILE_NOT_FOUND', 'Resume not found');
+      }
+
+      const ext = path.extname(profile.resumeUrl) || '.pdf';
+      const safeName = sanitizeDownloadFilename(profile.resumeName, ext);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="${safeName}"`
+      );
+      res.sendFile(targetPath, (err) => {
+        if (err) {
+          next(new AppError(404, 'FILE_NOT_FOUND', 'Resume not found'));
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  return router;
+}

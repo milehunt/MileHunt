@@ -1,0 +1,346 @@
+import type { Prisma } from '@prisma/client';
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma.js';
+import {
+  formatSalaryRange,
+  makeMonogram,
+  serializeJob,
+  workModeFromApi,
+} from '../lib/serializers.js';
+import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
+import { AppError } from '../middleware/errorHandler.js';
+
+const jobIdParamSchema = z.object({
+  id: z.coerce.number().int().positive('Job ID must be a positive integer'),
+});
+
+const listJobsQuerySchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  location: z.string().trim().max(100).optional(),
+  workMode: z.enum(['Remote', 'Hybrid', 'On-site']).optional(),
+  category: z.string().trim().max(80).optional(),
+  fresher: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => v === 'true'),
+  sort: z.enum(['newest', 'salary-desc', 'match-desc']).default('newest'),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(50).default(12),
+});
+
+const skillsInputSchema = z
+  .union([
+    z.array(z.string().trim().min(1).max(40)).max(20),
+    z.string().trim().max(300),
+  ])
+  .transform((val) => {
+    const raw = Array.isArray(val) ? val : val.split(',');
+    return raw.map((s) => s.trim()).filter(Boolean).slice(0, 20);
+  });
+
+const createJobSchema = z
+  .object({
+    title: z.string().trim().min(3, 'Title must be at least 3 characters').max(120),
+    company: z.string().trim().min(2, 'Company is required').max(120),
+    location: z.string().trim().min(2, 'Location is required').max(120),
+    workMode: z.enum(['Remote', 'Hybrid', 'On-site']),
+    minSalary: z.coerce.number().positive('minSalary must be positive').max(500),
+    maxSalary: z.coerce.number().positive('maxSalary must be positive').max(500),
+    experience: z.string().trim().min(1).max(40).default('1–3 yrs'),
+    category: z.string().trim().max(80).optional(),
+    skills: skillsInputSchema.default(['React', 'JavaScript']),
+    hiringGroup: z
+      .string()
+      .trim()
+      .min(2)
+      .max(100)
+      .default('Recruiter Direct Post'),
+    description: z
+      .string()
+      .trim()
+      .min(10, 'Description must be at least 10 characters')
+      .max(4000),
+  })
+  .refine((data) => data.maxSalary >= data.minSalary, {
+    message: 'maxSalary must be greater than or equal to minSalary',
+    path: ['maxSalary'],
+  });
+
+const updateJobSchema = z.object({
+  title: z.string().trim().min(3).max(120).optional(),
+  company: z.string().trim().min(2).max(120).optional(),
+  location: z.string().trim().min(2).max(120).optional(),
+  workMode: z.enum(['Remote', 'Hybrid', 'On-site']).optional(),
+  minSalary: z.coerce.number().positive().max(500).optional(),
+  maxSalary: z.coerce.number().positive().max(500).optional(),
+  experience: z.string().trim().min(1).max(40).optional(),
+  category: z.string().trim().max(80).nullable().optional(),
+  skills: skillsInputSchema.optional(),
+  hiringGroup: z.string().trim().min(2).max(100).optional(),
+  description: z.string().trim().min(10).max(4000).optional(),
+});
+
+export function createJobsRouter() {
+  const router = Router();
+
+  // Public list: only Live jobs, with search, filter, sort, pagination
+  router.get('/', async (req, res, next) => {
+    try {
+      const query = listJobsQuerySchema.parse(req.query);
+
+      const where: Prisma.JobWhereInput = {
+        moderationStatus: 'Live',
+      };
+
+      const andConditions: Prisma.JobWhereInput[] = [];
+
+      if (query.q) {
+        andConditions.push({
+          OR: [
+            { title: { contains: query.q, mode: 'insensitive' } },
+            { company: { contains: query.q, mode: 'insensitive' } },
+            { description: { contains: query.q, mode: 'insensitive' } },
+            { skills: { has: query.q } },
+          ],
+        });
+      }
+
+      if (query.location) {
+        andConditions.push({
+          OR: [
+            { location: { contains: query.location, mode: 'insensitive' } },
+            ...(query.location.toLowerCase().includes('remote')
+              ? [{ workMode: 'Remote' as const }]
+              : []),
+          ],
+        });
+      }
+
+      if (query.workMode) {
+        where.workMode = workModeFromApi(query.workMode);
+      }
+
+      if (query.category) {
+        where.category = { equals: query.category, mode: 'insensitive' };
+      }
+
+      if (query.fresher) {
+        where.experience = { contains: '0–1', mode: 'insensitive' };
+      }
+
+      if (andConditions.length > 0) {
+        where.AND = andConditions;
+      }
+
+      let orderBy: Prisma.JobOrderByWithRelationInput[];
+      if (query.sort === 'salary-desc') {
+        orderBy = [{ maxSalary: 'desc' }, { createdAt: 'desc' }];
+      } else if (query.sort === 'match-desc') {
+        orderBy = [{ match: 'desc' }, { createdAt: 'desc' }];
+      } else {
+        orderBy = [{ featured: 'desc' }, { createdAt: 'desc' }];
+      }
+
+      const skip = (query.page - 1) * query.limit;
+      const [jobs, total] = await Promise.all([
+        prisma.job.findMany({
+          where,
+          orderBy,
+          skip,
+          take: query.limit,
+        }),
+        prisma.job.count({ where }),
+      ]);
+
+      res.json({
+        items: jobs.map(serializeJob),
+        pagination: {
+          page: query.page,
+          limit: query.limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / query.limit)),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Public detail for Live jobs; owning recruiter or admin can inspect non-Live
+  router.get('/:id', optionalAuth, async (req, res, next) => {
+    try {
+      const { id } = jobIdParamSchema.parse(req.params);
+      const job = await prisma.job.findUnique({ where: { id } });
+
+      if (!job) {
+        throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
+      }
+
+      if (job.moderationStatus !== 'Live') {
+        const isOwner =
+          Boolean(req.user) &&
+          req.user!.role === 'recruiter' &&
+          job.recruiterId === req.user!.id;
+        const isAdmin = req.user?.role === 'admin';
+        if (!isOwner && !isAdmin) {
+          throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
+        }
+      }
+
+      res.json({ job: serializeJob(job) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Recruiter only: post a new job (recruiterId strictly from session)
+  router.post(
+    '/',
+    requireAuth,
+    requireRole('recruiter'),
+    async (req, res, next) => {
+      try {
+        const data = createJobSchema.parse(req.body);
+        const settings = await prisma.platformSetting.findUnique({
+          where: { id: 1 },
+          select: { autoApproveJobs: true },
+        });
+        const autoApprove = settings?.autoApproveJobs ?? true;
+
+        const job = await prisma.job.create({
+          data: {
+            title: data.title,
+            company: data.company,
+            monogram: makeMonogram(data.company),
+            location: data.location,
+            workMode: workModeFromApi(data.workMode),
+            salary: formatSalaryRange(data.minSalary, data.maxSalary),
+            minSalary: data.minSalary,
+            maxSalary: data.maxSalary,
+            experience: data.experience,
+            match: 95,
+            category: data.category || null,
+            skills: data.skills.length ? data.skills : ['React', 'JavaScript'],
+            postedAgo: 'Just now',
+            hiringGroup: data.hiringGroup,
+            description: data.description,
+            moderationStatus: autoApprove ? 'Live' : 'Pending',
+            featured: false,
+            recruiterId: req.user!.id,
+          },
+        });
+
+        res.status(201).json({ job: serializeJob(job) });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Recruiter owner only: edit a job
+  router.patch(
+    '/:id',
+    requireAuth,
+    requireRole('recruiter'),
+    async (req, res, next) => {
+      try {
+        const { id } = jobIdParamSchema.parse(req.params);
+        const data = updateJobSchema.parse(req.body);
+
+        const existing = await prisma.job.findUnique({ where: { id } });
+        if (!existing) {
+          throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
+        }
+        if (existing.recruiterId !== req.user!.id) {
+          throw new AppError(
+            403,
+            'FORBIDDEN',
+            'You can only edit jobs you posted'
+          );
+        }
+
+        const nextMin = data.minSalary ?? existing.minSalary;
+        const nextMax = data.maxSalary ?? existing.maxSalary;
+        if (nextMax < nextMin) {
+          throw new AppError(
+            400,
+            'VALIDATION_ERROR',
+            'maxSalary must be greater than or equal to minSalary'
+          );
+        }
+
+        const nextCompany = data.company ?? existing.company;
+        const updated = await prisma.job.update({
+          where: { id },
+          data: {
+            ...(data.title !== undefined ? { title: data.title } : {}),
+            ...(data.company !== undefined
+              ? { company: nextCompany, monogram: makeMonogram(nextCompany) }
+              : {}),
+            ...(data.location !== undefined ? { location: data.location } : {}),
+            ...(data.workMode !== undefined
+              ? { workMode: workModeFromApi(data.workMode) }
+              : {}),
+            ...(data.minSalary !== undefined || data.maxSalary !== undefined
+              ? {
+                  minSalary: nextMin,
+                  maxSalary: nextMax,
+                  salary: formatSalaryRange(nextMin, nextMax),
+                }
+              : {}),
+            ...(data.experience !== undefined
+              ? { experience: data.experience }
+              : {}),
+            ...(data.category !== undefined ? { category: data.category } : {}),
+            ...(data.skills !== undefined ? { skills: data.skills } : {}),
+            ...(data.hiringGroup !== undefined
+              ? { hiringGroup: data.hiringGroup }
+              : {}),
+            ...(data.description !== undefined
+              ? { description: data.description }
+              : {}),
+          },
+        });
+
+        res.json({ job: serializeJob(updated) });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  // Recruiter owner only: close a job (sets moderationStatus to Paused)
+  router.post(
+    '/:id/close',
+    requireAuth,
+    requireRole('recruiter'),
+    async (req, res, next) => {
+      try {
+        const { id } = jobIdParamSchema.parse(req.params);
+        const existing = await prisma.job.findUnique({ where: { id } });
+        if (!existing) {
+          throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
+        }
+        if (existing.recruiterId !== req.user!.id) {
+          throw new AppError(
+            403,
+            'FORBIDDEN',
+            'You can only close jobs you posted'
+          );
+        }
+
+        const closed = await prisma.job.update({
+          where: { id },
+          data: { moderationStatus: 'Paused' },
+        });
+
+        res.json({ job: serializeJob(closed) });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
+  return router;
+}

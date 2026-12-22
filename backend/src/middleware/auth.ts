@@ -68,6 +68,49 @@ export async function requireAuth(
   }
 }
 
+export async function optionalAuth(
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const env = getEnv();
+    const token = req.cookies?.[env.COOKIE_NAME];
+    if (!token || typeof token !== 'string') {
+      next();
+      return;
+    }
+    let payload;
+    try {
+      payload = verifySessionToken(token);
+    } catch {
+      next();
+      return;
+    }
+    const user = await prisma.user.findUnique({
+      where: { id: payload.sub },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        status: true,
+      },
+    });
+    if (user && user.status !== 'Suspended') {
+      req.user = {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+      };
+    }
+    next();
+  } catch {
+    next();
+  }
+}
+
 export function requireRole(...allowedRoles: UserRole[]) {
   return (req: Request, _res: Response, next: NextFunction): void => {
     if (!req.user) {
