@@ -1282,12 +1282,39 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
 
   deleteAdminUser: async (userId) => {
     try {
-      await api.delete(`/api/admin/users/${userId}`);
-      set((s) => ({
-        adminUsers: s.adminUsers.filter((u) => u.id !== userId),
-      }));
+      const res = await api.delete<{
+        deleted: boolean;
+        id: string;
+        deletedJobsCount?: number;
+      }>(`/api/admin/users/${userId}`);
+      set((s) => {
+        const removedJobIds = new Set(
+          [...s.adminJobs, ...s.jobs]
+            .filter((j) => j.recruiterId === userId)
+            .map((j) => j.id)
+        );
+        return {
+          adminUsers: s.adminUsers.filter((u) => u.id !== userId),
+          adminJobs: s.adminJobs.filter((j) => j.recruiterId !== userId),
+          jobs: s.jobs.filter((j) => j.recruiterId !== userId),
+          savedJobIds: s.savedJobIds.filter((id) => !removedJobIds.has(id)),
+          savedJobs: s.savedJobs.filter((j) => !removedJobIds.has(j.id)),
+          applications: s.applications.filter(
+            (a) => !removedJobIds.has(a.jobId)
+          ),
+          compareJobIds: s.compareJobIds.filter((id) => !removedJobIds.has(id)),
+          drawerJobId:
+            s.drawerJobId !== null && removedJobIds.has(s.drawerJobId)
+              ? null
+              : s.drawerJobId,
+        };
+      });
       void get().fetchLiveStats();
-      get().showToast('User removed');
+      get().showToast(
+        res.deletedJobsCount
+          ? `User and ${res.deletedJobsCount} posted job(s) removed`
+          : 'User removed'
+      );
     } catch (err) {
       get().showToast(getErrorMessage(err, 'Failed to delete user'), 'error');
     }

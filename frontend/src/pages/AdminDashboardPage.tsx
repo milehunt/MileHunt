@@ -742,7 +742,9 @@ export function AdminDashboardPage() {
                             onClick={() => {
                               if (
                                 window.confirm(
-                                  `Delete user "${u.name}" (${u.email})? This cannot be undone.`
+                                  u.role === 'recruiter'
+                                    ? `Delete recruiter "${u.name}" (${u.email})? All jobs posted by this recruiter (and their applications/saves) will also be permanently deleted.`
+                                    : `Delete user "${u.name}" (${u.email})? This cannot be undone.`
                                 )
                               ) {
                                 void deleteAdminUser(u.id);

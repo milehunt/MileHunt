@@ -384,7 +384,10 @@ export function createAdminRouter() {
         );
       }
 
-      await prisma.user.delete({ where: { id } });
+      const [deletedJobs] = await prisma.$transaction([
+        prisma.job.deleteMany({ where: { recruiterId: id } }),
+        prisma.user.delete({ where: { id } }),
+      ]);
       await Promise.all([
         deleteUploadedFile(PHOTOS_DIR, existing.profile?.photoUrl),
         deleteUploadedFile(RESUMES_DIR, existing.profile?.resumeUrl),
@@ -394,10 +397,10 @@ export function createAdminRouter() {
         'USER_DELETE',
         'User',
         id,
-        `Deleted user ${existing.email}`
+        `Deleted user ${existing.email}${deletedJobs.count > 0 ? ` and ${deletedJobs.count} posted job(s)` : ''}`
       );
 
-      res.json({ deleted: true, id });
+      res.json({ deleted: true, id, deletedJobsCount: deletedJobs.count });
     } catch (err) {
       next(err);
     }

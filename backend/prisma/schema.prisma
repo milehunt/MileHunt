@@ -142,7 +142,7 @@ model Job {
   moderationStatus JobModerationStatus @default(Live)
   featured         Boolean             @default(false)
   recruiterId      String?
-  recruiter        User?               @relation("RecruiterJobs", fields: [recruiterId], references: [id], onDelete: SetNull)
+  recruiter        User?               @relation("RecruiterJobs", fields: [recruiterId], references: [id], onDelete: Cascade)
   createdAt        DateTime            @default(now())
   updatedAt        DateTime            @updatedAt
 

@@ -377,6 +377,21 @@ vi.mock('../lib/prisma.js', () => ({
         db.jobs.delete(where.id);
         return row;
       }),
+      deleteMany: vi.fn(
+        async ({ where }: { where: { recruiterId?: string } }) => {
+          let count = 0;
+          for (const [id, job] of db.jobs.entries()) {
+            if (where.recruiterId && job.recruiterId === where.recruiterId) {
+              db.jobs.delete(id);
+              for (const [appKey, app] of db.applications.entries()) {
+                if (app.jobId === id) db.applications.delete(appKey);
+              }
+              count += 1;
+            }
+          }
+          return { count };
+        }
+      ),
     },
     application: {
       findMany: vi.fn(async ({ where }: { where: { jobId?: number; userId?: string } }) => {
@@ -907,5 +922,68 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
     expect(actions).toContain('AD_TOGGLE');
     expect(actions).toContain('AD_DELETE');
     expect(actions).toContain('SETTINGS_UPDATE');
+  });
+
+  it('deletes all jobs posted by a recruiter when an admin deletes that recruiter', async () => {
+    const app = createApp();
+    const { agent: admin } = await createAdminAgent(app);
+    const { agent: rec1, user: rec1User } = await registerAgent(
+      app,
+      'Rec One',
+      'rec-del-1@test.in',
+      'recruiter'
+    );
+    const { agent: rec2 } = await registerAgent(
+      app,
+      'Rec Two',
+      'rec-del-2@test.in',
+      'recruiter'
+    );
+    const { agent: seeker } = await registerAgent(
+      app,
+      'Seeker',
+      'seek-del@test.in',
+      'seeker'
+    );
+
+    const rec1Job = (
+      await rec1.post('/api/jobs').send({
+        title: 'Rec1 Posted Job',
+        company: 'GoneCo',
+        location: 'Mumbai',
+        workMode: 'Remote',
+        minSalary: 6,
+        maxSalary: 12,
+        description: 'This job should disappear when Rec1 is deleted.',
+      })
+    ).body.job;
+    const rec2Job = (
+      await rec2.post('/api/jobs').send({
+        title: 'Rec2 Safe Job',
+        company: 'StayCo',
+        location: 'Pune',
+        workMode: 'Hybrid',
+        minSalary: 8,
+        maxSalary: 14,
+        description: 'This job must remain intact.',
+      })
+    ).body.job;
+
+    await seeker.post(`/api/applications/${rec1Job.id}`);
+    expect(db.jobs.has(rec1Job.id)).toBe(true);
+    expect(db.applications.size).toBe(1);
+
+    const delRes = await admin.delete(`/api/admin/users/${rec1User.id}`);
+    expect(delRes.status).toBe(200);
+    expect(delRes.body).toEqual({
+      deleted: true,
+      id: rec1User.id,
+      deletedJobsCount: 1,
+    });
+
+    expect(db.users.has(rec1User.id)).toBe(false);
+    expect(db.jobs.has(rec1Job.id)).toBe(false);
+    expect(db.applications.size).toBe(0);
+    expect(db.jobs.has(rec2Job.id)).toBe(true);
   });
 });
