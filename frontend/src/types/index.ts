@@ -45,14 +45,14 @@ export interface EducationItem {
 }
 
 export interface RecruiterStats {
-  invitesSent: number;
   resumeDownloads: number;
   profileBookmarked: number;
+  profileShortlisted: number;
 }
 
 export interface RecruiterActivityItem {
   id: string;
-  type: 'invite' | 'bookmark' | 'resume';
+  type: 'resume' | 'bookmark' | 'shortlist';
   title: string;
   subtitle: string;
   date: string;

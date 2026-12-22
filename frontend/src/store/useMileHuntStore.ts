@@ -48,9 +48,9 @@ const EMPTY_PROFILE: UserProfile = {
   currentSalary: '',
   noticePeriod: '',
   recruiterStats: {
-    invitesSent: 0,
     resumeDownloads: 0,
     profileBookmarked: 0,
+    profileShortlisted: 0,
   },
   recruiterActivity: [],
   skills: [],

@@ -515,11 +515,38 @@ vi.mock('../lib/prisma.js', () => ({
       ),
     },
     application: {
-      findMany: vi.fn(async ({ where }: { where: { userId: string } }) => {
-        return Array.from(state.applications.values())
-          .filter((a) => a.userId === where.userId)
-          .map((a) => ({ ...a, job: { ...state.jobs.get(a.jobId)! } }));
-      }),
+      count: vi.fn(
+        async ({
+          where,
+        }: {
+          where: { userId?: string; status?: { in?: string[] } };
+        }) => {
+          return Array.from(state.applications.values()).filter((a) => {
+            if (where.userId && a.userId !== where.userId) return false;
+            if (where.status?.in && !where.status.in.includes(a.status)) {
+              return false;
+            }
+            return true;
+          }).length;
+        }
+      ),
+      findMany: vi.fn(
+        async ({
+          where,
+        }: {
+          where: { userId: string; status?: { in?: string[] } };
+        }) => {
+          return Array.from(state.applications.values())
+            .filter((a) => {
+              if (a.userId !== where.userId) return false;
+              if (where.status?.in && !where.status.in.includes(a.status)) {
+                return false;
+              }
+              return true;
+            })
+            .map((a) => ({ ...a, job: { ...state.jobs.get(a.jobId)! } }));
+        }
+      ),
       findUnique: vi.fn(
         async ({
           where,
@@ -853,9 +880,9 @@ describe('Phase 3 - Jobs, Saved Jobs, Applications, Profile & Uploads', () => {
     expect(upd.body.profile.currentRole).toBe('Full Stack Developer');
     expect(upd.body.profile.preferredLocations).toEqual(['Mumbai', 'Remote']);
     expect(upd.body.profile.recruiterStats).toEqual({
-      invitesSent: 0,
       resumeDownloads: 0,
       profileBookmarked: 0,
+      profileShortlisted: 0,
     });
 
     // Seeker 2's profile is untouched

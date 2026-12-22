@@ -14,6 +14,7 @@ import {
   Briefcase,
   Calendar,
   Camera,
+  CheckCircle2,
   Crown,
   Download,
   ExternalLink,
@@ -172,14 +173,14 @@ export function ProfilePage() {
     'Add a short summary about your experience and career goals.';
 
   const recruiterStats = profile.recruiterStats ?? {
-    invitesSent: 0,
     resumeDownloads: 0,
     profileBookmarked: 0,
+    profileShortlisted: 0,
   };
   const totalRecruiterActions =
-    recruiterStats.invitesSent +
     recruiterStats.resumeDownloads +
-    recruiterStats.profileBookmarked;
+    recruiterStats.profileBookmarked +
+    recruiterStats.profileShortlisted;
   const recruiterActivity = profile.recruiterActivity ?? [];
 
   const completionScore = useMemo(() => {
@@ -646,9 +647,9 @@ export function ProfilePage() {
                 Recruiter actions
               </p>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                {recruiterStats.invitesSent} Invites sent,{' '}
                 {recruiterStats.resumeDownloads} Resume downloaded,{' '}
-                {recruiterStats.profileBookmarked} Profile bookmarked
+                {recruiterStats.profileBookmarked} Profile bookmarked,{' '}
+                {recruiterStats.profileShortlisted} Profile shortlisted
               </p>
               <button
                 type="button"
@@ -1235,18 +1236,10 @@ export function ProfilePage() {
           <div className="grid grid-cols-3 gap-2.5">
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center dark:border-[#262e3d] dark:bg-[#0f141c]">
               <p className="font-display text-xl font-extrabold text-[#0E2239] dark:text-white">
-                {recruiterStats.invitesSent}
-              </p>
-              <p className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                Invites sent
-              </p>
-            </div>
-            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center dark:border-[#262e3d] dark:bg-[#0f141c]">
-              <p className="font-display text-xl font-extrabold text-[#0E2239] dark:text-white">
                 {recruiterStats.resumeDownloads}
               </p>
               <p className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                Resume downloads
+                Resume downloaded
               </p>
             </div>
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center dark:border-[#262e3d] dark:bg-[#0f141c]">
@@ -1254,7 +1247,15 @@ export function ProfilePage() {
                 {recruiterStats.profileBookmarked}
               </p>
               <p className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                Bookmarked
+                Profile bookmarked
+              </p>
+            </div>
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center dark:border-[#262e3d] dark:bg-[#0f141c]">
+              <p className="font-display text-xl font-extrabold text-[#0E2239] dark:text-white">
+                {recruiterStats.profileShortlisted}
+              </p>
+              <p className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                Profile shortlisted
               </p>
             </div>
           </div>
@@ -1277,11 +1278,19 @@ export function ProfilePage() {
                   className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-[#262e3d] dark:bg-[#0f141c]"
                 >
                   <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
+                        item.type === 'shortlist'
+                          ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300'
+                          : 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
+                      }`}
+                    >
                       {item.type === 'bookmark' ? (
                         <Bookmark className="h-4 w-4" />
+                      ) : item.type === 'shortlist' ? (
+                        <CheckCircle2 className="h-4 w-4" />
                       ) : (
-                        <MessageCircle className="h-4 w-4" />
+                        <FileText className="h-4 w-4" />
                       )}
                     </span>
                     <div className="min-w-0">

@@ -99,9 +99,11 @@ const upload = multer({
   },
 });
 
+const SHORTLISTED_STATUSES = ['Shortlisted', 'Interview Scheduled', 'Hired'];
+
 interface RecruiterActivityItem {
   id: string;
-  type: 'invite' | 'bookmark' | 'resume';
+  type: 'resume' | 'bookmark' | 'shortlist';
   title: string;
   subtitle: string;
   date: string;
@@ -109,9 +111,9 @@ interface RecruiterActivityItem {
 
 interface RecruiterPerformance {
   recruiterStats: {
-    invitesSent: number;
     resumeDownloads: number;
     profileBookmarked: number;
+    profileShortlisted: number;
   };
   recruiterActivity: RecruiterActivityItem[];
 }
@@ -128,7 +130,7 @@ async function loadRecruiterPerformance(
   userId: string,
   resumeDownloads: number
 ): Promise<RecruiterPerformance> {
-  const [bookmarksCount, bookmarks, recruiterMsgCount, recruiterMessages] =
+  const [bookmarksCount, bookmarks, shortlistedCount, shortlistedApps] =
     await Promise.all([
       prisma.recruiterShortlist.count({ where: { candidateId: userId } }),
       prisma.recruiterShortlist.findMany({
@@ -141,34 +143,35 @@ async function loadRecruiterPerformance(
           recruiter: { select: { name: true, city: true } },
         },
       }),
-      prisma.message.count({
+      prisma.application.count({
         where: {
-          recipientId: userId,
-          sender: { role: 'recruiter' },
+          userId,
+          status: { in: SHORTLISTED_STATUSES },
         },
       }),
-      prisma.message.findMany({
+      prisma.application.findMany({
         where: {
-          recipientId: userId,
-          sender: { role: 'recruiter' },
+          userId,
+          status: { in: SHORTLISTED_STATUSES },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { updatedAt: 'desc' },
         take: 10,
         select: {
           id: true,
-          createdAt: true,
-          sender: { select: { name: true, city: true } },
+          status: true,
+          updatedAt: true,
+          job: { select: { title: true, company: true } },
         },
       }),
     ]);
 
   const recruiterActivity: RecruiterActivityItem[] = [
-    ...recruiterMessages.map((m) => ({
-      id: `msg-${m.id}`,
-      type: 'invite' as const,
-      title: `Message from ${m.sender.name}`,
-      subtitle: m.sender.city || 'Recruiter',
-      date: formatShortDate(m.createdAt),
+    ...shortlistedApps.map((app) => ({
+      id: `sl-${app.id}`,
+      type: 'shortlist' as const,
+      title: `${app.status} for ${app.job.title}`,
+      subtitle: app.job.company || 'MileHunt Employer',
+      date: formatShortDate(app.updatedAt),
     })),
     ...bookmarks.map((b) => ({
       id: `bm-${b.id}`,
@@ -181,9 +184,9 @@ async function loadRecruiterPerformance(
 
   return {
     recruiterStats: {
-      invitesSent: recruiterMsgCount,
       resumeDownloads,
       profileBookmarked: bookmarksCount,
+      profileShortlisted: shortlistedCount,
     },
     recruiterActivity,
   };
@@ -242,9 +245,9 @@ function formatProfileResponse(
     currentSalary: profile?.currentSalary ?? '',
     noticePeriod: profile?.noticePeriod ?? '',
     recruiterStats: performance?.recruiterStats ?? {
-      invitesSent: 0,
       resumeDownloads: profile?.resumeDownloads ?? 0,
       profileBookmarked: 0,
+      profileShortlisted: 0,
     },
     recruiterActivity: performance?.recruiterActivity ?? [],
     skills: profile?.skills ?? [],
