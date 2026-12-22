@@ -469,33 +469,7 @@ export function MobileBottomNav() {
             <span className={labelClass(isApplyActive)}>Apply</span>
           </button>
 
-          {/* 3. Alerts (Notification Bell) */}
-          <button
-            type="button"
-            onClick={toggleNotifications}
-            aria-label={
-              unreadCount > 0
-                ? `Alerts (${unreadCount} unread)`
-                : 'Alerts'
-            }
-            aria-expanded={isNotificationsOpen}
-            className={baseTabClass}
-          >
-            <span className="relative flex h-6 w-6 items-center justify-center">
-              <Bell
-                className={iconClass(isNotificationsOpen)}
-                strokeWidth={isNotificationsOpen ? 2.4 : 1.9}
-              />
-              {unreadCount > 0 && (
-                <span className="absolute -top-1 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F25C19] px-1 text-[9px] leading-none font-bold text-white ring-2 ring-white dark:ring-[#161b26]">
-                  {unreadCount > 9 ? '9+' : unreadCount}
-                </span>
-              )}
-            </span>
-            <span className={labelClass(isNotificationsOpen)}>Alerts</span>
-          </button>
-
-          {/* 4. Profile */}
+          {/* 3. Profile (middle tab) */}
           <button
             type="button"
             onClick={handleProfile}
@@ -530,6 +504,32 @@ export function MobileBottomNav() {
               />
             )}
             <span className={labelClass(isProfileActive)}>Profile</span>
+          </button>
+
+          {/* 4. Alerts (Notification Bell) */}
+          <button
+            type="button"
+            onClick={toggleNotifications}
+            aria-label={
+              unreadCount > 0
+                ? `Alerts (${unreadCount} unread)`
+                : 'Alerts'
+            }
+            aria-expanded={isNotificationsOpen}
+            className={baseTabClass}
+          >
+            <span className="relative flex h-6 w-6 items-center justify-center">
+              <Bell
+                className={iconClass(isNotificationsOpen)}
+                strokeWidth={isNotificationsOpen ? 2.4 : 1.9}
+              />
+              {unreadCount > 0 && (
+                <span className="absolute -top-1 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F25C19] px-1 text-[9px] leading-none font-bold text-white ring-2 ring-white dark:ring-[#161b26]">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </span>
+            <span className={labelClass(isNotificationsOpen)}>Alerts</span>
           </button>
 
           {/* 5. Menu */}
