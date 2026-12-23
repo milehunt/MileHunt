@@ -39,6 +39,8 @@ import { MemberProfileModal } from '../components/modals/MemberProfileModal';
 import { ImageLightbox } from '../components/common/ImageLightbox';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { ProfileEditModal } from '../components/profile/ProfileEditModal';
+import { INDIA_CITIES } from '../constants/indiaCities';
+import { INDIA_STATES } from '../constants/indiaStates';
 import { resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type { EducationItem, ExperienceItem } from '../types';
@@ -160,7 +162,8 @@ export function ProfilePage() {
   });
   const [basicDraft, setBasicDraft] = useState({
     totalExperience: '',
-    location: '',
+    city: '',
+    state: '',
     currentSalary: '',
     noticePeriod: '',
     phone: '',
@@ -289,9 +292,17 @@ export function ProfilePage() {
   };
 
   const openBasicModal = () => {
+    const locationParts = (profile.location || '').split(',').map((part) => part.trim()).filter(Boolean);
+    const matchingState = INDIA_STATES.find((state) =>
+      locationParts.some((part) => part.toLowerCase() === state.toLowerCase())
+    ) || '';
+    const stateIndex = matchingState
+      ? locationParts.findIndex((part) => part.toLowerCase() === matchingState.toLowerCase())
+      : -1;
     setBasicDraft({
       totalExperience: profile.totalExperience || '',
-      location: profile.location || '',
+      city: stateIndex >= 0 ? locationParts.slice(0, stateIndex).join(', ') : (locationParts[0] || ''),
+      state: matchingState,
       currentSalary: profile.currentSalary || '',
       noticePeriod: profile.noticePeriod || '',
       phone: profile.phone || '',
@@ -562,7 +573,7 @@ export function ProfilePage() {
     void saveSection(
       {
         totalExperience: basicDraft.totalExperience.trim(),
-        location: basicDraft.location.trim(),
+        location: [basicDraft.city.trim(), basicDraft.state].filter(Boolean).join(', '),
         currentSalary: basicDraft.currentSalary.trim(),
         noticePeriod: basicDraft.noticePeriod.trim(),
         phone: basicDraft.phone.trim(),
@@ -1782,21 +1793,33 @@ export function ProfilePage() {
             />
           </div>
           <div>
-            <label htmlFor="basic-city" className={LABEL_CLASS}>
-              Current city / location
-            </label>
-            <input
-              id="basic-city"
-              type="text"
-              value={basicDraft.location}
-              onChange={(e) =>
-                setBasicDraft((p) => ({ ...p, location: e.target.value }))
-              }
-              placeholder="e.g., Mumbai, Maharashtra"
+            <label htmlFor="basic-state" className={LABEL_CLASS}>State / Union Territory</label>
+            <select
+              id="basic-state"
+              value={basicDraft.state}
+              onChange={(e) => setBasicDraft((p) => ({ ...p, state: e.target.value, city: '' }))}
               className={INPUT_CLASS}
-            />
+            >
+              <option value="">Select state / UT</option>
+              {INDIA_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="basic-city" className={LABEL_CLASS}>Current city</label>
+            <select
+              id="basic-city"
+              value={basicDraft.city}
+              onChange={(e) => setBasicDraft((p) => ({ ...p, city: e.target.value }))}
+              className={INPUT_CLASS}
+              disabled={!basicDraft.state}
+            >
+              <option value="">{basicDraft.state ? 'Select city' : 'Select state first'}</option>
+              {(INDIA_CITIES[basicDraft.state as keyof typeof INDIA_CITIES] ?? []).map((city) => (
+                <option key={city} value={city}>{city}</option>
+              ))}
+            </select>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Add the state after the city (for example, Mumbai, Maharashtra) to update the India map.
+              Choose both to update your profile and the India map.
             </p>
           </div>
           <div>
