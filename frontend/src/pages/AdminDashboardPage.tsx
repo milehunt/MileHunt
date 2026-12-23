@@ -73,6 +73,12 @@ export function AdminDashboardPage() {
     'all' | 'seeker' | 'recruiter' | 'admin'
   >('all');
   const [userStatusFilter, setUserStatusFilter] = useState<'all' | 'Active' | 'Suspended'>('all');
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    name: string;
+    email: string;
+    role: string;
+  } | null>(null);
 
   const currentUser = useMileHuntStore((s) => s.user);
   const jobs = useMileHuntStore((s) => s.adminJobs);
@@ -788,17 +794,7 @@ export function AdminDashboardPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  u.role === 'recruiter'
-                                    ? `Delete recruiter "${u.name}" (${u.email})? All jobs posted by this recruiter (and their applications/saves) will also be permanently deleted.`
-                                    : `Delete user "${u.name}" (${u.email})? This cannot be undone.`
-                                )
-                              ) {
-                                void deleteAdminUser(u.id);
-                              }
-                            }}
+                            onClick={() => setDeleteTarget({ id: u.id, name: u.name, email: u.email, role: u.role })}
                             aria-label={`Delete ${u.name}`}
                             className="inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-xl border border-rose-200 bg-white px-2.5 text-rose-600 hover:bg-rose-50"
                           >
@@ -1297,6 +1293,28 @@ export function AdminDashboardPage() {
           void fetchAdminData();
         }}
       />
+
+      {deleteTarget && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-[#0E2239]/55 px-4 py-6 backdrop-blur-sm"
+          onMouseDown={(event) => { if (event.target === event.currentTarget) setDeleteTarget(null); }}
+        >
+          <section role="dialog" aria-modal="true" aria-labelledby="delete-user-title" className="w-full max-w-md overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white shadow-2xl">
+            <div className="flex items-start gap-3 border-b border-[#E2E8F0] p-5 sm:p-6">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-50 text-rose-600"><AlertTriangle className="h-5 w-5" /></span>
+              <div className="min-w-0 flex-1"><h2 id="delete-user-title" className="font-display text-lg font-extrabold text-[#0E2239]">Delete this {deleteTarget.role === 'recruiter' ? 'recruiter' : 'user'}?</h2><p className="mt-1 break-words text-sm text-slate-600">{deleteTarget.name} · {deleteTarget.email}</p></div>
+              <button type="button" aria-label="Cancel deletion" onClick={() => setDeleteTarget(null)} className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#F8FAFC] text-slate-500 hover:bg-slate-100"><X className="h-4 w-4" /></button>
+            </div>
+            <div className="p-5 sm:p-6">
+              <p className="text-sm leading-relaxed text-slate-600">{deleteTarget.role === 'recruiter' ? 'All jobs posted by this recruiter, along with their applications and saves, will also be permanently deleted.' : 'This account and its associated data will be permanently deleted.'} This action cannot be undone.</p>
+              <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                <button type="button" onClick={() => setDeleteTarget(null)} className="min-h-[42px] cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-sm font-semibold text-[#0E2239] hover:bg-[#F8FAFC]">Cancel</button>
+                <button type="button" onClick={() => { const target = deleteTarget; setDeleteTarget(null); void deleteAdminUser(target.id); }} className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white hover:bg-rose-700"><Trash2 className="h-4 w-4" />Delete permanently</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
