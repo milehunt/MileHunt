@@ -35,14 +35,7 @@ export function HomePage() {
           <h1 className="font-display text-3xl leading-[1.08] font-extrabold tracking-tight text-[#0E2239] sm:text-5xl md:text-6xl">
             A NEW CHAPTER IN CAREER HUNTING
           </h1>
-          <div className="mt-2.5 flex items-center justify-center gap-3 sm:mt-3">
-            <span className="h-1 w-10 rounded-full bg-[#F25C19]" />
-            <span className="font-display text-2xl font-black tracking-wide text-[#F25C19] sm:text-4xl">
-              MILEHUNT
-            </span>
-            <span className="h-1 w-10 rounded-full bg-[#F25C19]" />
-          </div>
-          <p className="mx-auto mt-2.5 max-w-xl text-sm font-medium text-slate-600 sm:mt-3 sm:text-base">
+          <p className="mx-auto mt-3 max-w-xl text-base font-medium text-slate-600 sm:mt-4 sm:text-lg">
             Connect • Apply • Thrive
           </p>
         </div>
