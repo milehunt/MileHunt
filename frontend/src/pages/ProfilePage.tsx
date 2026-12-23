@@ -107,6 +107,13 @@ export function ProfilePage() {
   const [deletingResumeId, setDeletingResumeId] = useState<string | null>(null);
   const [draggingResume, setDraggingResume] = useState(false);
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
+  const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (photoPreviewUrl) URL.revokeObjectURL(photoPreviewUrl);
+    };
+  }, [photoPreviewUrl]);
 
   // Modal form drafts
   const [heroDraft, setHeroDraft] = useState({
@@ -178,7 +185,7 @@ export function ProfilePage() {
   );
 
   const displayName = profile.name || user?.name || 'Your Profile';
-  const resolvedPhoto = profile.photoUrl ? resolveApiUrl(profile.photoUrl) : '';
+  const resolvedPhoto = photoPreviewUrl || (profile.photoUrl ? resolveApiUrl(profile.photoUrl) : '');
   const showPhoto = Boolean(resolvedPhoto && failedPhotoUrl !== resolvedPhoto);
 
   const roleCompanyLine = useMemo(() => {
@@ -315,11 +322,15 @@ export function ProfilePage() {
       showToast('Profile photo must be under 2 MB.', 'error');
       return;
     }
+    const previewUrl = URL.createObjectURL(file);
+    setPhotoPreviewUrl(previewUrl);
+    setFailedPhotoUrl(null);
     setUploadingPhoto(true);
     try {
       await uploadPhoto(file);
       setFailedPhotoUrl(null);
     } catch (err) {
+      setPhotoPreviewUrl(null);
       showToast(
         err instanceof Error ? err.message : 'Failed to upload photo.',
         'error'
