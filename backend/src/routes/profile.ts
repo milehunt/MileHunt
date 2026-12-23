@@ -549,6 +549,7 @@ export function createProfileRouter() {
               storedName: storedFilename,
               displayName: displayFilename,
               fileSize: resumeSize,
+              fileData: new Uint8Array(req.file.buffer),
             },
           });
           await prisma.userProfile.upsert({
@@ -761,15 +762,18 @@ export function createProfileRouter() {
       let storedFilename = '';
       let displayFilename = '';
 
+      let dbFileData: Buffer | null = null;
       if (resumeId && resumeId !== 'primary') {
         const row = await prisma.userResume.findFirst({
           where: { id: resumeId, userId: targetUserId },
+          select: { storedName: true, displayName: true, fileData: true },
         });
         if (!row) {
           throw new AppError(404, 'FILE_NOT_FOUND', 'Resume not found');
         }
         storedFilename = row.storedName;
         displayFilename = row.displayName;
+        dbFileData = row.fileData ? Buffer.from(row.fileData) : null;
       } else {
         const profile = await prisma.userProfile.findUnique({
           where: { userId: targetUserId },
@@ -780,11 +784,6 @@ export function createProfileRouter() {
         }
         storedFilename = profile.resumeUrl;
         displayFilename = profile.resumeName;
-      }
-
-      const targetPath = resolveSafeFilePath(RESUMES_DIR, storedFilename);
-      if (!targetPath) {
-        throw new AppError(404, 'FILE_NOT_FOUND', 'Resume not found');
       }
 
       if (!isOwner && req.user!.role === 'recruiter') {
@@ -804,6 +803,24 @@ export function createProfileRouter() {
         'Content-Disposition',
         `attachment; filename="${safeName}"`
       );
+      if (dbFileData && dbFileData.length > 0) {
+        const mime =
+          ext.toLowerCase() === '.pdf'
+            ? 'application/pdf'
+            : ext.toLowerCase() === '.docx'
+              ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+              : ext.toLowerCase() === '.doc'
+                ? 'application/msword'
+                : 'application/octet-stream';
+        res.setHeader('Content-Type', mime);
+        res.send(dbFileData);
+        return;
+      }
+
+      const targetPath = resolveSafeFilePath(RESUMES_DIR, storedFilename);
+      if (!targetPath) {
+        throw new AppError(404, 'FILE_NOT_FOUND', 'Resume not found');
+      }
       res.sendFile(targetPath, (err) => {
         if (err && !res.headersSent) {
           next(new AppError(404, 'FILE_NOT_FOUND', 'Resume not found'));

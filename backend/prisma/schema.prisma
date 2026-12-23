@@ -170,6 +170,7 @@ model UserResume {
   storedName  String   @unique
   displayName String
   fileSize    String
+  fileData    Bytes?
   createdAt   DateTime @default(now())
 
   @@index([userId, createdAt])

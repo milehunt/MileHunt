@@ -285,7 +285,11 @@ interface MileHuntState {
   fetchJobs: (params?: { page?: number; limit?: number }) => Promise<void>;
   fetchSavedJobs: () => Promise<void>;
   fetchApplications: () => Promise<void>;
-  applyToJob: (jobId: number, coords?: { x: number; y: number }) => Promise<boolean>;
+  applyToJob: (
+    jobId: number,
+    coords?: { x: number; y: number },
+    resumeId?: string
+  ) => Promise<boolean>;
   withdrawApplication: (jobId: number) => Promise<void>;
   toggleSaveJob: (jobId: number) => Promise<void>;
   reportJob: (jobId: number, reason: string) => Promise<void>;
@@ -1101,14 +1105,15 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     }
   },
 
-  applyToJob: async (jobId, coords) => {
+  applyToJob: async (jobId, coords, resumeId) => {
     if (get().user?.role !== 'seeker') {
       get().showToast('Only job seeker accounts can apply for jobs.', 'error');
       return false;
     }
     try {
       const { application } = await api.post<{ application: ApplicationItem }>(
-        `/api/applications/${jobId}`
+        `/api/applications/${jobId}`,
+        resumeId ? { resumeId } : undefined
       );
       const job =
         get().jobs.find((j) => j.id === jobId) ??

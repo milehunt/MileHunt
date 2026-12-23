@@ -139,18 +139,32 @@ function buildHrApplicationEmailHtml(params: {
 </html>`;
 }
 
+const applyBodySchema = z
+  .object({
+    resumeId: z.string().trim().max(120).optional(),
+  })
+  .optional();
+
 async function loadApplicantResumeAttachment(
-  userId: string
+  userId: string,
+  preferredResumeId?: string
 ): Promise<EmailAttachment | null> {
   try {
-    const latestResume = await prisma.userResume.findFirst({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      select: { storedName: true, displayName: true },
-    });
+    const resumeRow =
+      preferredResumeId && preferredResumeId !== 'primary'
+        ? await prisma.userResume.findFirst({
+            where: { id: preferredResumeId, userId },
+            select: { storedName: true, displayName: true, fileData: true },
+          })
+        : await prisma.userResume.findFirst({
+            where: { userId },
+            orderBy: { createdAt: 'desc' },
+            select: { storedName: true, displayName: true, fileData: true },
+          });
 
-    let storedName = latestResume?.storedName ?? '';
-    let displayName = latestResume?.displayName ?? '';
+    let storedName = resumeRow?.storedName ?? '';
+    let displayName = resumeRow?.displayName ?? '';
+    const dbBytes = resumeRow?.fileData ? Buffer.from(resumeRow.fileData) : null;
 
     if (!storedName) {
       const profile = await prisma.userProfile.findUnique({
@@ -161,14 +175,9 @@ async function loadApplicantResumeAttachment(
       displayName = profile?.resumeName || storedName;
     }
 
-    if (!storedName) return null;
+    if (!storedName && (!dbBytes || dbBytes.length === 0)) return null;
 
-    const safeName = path.basename(storedName);
-    const fullPath = path.resolve(RESUMES_DIR, safeName);
-    if (!fullPath.startsWith(path.resolve(RESUMES_DIR))) return null;
-
-    const fileBuffer = await fs.readFile(fullPath);
-    const ext = path.extname(safeName).toLowerCase();
+    const ext = path.extname(storedName || displayName).toLowerCase();
     const contentType =
       ext === '.pdf'
         ? 'application/pdf'
@@ -178,6 +187,20 @@ async function loadApplicantResumeAttachment(
             ? 'application/msword'
             : 'application/octet-stream';
 
+    // Prefer PostgreSQL bytes (survives Render redeploys / ephemeral disk wipes)
+    if (dbBytes && dbBytes.length > 0) {
+      return {
+        filename: displayName || storedName || 'resume.pdf',
+        content: dbBytes.toString('base64'),
+        contentType,
+      };
+    }
+
+    const safeName = path.basename(storedName);
+    const fullPath = path.resolve(RESUMES_DIR, safeName);
+    if (!fullPath.startsWith(path.resolve(RESUMES_DIR))) return null;
+
+    const fileBuffer = await fs.readFile(fullPath);
     return {
       filename: displayName || safeName,
       content: fileBuffer.toString('base64'),
@@ -228,6 +251,8 @@ export function createApplicationsRouter() {
   router.post('/:jobId', async (req, res, next) => {
     try {
       const { jobId } = jobIdParamSchema.parse(req.params);
+      const bodyParsed = applyBodySchema.parse(req.body);
+      const selectedResumeId = bodyParsed?.resumeId;
       const job = await prisma.job.findUnique({
         where: { id: jobId },
         select: {
@@ -328,7 +353,10 @@ export function createApplicationsRouter() {
             job.id
           );
           const jobUrl = `https://milehunt.in/jobs/${cleanSlug}`;
-          const attachment = await loadApplicantResumeAttachment(req.user!.id);
+          const attachment = await loadApplicantResumeAttachment(
+            req.user!.id,
+            selectedResumeId
+          );
 
           const emailBody = [
             'Hi HR Team,',

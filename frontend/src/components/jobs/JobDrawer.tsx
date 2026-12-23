@@ -11,6 +11,7 @@ import {
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { Job } from '../../types';
 import { computeMonthlyInHand } from '../../utils/salary';
+import { ApplyCvModal } from './ApplyCvModal';
 
 export function JobDrawer() {
   const drawerJobId = useMileHuntStore((s) => s.drawerJobId);
@@ -35,8 +36,12 @@ function JobDrawerContent({ job }: { job: Job }) {
   const applications = useMileHuntStore((s) => s.applications);
   const closeJobDrawer = useMileHuntStore((s) => s.closeJobDrawer);
   const toggleSaveJob = useMileHuntStore((s) => s.toggleSaveJob);
-  const applyToJob = useMileHuntStore((s) => s.applyToJob);
   const showToast = useMileHuntStore((s) => s.showToast);
+
+  const [applyModalOpen, setApplyModalOpen] = useState(false);
+  const [applyCoords, setApplyCoords] = useState<
+    { x: number; y: number } | undefined
+  >(undefined);
 
   const [estimatedLpa, setEstimatedLpa] = useState<number>(() =>
     Number(((job.minSalary + job.maxSalary) / 2).toFixed(1))
@@ -78,7 +83,8 @@ function JobDrawerContent({ job }: { job: Job }) {
       return;
     }
     if (applied) return;
-    void applyToJob(job.id, { x: e.clientX, y: e.clientY });
+    setApplyCoords({ x: e.clientX, y: e.clientY });
+    setApplyModalOpen(true);
   };
 
   return (
@@ -267,6 +273,14 @@ function JobDrawerContent({ job }: { job: Job }) {
           </button>
         </div>
       </div>
+
+      <ApplyCvModal
+        open={applyModalOpen}
+        job={job}
+        coords={applyCoords}
+        onClose={() => setApplyModalOpen(false)}
+        onApplied={() => setApplyModalOpen(false)}
+      />
     </div>
   );
 }
