@@ -48,6 +48,11 @@ const RecruiterDashboardPage = lazy(() =>
     default: m.RecruiterDashboardPage,
   }))
 );
+const RecruiterApplicantsPage = lazy(() =>
+  import('./pages/RecruiterApplicantsPage').then((m) => ({
+    default: m.RecruiterApplicantsPage,
+  }))
+);
 const AdminDashboardPage = lazy(() =>
   import('./pages/AdminDashboardPage').then((m) => ({
     default: m.AdminDashboardPage,
@@ -266,6 +271,17 @@ function AppShell() {
                 authToastMessage="Please log in as a Recruiter to access Recruiter Mode"
               >
                 <RecruiterDashboardPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/recruiter/applicants"
+            element={
+              <ProtectedRoute
+                allowedRoles={['recruiter']}
+                authToastMessage="Please log in as a Recruiter to review applicants"
+              >
+                <RecruiterApplicantsPage />
               </ProtectedRoute>
             }
           />

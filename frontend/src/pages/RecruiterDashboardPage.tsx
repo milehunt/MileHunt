@@ -1,41 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CalendarClock, Download, Loader2, Plus, Search, Users, Video } from 'lucide-react';
-import { resolveApiUrl } from '../lib/api';
+import { Loader2, Plus, Search, Users } from 'lucide-react';
 import { useMileHuntStore } from '../store/useMileHuntStore';
-
-const APP_STATUSES = [
-  'Applied',
-  'Under Review',
-  'Shortlisted',
-  'Interview Scheduled',
-  'Hired',
-  'Rejected',
-];
 
 export function RecruiterDashboardPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
-  const [activeJobId, setActiveJobId] = useState<number | null>(null);
-  const [interviewDrafts, setInterviewDrafts] = useState<Record<string, { at: string; url: string; note: string }>>({});
-  const [editingInterviewId, setEditingInterviewId] = useState<string | null>(null);
 
   const recruiterJobs = useMileHuntStore((s) => s.recruiterJobs);
   const recruiterJobsLoading = useMileHuntStore((s) => s.recruiterJobsLoading);
   const recruiterJobsError = useMileHuntStore((s) => s.recruiterJobsError);
   const fetchRecruiterJobs = useMileHuntStore((s) => s.fetchRecruiterJobs);
   const closeJob = useMileHuntStore((s) => s.closeJob);
-
-  const selectedJobApplicants = useMileHuntStore(
-    (s) => s.selectedJobApplicants
-  );
-  const applicantsLoading = useMileHuntStore((s) => s.applicantsLoading);
-  const applicantsError = useMileHuntStore((s) => s.applicantsError);
-  const fetchJobApplicants = useMileHuntStore((s) => s.fetchJobApplicants);
-  const updateApplicationStatus = useMileHuntStore(
-    (s) => s.updateApplicationStatus
-  );
-  const scheduleInterview = useMileHuntStore((s) => s.scheduleInterview);
 
   const candidates = useMileHuntStore((s) => s.candidates);
   const candidatesLoading = useMileHuntStore((s) => s.candidatesLoading);
@@ -62,11 +38,6 @@ export function RecruiterDashboardPage() {
     }, delay);
     return () => clearTimeout(timer);
   }, [query, fetchCandidates]);
-
-  const handleSelectJob = (jobId: number) => {
-    setActiveJobId(jobId);
-    void fetchJobApplicants(jobId);
-  };
 
   const liveJobsCount = recruiterJobs.filter(
     (j) => (j.moderationStatus ?? 'Live') === 'Live'
@@ -143,207 +114,40 @@ export function RecruiterDashboardPage() {
         </div>
       </div>
 
-      {/* My Posted Jobs & Applicants */}
-      <section className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="mh-card rounded-3xl p-5 lg:col-span-5">
-          <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-            My Posted Jobs
-          </h2>
+      {/* Posted jobs */}
+      <section className="mt-8">
+        <div className="mh-card rounded-3xl p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-display text-lg font-extrabold text-[#0E2239]">My Posted Jobs</h2>
+            <button type="button" onClick={() => navigate('/recruiter/applicants')} className="cursor-pointer rounded-xl bg-[#0E2239] px-4 py-2 text-xs font-semibold text-white hover:bg-[#13294B]">Open Applicants page</button>
+          </div>
           {recruiterJobsLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
-            </div>
+            <div className="flex items-center justify-center py-8"><Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" /></div>
           ) : recruiterJobsError ? (
             <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700">
               <p className="font-semibold">{recruiterJobsError}</p>
-              <button
-                type="button"
-                onClick={() => void fetchRecruiterJobs()}
-                className="mt-2 cursor-pointer rounded-lg border border-rose-200 bg-white px-3 py-1 font-semibold text-[#0E2239]"
-              >
-                Retry
-              </button>
+              <button type="button" onClick={() => void fetchRecruiterJobs()} className="mt-2 cursor-pointer rounded-lg border border-rose-200 bg-white px-3 py-1 font-semibold text-[#0E2239]">Retry</button>
             </div>
           ) : recruiterJobs.length === 0 ? (
-            <div className="mt-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-6 text-center">
-              <p className="text-sm font-bold text-[#0E2239]">No jobs posted yet</p>
-              <p className="mt-1 text-xs text-slate-500">
-                Click &quot;Post a Job&quot; to publish your first listing.
-              </p>
-            </div>
+            <div className="mt-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-6 text-center"><p className="text-sm font-bold text-[#0E2239]">No jobs posted yet</p><p className="mt-1 text-xs text-slate-500">Click &quot;Post a Job&quot; to publish your first listing.</p></div>
           ) : (
-            <div className="mt-4 space-y-2.5">
-              {recruiterJobs.map((job) => {
-                const selected = activeJobId === job.id;
-                return (
-                  <div
-                    key={job.id}
-                    className={`rounded-2xl border p-3.5 transition ${
-                      selected
-                        ? 'border-[#F25C19] bg-[#F25C19]/[0.04]'
-                        : 'border-[#E2E8F0] bg-[#F8FAFC]'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate font-display text-sm font-bold text-[#0E2239]">
-                          {job.title}
-                        </p>
-                        <p className="truncate text-xs text-slate-500">
-                          {job.company} · {job.moderationStatus ?? 'Live'}
-                        </p>
-                      </div>
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#DCE8F2]/80 px-2.5 py-0.5 text-[11px] font-bold text-[#0E2239]">
-                        <Users className="h-3 w-3" />
-                        {job.applicantsCount ?? 0}
-                      </span>
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectJob(job.id)}
-                        className="cursor-pointer rounded-xl bg-[#0E2239] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#13294B]"
-                      >
-                        View Applicants
-                      </button>
-                      {(job.moderationStatus ?? 'Live') === 'Live' && (
-                        <button
-                          type="button"
-                          onClick={() => void closeJob(job.id)}
-                          className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-rose-300 hover:text-rose-600"
-                        >
-                          Close Job
-                        </button>
-                      )}
-                    </div>
+            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {recruiterJobs.map((job) => (
+                <div key={job.id} className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0"><p className="truncate font-display text-sm font-bold text-[#0E2239]">{job.title}</p><p className="truncate text-xs text-slate-500">{job.company} · {job.moderationStatus ?? 'Live'}</p></div>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#DCE8F2]/80 px-2.5 py-0.5 text-[11px] font-bold text-[#0E2239]"><Users className="h-3 w-3" />{job.applicantsCount ?? 0}</span>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        <div className="mh-card rounded-3xl p-5 lg:col-span-7">
-          <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-            Applicants
-          </h2>
-          {activeJobId === null ? (
-            <div className="mt-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
-              <p className="text-xs font-medium text-slate-500">
-                Select a posted job on the left to inspect its applicants.
-              </p>
-            </div>
-          ) : applicantsLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-[#F25C19]" />
-            </div>
-          ) : applicantsError ? (
-            <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-700">
-              {applicantsError}
-            </div>
-          ) : selectedJobApplicants.length === 0 ? (
-            <div className="mt-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] p-8 text-center">
-              <p className="text-sm font-bold text-[#0E2239]">No applicants yet</p>
-              <p className="mt-1 text-xs text-slate-500">
-                Candidates who apply to this role will appear here.
-              </p>
-            </div>
-          ) : (
-            <div className="mt-4 space-y-3">
-              {selectedJobApplicants.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-display text-sm font-bold text-[#0E2239]">
-                        {item.applicant.name}
-                      </p>
-                      <p className="truncate text-xs text-slate-500">
-                        {item.applicant.headline || item.applicant.email} · Applied{' '}
-                        {item.appliedDate}
-                      </p>
-                    </div>
-                    <select
-                      aria-label={`Status for ${item.applicant.name}`}
-                      value={item.status}
-                      onChange={(e) =>
-                        void updateApplicationStatus(item.id, e.target.value)
-                      }
-                      className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0E2239]"
-                    >
-                      {APP_STATUSES.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" onClick={() => navigate(`/recruiter/applicants?jobId=${job.id}`)} className="cursor-pointer rounded-xl bg-[#0E2239] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#13294B]">View Applicants</button>
+                    {(job.moderationStatus ?? 'Live') === 'Live' && <button type="button" onClick={() => void closeJob(job.id)} className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-rose-300 hover:text-rose-600">Close Job</button>}
                   </div>
-                  {item.applicant.hasResume && (
-                    <a
-                      href={resolveApiUrl(item.applicant.resumeUrl)}
-                      className="mt-2.5 inline-flex items-center gap-1.5 text-xs font-semibold text-[#F25C19] hover:underline"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <span>
-                        Download {item.applicant.resumeName || 'Resume'}
-                      </span>
-                    </a>
-                  )}
-                  {item.interviewAt && editingInterviewId !== item.id && (
-                    <div className="mt-3 rounded-xl border border-orange-200 bg-orange-50/70 p-3 text-xs text-[#0E2239]">
-                      <p className="font-bold">Interview scheduled</p>
-                      <p className="mt-1">{new Date(item.interviewAt).toLocaleString()}</p>
-                      {item.interviewUrl && <a href={item.interviewUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 font-semibold text-[#F25C19] hover:underline"><Video className="h-3.5 w-3.5" />Open meeting link</a>}
-                      {item.interviewNote && <p className="mt-1 text-slate-600">{item.interviewNote}</p>}
-                    </div>
-                  )}
-                  {item.status !== 'Rejected' && item.status !== 'Hired' && (
-                    <div className="mt-3">
-                      {editingInterviewId === item.id ? (() => {
-                        const draft = interviewDrafts[item.id] ?? { at: '', url: '', note: '' };
-                        const setDraft = (field: 'at' | 'url' | 'note', value: string) => setInterviewDrafts((current) => ({ ...current, [item.id]: { ...draft, [field]: value } }));
-                        return <form className="rounded-xl border border-[#E2E8F0] bg-white p-3" onSubmit={(event) => {
-                          event.preventDefault();
-                          if (!draft.at) return;
-                          void scheduleInterview(item.id, {
-                            interviewAt: new Date(draft.at).toISOString(),
-                            interviewNote: draft.note.trim(),
-                          }).then((ok) => { if (ok) setEditingInterviewId(null); });
-                        }}>
-                          <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#0E2239]"><CalendarClock className="h-4 w-4 text-[#F25C19]" />Interview meeting details</p>
-                          <div className="grid gap-2">
-                            <label className="text-[11px] font-semibold text-slate-600">Date and time
-                              <input required type="datetime-local" min={new Date().toISOString().slice(0, 16)} value={draft.at} onChange={(event) => setDraft('at', event.target.value)} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-2.5 py-2 text-xs text-[#0E2239]" />
-                            </label>
-                          </div>
-                          <label className="mt-2 block text-[11px] font-semibold text-slate-600">Note for candidate (optional)
-                            <textarea rows={2} maxLength={1000} value={draft.note} onChange={(event) => setDraft('note', event.target.value)} placeholder="Interview format, preparation details..." className="mt-1 w-full resize-y rounded-lg border border-[#E2E8F0] px-2.5 py-2 text-xs text-[#0E2239]" />
-                          </label>
-                          <div className="mt-2 flex gap-2">
-                            <button type="submit" className="cursor-pointer rounded-lg bg-[#F25C19] px-3 py-2 text-xs font-bold text-white">Save interview</button>
-                            <button type="button" onClick={() => setEditingInterviewId(null)} className="cursor-pointer rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs font-semibold text-slate-600">Cancel</button>
-                          </div>
-                        </form>;
-                      })() : (
-                        <button type="button" onClick={() => {
-                          const date = item.interviewAt ? new Date(item.interviewAt) : null;
-                          const at = date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
-                          setInterviewDrafts((current) => ({ ...current, [item.id]: { at, url: '', note: item.interviewNote ?? '' } }));
-                          setEditingInterviewId(item.id);
-                        }} className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19]"><CalendarClock className="h-3.5 w-3.5 text-[#F25C19]" />{item.interviewAt ? 'Reschedule interview' : 'Schedule interview'}</button>
-                      )}
-                      {item.interviewAt && editingInterviewId !== item.id && <button type="button" onClick={() => navigate(`/interview/${encodeURIComponent(item.id)}`)} className="ml-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#F25C19] px-3 py-2 text-xs font-bold text-white"><Video className="h-3.5 w-3.5" />Join interview</button>}
-                    </div>
-                  )}
                 </div>
               ))}
             </div>
           )}
         </div>
       </section>
-
       {/* Searchable Candidates */}
       <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="font-display text-lg font-extrabold text-[#0E2239]">

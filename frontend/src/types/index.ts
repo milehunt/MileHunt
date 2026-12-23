@@ -182,7 +182,14 @@ export interface RecruiterApplicant {
     city: string;
     verified: boolean;
     headline: string;
+    currentRole?: string;
+    currentCompany?: string;
+    summary?: string;
     location: string;
+    totalExperience?: string;
+    noticePeriod?: string;
+    preferredRole?: string;
+    preferredLocations?: string[];
     skills: string[];
     openToWork: boolean;
     resumeName: string;
