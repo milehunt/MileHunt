@@ -112,9 +112,12 @@ export function ProfilePage() {
   const removeResume = useMileHuntStore((s) => s.removeResume);
   const chatPeople = useMileHuntStore((s) => s.chatPeople);
   const fetchChatPeople = useMileHuntStore((s) => s.fetchChatPeople);
+  const chatPeopleLoading = useMileHuntStore((s) => s.chatPeopleLoading);
+  const chatPeopleError = useMileHuntStore((s) => s.chatPeopleError);
   const showToast = useMileHuntStore((s) => s.showToast);
 
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [connectionsModalOpen, setConnectionsModalOpen] = useState(false);
   const [profileModalMemberId, setProfileModalMemberId] = useState<string | null>(
     null
   );
@@ -782,10 +785,13 @@ export function ProfilePage() {
           <button
             type="button"
             onClick={() => {
-              document
-                .getElementById('profile-connections-card')
-                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              setConnectionsModalOpen(true);
+              void fetchChatPeople();
             }}
+            aria-label={`View ${myConnections.length} connections`}
+            aria-haspopup="dialog"
+            aria-expanded={connectionsModalOpen}
+            aria-controls="profile-connections-dialog"
             className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-[#0E2239] transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
           >
             <Users className="h-3.5 w-3.5 text-[#F25C19]" />
@@ -804,82 +810,6 @@ export function ProfilePage() {
 
       {/* Main Cards Grid: Exact mobile sequence (Performance → Preferences → Basic details), balanced PC layout */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:gap-5">
-        {/* Connections Card */}
-        <section
-          id="profile-connections-card"
-          className={`${CARD_CLASS} order-1 md:col-span-12`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Users className="h-4 w-4 text-[#F25C19]" />
-              <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
-                Your connections
-              </h2>
-              <span className="rounded-full bg-[#DCE8F2]/70 px-2 py-0.5 text-[11px] font-bold text-[#0E2239] dark:bg-slate-800 dark:text-slate-200">
-                {myConnections.length}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => navigate('/messages')}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
-            >
-              <MessageCircle className="h-3.5 w-3.5 text-[#F25C19]" />
-              <span>
-                {pendingIncomingRequests.length > 0
-                  ? `${pendingIncomingRequests.length} ${pendingIncomingRequests.length === 1 ? 'request' : 'requests'}`
-                  : 'Find people'}
-              </span>
-            </button>
-          </div>
-
-          {myConnections.length === 0 ? (
-            <p className="mt-3 text-xs leading-relaxed text-slate-500 sm:text-sm dark:text-slate-400">
-              You have no connections yet. Send a connection request in{' '}
-              <button
-                type="button"
-                onClick={() => navigate('/messages')}
-                className="cursor-pointer font-semibold text-[#F25C19] hover:underline"
-              >
-                Chat
-              </button>{' '}
-              to message members and get notified when they post.
-            </p>
-          ) : (
-            <ul className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-              {myConnections.map((person) => {
-                return (
-                  <li key={person.id}>
-                    <button
-                      type="button"
-                      onClick={() => setProfileModalMemberId(person.id)}
-                      className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-left transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c]"
-                    >
-                      <UserAvatar
-                        user={{ id: person.id, name: person.name, avatarUrl: person.avatarUrl || person.photoUrl }}
-                        size="md"
-                        className="ring-1 ring-slate-200 dark:ring-[#262e3d]"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-bold text-[#0E2239] dark:text-slate-100">
-                          {person.name}
-                        </p>
-                        <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
-                          {person.role === 'recruiter'
-                            ? 'Recruiter'
-                            : person.role === 'admin'
-                              ? 'Admin'
-                              : 'Seeker'}
-                          {person.city ? ` · ${person.city}` : ''}
-                        </p>
-                      </div>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
         {/* B. Card 1 — Here's how your profile is performing */}
         <section className={`${CARD_CLASS} order-1 md:col-span-5`}>
           <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
@@ -2125,6 +2055,140 @@ export function ProfilePage() {
           </div>
         </div>
       </ProfileEditModal>
+
+      {connectionsModalOpen && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-[#0E2239]/55 p-4 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setConnectionsModalOpen(false);
+            }
+          }}
+        >
+          <section
+            id="profile-connections-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="profile-connections-title"
+            className="flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-[#262e3d] dark:bg-[#161b26]"
+          >
+            <header className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-[#262e3d]">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <Users className="h-5 w-5 shrink-0 text-[#F25C19]" />
+                <h2
+                  id="profile-connections-title"
+                  className="font-display text-lg font-extrabold text-[#0E2239] dark:text-white"
+                >
+                  Your connections
+                </h2>
+                <span className="rounded-full bg-[#DCE8F2]/70 px-2 py-0.5 text-xs font-bold text-[#0E2239] dark:bg-slate-800 dark:text-slate-200">
+                  {myConnections.length}
+                </span>
+              </div>
+              <button
+                type="button"
+                aria-label="Close connections"
+                onClick={() => setConnectionsModalOpen(false)}
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-slate-500 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+
+            <div className="min-h-32 flex-1 overflow-y-auto p-5">
+              {chatPeopleLoading && myConnections.length === 0 ? (
+                <div className="flex min-h-32 items-center justify-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Loading connections…
+                </div>
+              ) : chatPeopleError && myConnections.length === 0 ? (
+                <div className="flex min-h-32 flex-col items-center justify-center gap-2 text-center">
+                  <p role="alert" className="text-sm text-rose-600 dark:text-rose-300">
+                    {chatPeopleError}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void fetchChatPeople()}
+                    className="cursor-pointer text-sm font-semibold text-[#F25C19] hover:underline"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : myConnections.length === 0 ? (
+                <div className="flex min-h-32 flex-col items-center justify-center gap-2 text-center">
+                  <p className="text-sm text-slate-500 dark:text-slate-400">
+                    You don’t have any connections yet.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConnectionsModalOpen(false);
+                      navigate('/messages');
+                    }}
+                    className="cursor-pointer text-sm font-semibold text-[#F25C19] hover:underline"
+                  >
+                    Find people
+                  </button>
+                </div>
+              ) : (
+                <ul className="space-y-2.5">
+                  {myConnections.map((person) => (
+                    <li key={person.id}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConnectionsModalOpen(false);
+                          setProfileModalMemberId(person.id);
+                        }}
+                        className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-left transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c]"
+                      >
+                        <UserAvatar
+                          user={{
+                            id: person.id,
+                            name: person.name,
+                            avatarUrl: person.avatarUrl || person.photoUrl,
+                          }}
+                          size="md"
+                          className="ring-1 ring-slate-200 dark:ring-[#262e3d]"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-[#0E2239] dark:text-slate-100">
+                            {person.name}
+                          </p>
+                          <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                            {person.role === 'recruiter'
+                              ? 'Recruiter'
+                              : person.role === 'admin'
+                                ? 'Admin'
+                                : 'Seeker'}
+                            {person.city ? ` · ${person.city}` : ''}
+                          </p>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {myConnections.length > 0 && (
+              <footer className="border-t border-slate-200 p-4 text-right dark:border-[#262e3d]">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConnectionsModalOpen(false);
+                    navigate('/messages');
+                  }}
+                  className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-[#0E2239] transition hover:border-[#F25C19] dark:border-[#262e3d] dark:text-slate-100"
+                >
+                  <MessageCircle className="h-4 w-4 text-[#F25C19]" />
+                  Find people
+                </button>
+              </footer>
+            )}
+          </section>
+        </div>
+      )}
 
       <MemberProfileModal
         memberId={profileModalMemberId}
