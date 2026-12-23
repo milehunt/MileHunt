@@ -33,6 +33,8 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  phone_number?: string | null;
+  is_phone_verified?: boolean;
   approvalStatus?: RecruiterApprovalStatus;
   companyName?: string;
   companyWebsite?: string;

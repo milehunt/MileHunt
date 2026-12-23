@@ -344,6 +344,7 @@ interface MileHuntState {
 
   showToast: (message: string, type?: 'success' | 'error') => void;
   hideToast: () => void;
+  markPhoneVerified: (phoneNumber: string) => void;
 }
 
 function getErrorMessage(err: unknown, fallback: string): string {
@@ -1784,6 +1785,16 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   showToast: (message, type = 'success') =>
     set({ toast: { id: Date.now(), message, type } }),
   hideToast: () => set({ toast: null }),
+  markPhoneVerified: (phoneNumber) =>
+    set((s) => ({
+      user: s.user
+        ? {
+            ...s.user,
+            phone_number: phoneNumber,
+            is_phone_verified: true,
+          }
+        : null,
+    })),
 }));
 
 // Global 401 handler: clear expired/invalid sessions immediately

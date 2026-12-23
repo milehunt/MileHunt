@@ -1,6 +1,18 @@
+import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Bell, LogOut, Menu, MessageCircle, Moon, Search, Sun, X } from 'lucide-react';
+import {
+  Bell,
+  LogOut,
+  Menu,
+  MessageCircle,
+  Moon,
+  Search,
+  ShieldCheck,
+  Sun,
+  X,
+} from 'lucide-react';
 import { Logo } from '../common/Logo';
+import { PhoneVerifyModal } from '../modals/PhoneVerifyModal';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
 import { useNotificationsData } from '../../hooks/useNotificationsData';
@@ -54,6 +66,8 @@ export function Navbar() {
   const appsCount = useMileHuntStore((s) => s.applications.length);
   const appsBadgePopKey = useMileHuntStore((s) => s.appsBadgePopKey);
   const setCommandPaletteOpen = useMileHuntStore((s) => s.setCommandPaletteOpen);
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
+  const isPhoneVerified = Boolean(user?.is_phone_verified);
 
   const isSeeker = !isAuthenticated || user?.role === 'seeker';
   const isRecruiter = isAuthenticated && user?.role === 'recruiter';
@@ -200,8 +214,55 @@ export function Navbar() {
           )}
         </div>
 
-        {/* Right: ⌘K Search + Theme + Chat + Bell + Auth Controls */}
+        {/* Right: Verify + ⌘K Search + Theme + Chat + Bell + Auth Controls */}
         <div className="flex items-center gap-2 md:gap-2.5">
+          {isAuthenticated && (
+            <>
+              {/* Verify Button — Desktop */}
+              <button
+                type="button"
+                disabled={isPhoneVerified}
+                onClick={() => setVerifyModalOpen(true)}
+                className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold shadow-sm transition md:inline-flex ${
+                  isPhoneVerified
+                    ? 'cursor-default bg-green-600 text-white'
+                    : 'cursor-pointer border border-indigo-200 bg-indigo-50 text-[#4F46E5] hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300'
+                }`}
+              >
+                {isPhoneVerified ? (
+                  <span>✓ Verified</span>
+                ) : (
+                  <>
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    <span>Verify</span>
+                  </>
+                )}
+              </button>
+
+              {/* Verify Button — Mobile (compact, left of Search icon) */}
+              <button
+                type="button"
+                disabled={isPhoneVerified}
+                onClick={() => setVerifyModalOpen(true)}
+                aria-label={isPhoneVerified ? 'Mobile verified' : 'Verify mobile number'}
+                className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm transition md:hidden ${
+                  isPhoneVerified
+                    ? 'cursor-default bg-green-600 text-white'
+                    : 'cursor-pointer border border-indigo-200 bg-indigo-50 text-[#4F46E5] hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300'
+                }`}
+              >
+                {isPhoneVerified ? (
+                  <span>✓ Verified</span>
+                ) : (
+                  <>
+                    <ShieldCheck className="h-3 w-3" />
+                    <span>Verify</span>
+                  </>
+                )}
+              </button>
+            </>
+          )}
+
           <button
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
@@ -526,6 +587,11 @@ export function Navbar() {
           )}
         </div>
       )}
+
+      <PhoneVerifyModal
+        open={verifyModalOpen}
+        onClose={() => setVerifyModalOpen(false)}
+      />
     </header>
   );
 }
