@@ -1000,8 +1000,13 @@ export function ProfilePage() {
             </li>
             <li className="flex items-center gap-3 text-sm text-[#0E2239] dark:text-slate-200">
               <MapPin className="h-4 w-4 shrink-0 text-slate-400" />
-              <span className="truncate">
-                {profile.location || 'Add current city'}
+              <span className="min-w-0">
+                <span className="block text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                  Current city / location
+                </span>
+                <span className="block truncate font-semibold">
+                  {profile.location || 'Add current city'}
+                </span>
               </span>
             </li>
             <li className="flex items-center gap-3 text-sm text-[#0E2239] dark:text-slate-200">
@@ -1790,6 +1795,9 @@ export function ProfilePage() {
               placeholder="e.g., Mumbai, Maharashtra"
               className={INPUT_CLASS}
             />
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Add the state after the city (for example, Mumbai, Maharashtra) to update the India map.
+            </p>
           </div>
           <div>
             <label htmlFor="basic-salary" className={LABEL_CLASS}>

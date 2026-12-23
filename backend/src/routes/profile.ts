@@ -23,6 +23,7 @@ import {
   uploadAvatarToCloudinary,
 } from '../lib/cloudinary.js';
 import { prisma } from '../lib/prisma.js';
+import { parseIndiaLocation } from '../lib/indiaLocation.js';
 import { serializeUser } from '../lib/serializers.js';
 import { requireAuth } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -672,6 +673,14 @@ export function createProfileRouter() {
           ...nextData,
         },
       });
+
+      if (data.location !== undefined) {
+        const { city, state } = parseIndiaLocation(data.location);
+        await prisma.user.update({
+          where: { id: req.user!.id },
+          data: { city, state },
+        });
+      }
 
       const [performance, resumeRows] = await Promise.all([
         loadRecruiterPerformance(req.user!.id, profile.resumeDownloads ?? 0),
