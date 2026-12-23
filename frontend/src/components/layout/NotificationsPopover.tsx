@@ -1,14 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   Bell,
   CheckCheck,
   CheckCircle2,
+  Check,
   Info,
   ShieldAlert,
   X,
 } from 'lucide-react';
+import { api } from '../../lib/api';
 import { useNotificationsData } from '../../hooks/useNotificationsData';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import {
@@ -58,7 +60,24 @@ function NotificationList({
   isAuthenticated: boolean;
 }) {
   const navigate = useNavigate();
+  const fetchChatPeople = useMileHuntStore((s) => s.fetchChatPeople);
+  const showToast = useMileHuntStore((s) => s.showToast);
+  const [busyConnectionId, setBusyConnectionId] = useState<string | null>(null);
   const hasUnread = items.some((i) => !seenIds.includes(i.id));
+
+  const respondToConnection = async (item: NotificationItem, action: 'accept' | 'reject') => {
+    if (!item.connectionId || busyConnectionId) return;
+    setBusyConnectionId(item.connectionId);
+    try {
+      await api.post(`/api/chat/connections/${encodeURIComponent(item.connectionId)}/respond`, { action });
+      showToast(action === 'accept' ? 'Connection request accepted.' : 'Connection request declined.', 'success');
+      await fetchChatPeople({ silent: true });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update connection request.', 'error');
+    } finally {
+      setBusyConnectionId(null);
+    }
+  };
 
   return (
     <>
@@ -120,42 +139,31 @@ function NotificationList({
           <div className="space-y-1.5">
             {items.map((item) => {
               const unread = !seenIds.includes(item.id);
-              return (
-                <button
+                return (
+                <div
                   key={item.id}
-                  type="button"
-                  onClick={() => onSelect(item)}
-                  className={`flex w-full cursor-pointer items-start gap-3 rounded-2xl border p-3 text-left transition ${
+                  className={`rounded-2xl border p-3 transition ${
                     unread
                       ? 'border-[#F25C19]/25 bg-[#F25C19]/[0.05] hover:bg-[#F25C19]/[0.09] dark:border-[#F25C19]/30 dark:bg-[#F25C19]/10'
                       : 'border-transparent bg-transparent hover:bg-[#F8FAFC] dark:hover:bg-[#1b2230]'
                   }`}
                 >
-                  <span className="mt-0.5 shrink-0">{toneIcon(item.tone)}</span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="line-clamp-1 text-xs font-bold text-[#0E2239] dark:text-slate-100">
-                        {item.title}
-                      </p>
-                      {unread && (
-                        <span
-                          aria-label="Unread"
-                          className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#F25C19]"
-                        />
-                      )}
-                    </div>
-                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">
-                      {item.description}
-                    </p>
-                    <span
-                      className={`mt-1.5 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${toneBadgeClass(
-                        item.tone
-                      )}`}
-                    >
-                      {item.meta}
+                  <button type="button" onClick={() => onSelect(item)} className="flex w-full cursor-pointer items-start gap-3 text-left">
+                    <span className="mt-0.5 shrink-0">{toneIcon(item.tone)}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="line-clamp-1 text-xs font-bold text-[#0E2239] dark:text-slate-100">{item.title}</span>
+                        {unread && <span aria-label="Unread" className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[#F25C19]" />}
+                      </span>
+                      <span className="mt-0.5 block line-clamp-2 text-[11px] leading-relaxed text-slate-600 dark:text-slate-300">{item.description}</span>
+                      <span className={`mt-1.5 inline-flex rounded-full px-2 py-0.5 text-[10px] font-bold ${toneBadgeClass(item.tone)}`}>{item.meta}</span>
                     </span>
-                  </div>
-                </button>
+                  </button>
+                  {item.connectionId && <div className="mt-2 flex justify-end gap-2 pl-7">
+                    <button type="button" disabled={busyConnectionId === item.connectionId} onClick={() => void respondToConnection(item, 'reject')} className="cursor-pointer rounded-lg border border-[#E2E8F0] bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-600 disabled:opacity-50 dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-300">Decline</button>
+                    <button type="button" disabled={busyConnectionId === item.connectionId} onClick={() => void respondToConnection(item, 'accept')} className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#F25C19] px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50"><Check className="h-3 w-3" />Accept</button>
+                  </div>}
+                </div>
               );
             })}
           </div>

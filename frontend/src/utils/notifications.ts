@@ -18,6 +18,8 @@ export interface NotificationItem {
   meta: string;
   tone: NotificationTone;
   path: string;
+  connectionId?: string;
+  peerId?: string;
 }
 
 export interface NotificationSource {
@@ -83,6 +85,8 @@ export function buildNotifications(src: NotificationSource): NotificationItem[] 
       meta: 'Request',
       tone: 'info',
       path: '/messages',
+      connectionId: person.connectionId ?? undefined,
+      peerId: person.id,
     });
   }
 

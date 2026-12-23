@@ -114,7 +114,6 @@ export function MessagesPage() {
   const initialPeerRef = useRef<string | null>(initialPeerId);
 
   const [query, setQuery] = useState('');
-  const [listTab, setListTab] = useState<'all' | 'requests'>('all');
   const [profileModalMemberId, setProfileModalMemberId] = useState<string | null>(
     null
   );
@@ -172,16 +171,13 @@ export function MessagesPage() {
 
   const liveCountDisplay = chatLiveCount ?? chatPeople.filter((p) => p.isLiveProfile).length;
 
-  const pendingIncomingCount = useMemo(
-    () => chatPeople.filter((p) => p.connectionStatus === 'pending_received').length,
+  const acceptedConnectionsCount = useMemo(
+    () => chatPeople.filter((p) => p.connectionStatus === 'accepted').length,
     [chatPeople]
   );
 
   const filteredPeople = useMemo(() => {
-    const base =
-      listTab === 'requests'
-        ? chatPeople.filter((p) => p.connectionStatus === 'pending_received')
-        : chatPeople;
+    const base = chatPeople.filter((p) => p.connectionStatus === 'accepted');
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) return base;
     return base.filter((p) => {
@@ -192,7 +188,7 @@ export function MessagesPage() {
         getRoleLabel(p.role).toLowerCase().includes(trimmed)
       );
     });
-  }, [chatPeople, listTab, query]);
+  }, [chatPeople, query]);
 
   const loadConversation = useCallback(
     async (peerId: string, silent = false) => {
@@ -526,34 +522,8 @@ export function MessagesPage() {
                 className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 pr-3 pl-9 text-sm text-[#0E2239] placeholder:text-slate-400 focus:border-[#F25C19] focus:bg-white focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
               />
             </div>
-            <div className="flex gap-1.5">
-              <button
-                type="button"
-                onClick={() => setListTab('all')}
-                className={`flex-1 cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  listTab === 'all'
-                    ? 'bg-[#0E2239] text-white dark:bg-[#F25C19]'
-                    : 'bg-[#F8FAFC] text-slate-600 hover:bg-[#E2E8F0]/60 dark:bg-[#0f141c] dark:text-slate-300'
-                }`}
-              >
-                Your connection All ({chatPeople.length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setListTab('requests')}
-                className={`inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
-                  listTab === 'requests'
-                    ? 'bg-[#0E2239] text-white dark:bg-[#F25C19]'
-                    : 'bg-[#F8FAFC] text-slate-600 hover:bg-[#E2E8F0]/60 dark:bg-[#0f141c] dark:text-slate-300'
-                }`}
-              >
-                <span>Requests</span>
-                {pendingIncomingCount > 0 && (
-                  <span className="inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F25C19] px-1 text-[10px] font-bold text-white">
-                    {pendingIncomingCount}
-                  </span>
-                )}
-              </button>
+            <div className="rounded-xl bg-[#F8FAFC] px-3 py-2 text-center text-xs font-semibold text-[#0E2239] dark:bg-[#0f141c] dark:text-slate-100">
+              My connections <span className="ml-1 rounded-full bg-[#DCE8F2] px-1.5 py-0.5 dark:bg-slate-800">{acceptedConnectionsCount}</span>
             </div>
           </div>
 
@@ -587,7 +557,7 @@ export function MessagesPage() {
                 <p className="text-xs text-slate-500">
                   {query.trim()
                     ? 'Try a different name, city, or role.'
-                    : 'Verified members who join MileHunt will appear here.'}
+                    : 'Accepted connections will appear here. New requests are available in Notifications.'}
                 </p>
               </div>
             ) : (

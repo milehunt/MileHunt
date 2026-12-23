@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import { buildNotifications } from '../utils/notifications';
 
@@ -13,7 +13,15 @@ export function useNotificationsData() {
   const platformSettings = useMileHuntStore((s) => s.platformSettings);
   const chatPeople = useMileHuntStore((s) => s.chatPeople);
   const connectionAlerts = useMileHuntStore((s) => s.connectionAlerts);
+  const fetchChatPeople = useMileHuntStore((s) => s.fetchChatPeople);
   const seenNotificationIds = useMileHuntStore((s) => s.seenNotificationIds);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    void fetchChatPeople({ silent: true });
+    const timer = window.setInterval(() => void fetchChatPeople({ silent: true }), 30_000);
+    return () => window.clearInterval(timer);
+  }, [isAuthenticated, fetchChatPeople]);
 
   const items = useMemo(
     () =>
