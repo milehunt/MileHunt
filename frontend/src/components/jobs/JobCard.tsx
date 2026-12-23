@@ -11,6 +11,7 @@ import {
 import type { Job } from '../../types';
 import { MatchRing } from '../common/MatchRing';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
+import { resolveApiUrl } from '../../lib/api';
 
 interface JobCardProps {
   job: Job;
@@ -92,7 +93,7 @@ export function JobCard({ job, index }: JobCardProps) {
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#0E2239] font-display text-xs font-extrabold text-white">
               {job.monogram}
-              {job.companyLogoUrl && <img src={job.companyLogoUrl} alt={`${job.company} logo`} className="absolute inset-0 h-full w-full bg-white object-contain" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
+              {job.companyLogoUrl && <img src={resolveApiUrl(job.companyLogoUrl)} alt={`${job.company} logo`} className="absolute inset-0 h-full w-full bg-white object-contain" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
             </div>
             <div className="min-w-0">
               <span className="inline-flex max-w-full items-center gap-1 rounded-full bg-[#DCE8F2]/65 px-2 py-0.5 text-[10px] font-bold text-[#0E2239]">

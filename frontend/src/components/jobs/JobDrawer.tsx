@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
+import { resolveApiUrl } from '../../lib/api';
 import type { Job } from '../../types';
 import { computeMonthlyInHand } from '../../utils/salary';
 import { ApplyCvModal } from './ApplyCvModal';
@@ -101,7 +102,7 @@ function JobDrawerContent({ job }: { job: Job }) {
           <div className="flex min-w-0 items-start gap-3.5">
             <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#0E2239] font-display text-sm font-extrabold text-white">
               {job.monogram}
-              {job.companyLogoUrl && <img src={job.companyLogoUrl} alt={`${job.company} logo`} className="absolute inset-0 h-full w-full bg-white object-contain" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
+              {job.companyLogoUrl && <img src={resolveApiUrl(job.companyLogoUrl)} alt={`${job.company} logo`} className="absolute inset-0 h-full w-full bg-white object-contain" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
             </div>
             <div className="min-w-0">
               <span className="inline-flex items-center gap-1 rounded-full bg-[#DCE8F2]/80 px-2.5 py-0.5 text-xs font-semibold text-[#0E2239]">

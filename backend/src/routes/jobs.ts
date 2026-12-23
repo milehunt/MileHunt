@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import multer from 'multer';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
@@ -10,6 +11,9 @@ import {
 } from '../lib/serializers.js';
 import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
+import { detectImageType } from '../lib/fileValidation.js';
+
+const companyLogoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
 
 const jobIdParamSchema = z.object({
   id: z.coerce
@@ -97,6 +101,34 @@ const updateJobSchema = z.object({
 
 export function createJobsRouter() {
   const router = Router();
+
+  router.post('/company-logo', requireAuth, companyLogoUpload.single('logo'), async (req, res, next) => {
+    try {
+      if (req.user!.role !== 'recruiter' && req.user!.role !== 'admin') {
+        throw new AppError(403, 'FORBIDDEN', 'Only recruiters and admins can upload company logos');
+      }
+      if (!req.file) throw new AppError(400, 'FILE_REQUIRED', 'Choose a company logo image');
+      const detected = detectImageType(req.file.buffer);
+      if (!detected) throw new AppError(400, 'INVALID_FILE_TYPE', 'Only valid JPEG, PNG, or WebP images are allowed');
+      const logo = await prisma.companyLogo.create({ data: { mimeType: detected.mime, data: new Uint8Array(req.file.buffer) } });
+      res.status(201).json({ url: `/api/jobs/company-logo/${logo.id}` });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/company-logo/:id', async (req, res, next) => {
+    try {
+      const id = z.string().uuid().parse(req.params.id);
+      const logo = await prisma.companyLogo.findUnique({ where: { id } });
+      if (!logo) throw new AppError(404, 'LOGO_NOT_FOUND', 'Company logo not found');
+      res.setHeader('Content-Type', logo.mimeType);
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.send(Buffer.from(logo.data));
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // Public list: only Live jobs, with search, filter, sort, pagination
   router.get('/', async (req, res, next) => {

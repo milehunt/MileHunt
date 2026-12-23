@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { Briefcase, Loader2, Mail, X } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
+import { CompanyLogoPicker } from '../jobs/CompanyLogoPicker';
 import type { Job, WorkMode } from '../../types';
 
 interface AdminPostJobModalProps {
@@ -219,11 +220,7 @@ function AdminPostJobModalContent({
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">Company logo URL (optional)</label>
-            <input type="url" value={companyLogoUrl} onChange={(e) => setCompanyLogoUrl(e.target.value)} placeholder="https://company.com/logo.png" className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100" />
-            <p className="mt-1 text-[11px] text-slate-500">Use a public image URL. Leave blank to show the company initials.</p>
-          </div>
+          <CompanyLogoPicker value={companyLogoUrl} onChange={setCompanyLogoUrl} />
 
           {/* Official HR Email (Admin only — hidden from job seekers) */}
           <div className="rounded-2xl border border-indigo-100 bg-indigo-50/60 p-3.5 dark:border-indigo-500/20 dark:bg-indigo-500/10">

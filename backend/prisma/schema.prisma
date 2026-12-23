@@ -214,6 +214,13 @@ model Job {
   applications Application[]
 }
 
+model CompanyLogo {
+  id        String   @id @default(uuid()) @db.Uuid
+  mimeType  String
+  data      Bytes
+  createdAt DateTime @default(now())
+}
+
 model SavedJob {
   id        String   @id @default(cuid())
   userId    String

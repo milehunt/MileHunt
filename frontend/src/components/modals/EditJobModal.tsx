@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Loader2, X } from 'lucide-react';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
+import { CompanyLogoPicker } from '../jobs/CompanyLogoPicker';
 import type { Job } from '../../types';
 
 const editJobSchema = z.object({
@@ -29,7 +30,7 @@ const inputClass = 'w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py
 export function EditJobModal({ job, onClose }: { job: Job | null; onClose: () => void }) {
   const updateJob = useMileHuntStore((state) => state.updateJob);
   const [submitError, setSubmitError] = useState('');
-  const { register, handleSubmit, reset, watch, formState: { errors, isSubmitting } } = useForm<EditValues>({
+  const { register, handleSubmit, reset, watch, setValue, formState: { errors, isSubmitting } } = useForm<EditValues>({
     resolver: zodResolver(editJobSchema) as never,
   });
 
@@ -71,7 +72,7 @@ export function EditJobModal({ job, onClose }: { job: Job | null; onClose: () =>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Job title" error={errors.title?.message}><input {...register('title')} className={inputClass} /></Field>
             <Field label="Company" error={errors.company?.message}><input {...register('company')} className={inputClass} /></Field>
-            <Field label="Company logo URL (optional)" error={errors.companyLogoUrl?.message}><input type="url" placeholder="https://company.com/logo.png" {...register('companyLogoUrl')} className={inputClass} /></Field>
+            <CompanyLogoPicker value={watch('companyLogoUrl') ?? ''} onChange={(url) => setValue('companyLogoUrl', url, { shouldDirty: true })} />
             <Field label="Location" error={errors.location?.message}><input {...register('location')} className={inputClass} /></Field>
             <Field label="Experience" error={errors.experience?.message}><input {...register('experience')} className={inputClass} /></Field>
             <Field label="Salary option"><label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#E2E8F0] px-3 text-sm"><input type="checkbox" {...register('salaryNegotiable')} className="accent-[#F25C19]" /> Market standards &amp; talent</label></Field>

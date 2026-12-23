@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Loader2, X } from 'lucide-react';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
+import { CompanyLogoPicker } from '../jobs/CompanyLogoPicker';
 
 const postJobSchema = z
   .object({
@@ -44,6 +45,7 @@ function PostJobModalContent() {
     handleSubmit,
     reset,
     watch,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<PostJobFormValues>({
     resolver: zodResolver(postJobSchema) as never,
@@ -142,11 +144,7 @@ function PostJobModalContent() {
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-xs font-semibold text-[#0E2239]">Company logo URL (optional)</label>
-            <input {...register('companyLogoUrl')} type="url" placeholder="https://company.com/logo.png" className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm focus:border-[#F25C19] focus:outline-none" />
-            <p className="mt-1 text-[11px] text-slate-500">Use a public image URL. Leave blank to show company initials.</p>
-          </div>
+          <CompanyLogoPicker value={watch('companyLogoUrl') ?? ''} onChange={(url) => setValue('companyLogoUrl', url, { shouldDirty: true })} />
 
           <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs font-medium text-[#0E2239]">
             <input {...register('salaryNegotiable')} type="checkbox" className="mt-0.5 accent-[#F25C19]" />
