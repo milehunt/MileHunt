@@ -12,6 +12,10 @@ import { AppError } from '../middleware/errorHandler.js';
 const ONLINE_WINDOW_MS = 5 * 60 * 1000;
 const MAX_MESSAGE_LENGTH = 1000;
 
+function toPublicPhotoUrl(photoUrl: string | null | undefined): string {
+  return photoUrl ? `/api/profile/photo/${encodeURIComponent(photoUrl)}` : '';
+}
+
 const sendMessageSchema = z.object({
   body: z
     .string()
@@ -308,7 +312,7 @@ export function createChatRouter() {
           role: u.role,
           city: u.city,
           headline: u.profile?.headline ?? '',
-          photoUrl: u.profile?.photoUrl ?? '',
+          photoUrl: toPublicPhotoUrl(u.profile?.photoUrl),
           verified: u.verified,
           isSelf,
           isLiveProfile,
@@ -562,7 +566,7 @@ export function createChatRouter() {
           skills: safeStringArray(member.profile?.skills),
           experience: safeObjectArray(member.profile?.experience),
           education: safeObjectArray(member.profile?.education),
-          photoUrl: member.profile?.photoUrl ?? '',
+          photoUrl: toPublicPhotoUrl(member.profile?.photoUrl),
           openToWork: Boolean(member.profile?.openToWork),
           links: {
             github: member.profile?.githubUrl ?? '',
@@ -578,7 +582,7 @@ export function createChatRouter() {
             role: u.role,
             city: u.city,
             headline: u.profile?.headline ?? '',
-            photoUrl: u.profile?.photoUrl ?? '',
+            photoUrl: toPublicPhotoUrl(u.profile?.photoUrl),
             verified: u.verified,
             isOnline: u.id === meId || isUserOnline(u.lastSeenAt, nowMs),
           })),
@@ -854,7 +858,7 @@ export function createChatRouter() {
           role: peer.role,
           city: peer.city,
           headline: peer.profile?.headline ?? '',
-          photoUrl: peer.profile?.photoUrl ?? '',
+          photoUrl: toPublicPhotoUrl(peer.profile?.photoUrl),
           verified: peer.verified,
           isOnline: isUserOnline(peer.lastSeenAt, nowMs),
           connectionStatus: rel.connectionStatus,
