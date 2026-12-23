@@ -17,7 +17,9 @@ import {
   sanitizeDownloadFilename,
   saveUploadedFile,
 } from '../lib/fileValidation.js';
+import { deleteAvatarFromCloudinary, uploadAvatarToCloudinary } from '../lib/cloudinary.js';
 import { prisma } from '../lib/prisma.js';
+import { serializeUser } from '../lib/serializers.js';
 import { requireAuth } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 
@@ -264,7 +266,8 @@ function formatProfileResponse(
     openToWork: boolean;
   } | null,
   performance?: RecruiterPerformance,
-  resumeRows: ResumeRow[] = []
+  resumeRows: ResumeRow[] = [],
+  avatarUrl: string | null = null
 ) {
   const resumes = formatResumeList(userId, resumeRows, profile);
   const latest = resumes[0];
@@ -299,9 +302,8 @@ function formatProfileResponse(
     resumeSize: latest?.fileSize ?? profile?.resumeSize ?? '',
     hasResume: resumes.length > 0 || Boolean(profile?.resumeUrl),
     resumes,
-    photoUrl: profile?.photoUrl
-      ? `/api/profile/photo/${profile.photoUrl}`
-      : '',
+    avatarUrl: avatarUrl || (profile?.photoUrl ? `/api/profile/photo/${profile.photoUrl}` : ''),
+    photoUrl: avatarUrl || (profile?.photoUrl ? `/api/profile/photo/${profile.photoUrl}` : ''),
     openToWork: profile?.openToWork ?? true,
     links: {
       github: profile?.githubUrl ?? '',
@@ -384,6 +386,7 @@ export function createProfileRouter() {
           emailVerified: true,
           companyName: true,
           lastSeenAt: true,
+          avatarUrl: true,
           joinedAt: true,
           profile: {
             select: {
@@ -442,6 +445,7 @@ export function createProfileRouter() {
             select: {
               id: true, name: true, role: true, city: true, verified: true,
               lastSeenAt: true,
+              avatarUrl: true,
               profile: { select: { headline: true, photoUrl: true } },
             },
           })
@@ -493,7 +497,8 @@ export function createProfileRouter() {
           skills: profile?.skills || [],
           experience: Array.isArray(profile?.experience) ? profile.experience : [],
           education: Array.isArray(profile?.education) ? profile.education : [],
-          photoUrl: profile?.photoUrl ? `/api/profile/photo/${profile.photoUrl}` : '',
+          photoUrl: member.avatarUrl || (profile?.photoUrl ? `/api/profile/photo/${profile.photoUrl}` : ''),
+          avatarUrl: member.avatarUrl || (profile?.photoUrl ? `/api/profile/photo/${profile.photoUrl}` : ''),
           openToWork: Boolean(profile?.openToWork),
           links: {
             github: profile?.githubUrl || '',
@@ -510,7 +515,8 @@ export function createProfileRouter() {
             role: peer.role,
             city: peer.city,
             headline: peer.profile?.headline || '',
-            photoUrl: peer.profile?.photoUrl ? `/api/profile/photo/${peer.profile.photoUrl}` : '',
+            photoUrl: peer.avatarUrl || (peer.profile?.photoUrl ? `/api/profile/photo/${peer.profile.photoUrl}` : ''),
+            avatarUrl: peer.avatarUrl || (peer.profile?.photoUrl ? `/api/profile/photo/${peer.profile.photoUrl}` : ''),
             verified: peer.verified,
             isOnline: Boolean(peer.lastSeenAt && Date.now() - peer.lastSeenAt.getTime() < 300000),
           })),
@@ -591,7 +597,8 @@ export function createProfileRouter() {
             req.user!.name,
             profile,
             performance,
-            resumeRows
+            resumeRows,
+            req.user!.avatarUrl
           ),
           verified,
         },
@@ -681,7 +688,8 @@ export function createProfileRouter() {
             userName,
             profile,
             performance,
-            resumeRows
+            resumeRows,
+            req.user!.avatarUrl
           ),
           verified,
         },
@@ -694,63 +702,68 @@ export function createProfileRouter() {
   router.put('/', requireAuth, handleUpdateProfile);
   router.patch('/', requireAuth, handleUpdateProfile);
 
-  // Upload profile photo (max 2 MB, real magic-byte check, random UUID filename)
   router.post(
-    '/photo',
+    '/avatar',
     requireAuth,
-    upload.single('photo'),
+    upload.single('avatar'),
     async (req, res, next) => {
       try {
-        if (!req.file) {
-          throw new AppError(400, 'FILE_REQUIRED', 'Photo file is required');
-        }
+        if (!req.file) throw new AppError(400, 'FILE_REQUIRED', 'Photo file is required');
         const detected = detectImageType(req.file.buffer);
         if (!detected) {
-          throw new AppError(
-            400,
-            'INVALID_FILE_TYPE',
-            'Only valid JPEG, PNG, or WebP images are allowed'
-          );
+          throw new AppError(400, 'INVALID_FILE_TYPE', 'Only valid JPEG, PNG, or WebP images are allowed');
         }
-
-        const existing = await prisma.userProfile.findUnique({
-          where: { userId: req.user!.id },
-          select: { photoUrl: true },
+        const oldUser = await prisma.user.findUnique({
+          where: { id: req.user!.id },
+          select: { avatarUrl: true },
         });
-
-        const filename = generateRandomFilename(detected.ext);
-        await saveUploadedFile(PHOTOS_DIR, filename, req.file.buffer);
-
+        req.file.mimetype = detected.mime;
+        const uploaded = await uploadAvatarToCloudinary(req.file);
+        let updatedUser;
         try {
-          await prisma.userProfile.upsert({
-            where: { userId: req.user!.id },
-            update: {
-              photoUrl: filename,
-              photoData: new Uint8Array(req.file.buffer),
-            },
-            create: {
-              userId: req.user!.id,
-              photoUrl: filename,
-              photoData: new Uint8Array(req.file.buffer),
-            },
+          updatedUser = await prisma.user.update({
+            where: { id: req.user!.id },
+            data: { avatarUrl: uploaded.secureUrl },
           });
-        } catch (dbErr) {
-          await deleteUploadedFile(PHOTOS_DIR, filename);
-          throw dbErr;
+        } catch (err) {
+          await deleteAvatarFromCloudinary(uploaded.secureUrl);
+          throw err;
         }
-
-        if (existing?.photoUrl) {
-          await deleteUploadedFile(PHOTOS_DIR, existing.photoUrl);
-        }
-
-        res.status(201).json({
-          photoUrl: `/api/profile/photo/${filename}`,
+        await prisma.userProfile.updateMany({
+          where: { userId: req.user!.id },
+          data: { photoUrl: '', photoData: null },
         });
+        if (oldUser?.avatarUrl && oldUser.avatarUrl !== uploaded.secureUrl) {
+          await deleteAvatarFromCloudinary(oldUser.avatarUrl);
+        }
+        const user = serializeUser(updatedUser);
+        res.status(201).json({ user, avatarUrl: user.avatarUrl });
       } catch (err) {
         next(err);
       }
     }
   );
+
+  router.delete('/avatar', requireAuth, async (req, res, next) => {
+    try {
+      const existing = await prisma.user.findUnique({
+        where: { id: req.user!.id },
+        select: { avatarUrl: true },
+      });
+      const updatedUser = await prisma.user.update({
+        where: { id: req.user!.id },
+        data: { avatarUrl: null },
+      });
+      await prisma.userProfile.updateMany({
+        where: { userId: req.user!.id },
+        data: { photoUrl: '', photoData: null },
+      });
+      await deleteAvatarFromCloudinary(existing?.avatarUrl);
+      res.json({ user: serializeUser(updatedUser), avatarUrl: null });
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // Upload resume / CV (multiple allowed up to 5 per user, max 2 MB each, private storage)
   router.post(

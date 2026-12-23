@@ -12,15 +12,9 @@ import {
 import { QUICK_FILTERS } from '../data/suggestions';
 import { AdSidebar } from '../components/jobs/AdSidebar';
 import { JobCard } from '../components/jobs/JobCard';
-import { resolveApiUrl } from '../lib/api';
+import { UserAvatar } from '../components/common/UserAvatar';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type { SortOption } from '../types';
-
-function getInitials(name: string) {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
-}
 
 export function JobsPage() {
   const navigate = useNavigate();
@@ -175,7 +169,6 @@ export function JobsPage() {
   const ringCircumference = 276.46;
   const ringOffset = ringCircumference * (1 - profileCompletion / 100);
   const profileName = user?.name ?? '';
-  const profileInitials = profileName ? getInitials(profileName) : 'MH';
 
   return (
     <main className="mx-auto w-full max-w-[1380px] flex-1 px-4 py-6 pb-24 sm:px-8 animate-fade-up">
@@ -341,17 +334,10 @@ export function JobsPage() {
                     strokeDashoffset={ringOffset}
                   />
                 </svg>
-                {profile.photoUrl ? (
-                  <img
-                    src={resolveApiUrl(profile.photoUrl)}
-                    alt={profileName}
-                    className="h-20 w-20 rounded-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#0E2239] font-display text-xl font-extrabold text-white">
-                    {profileInitials}
-                  </div>
-                )}
+                <UserAvatar
+                  user={{ name: profileName, avatarUrl: profile.avatarUrl ?? profile.photoUrl }}
+                  size="xl"
+                />
               </div>
 
               <span className="relative z-10 -mt-3 inline-block rounded-full border border-[#F25C19]/25 bg-white px-2.5 py-0.5 text-xs font-bold text-[#F25C19] shadow-xs">

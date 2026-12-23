@@ -6,6 +6,7 @@ export interface SafeUser {
   email: string;
   role: UserRole;
   verified: boolean;
+  avatarUrl?: string | null;
 }
 
 declare global {

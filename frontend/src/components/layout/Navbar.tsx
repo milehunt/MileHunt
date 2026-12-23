@@ -13,19 +13,13 @@ import {
   X,
 } from 'lucide-react';
 import { Logo } from '../common/Logo';
-import { resolveApiUrl } from '../../lib/api';
+import { UserAvatar } from '../common/UserAvatar';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
 import { useNotificationsData } from '../../hooks/useNotificationsData';
 import { NotificationsDropdown } from './NotificationsPopover';
 
 const PROTECTED_PATHS = ['/recruiter', '/saved', '/applications', '/messages', '/profile', '/admin'];
-
-function getInitials(name: string) {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
-}
 
 function getRoleLabel(role: UserRole) {
   if (role === 'admin') return 'Admin';
@@ -70,8 +64,6 @@ export function Navbar() {
   const setCommandPaletteOpen = useMileHuntStore((s) => s.setCommandPaletteOpen);
   const isVerified = Boolean(user?.verified);
   const profile = useMileHuntStore((s) => s.profile);
-  const profilePhotoUrl = profile.photoUrl ? resolveApiUrl(profile.photoUrl) : '';
-  const [failedAvatarPhotoUrl, setFailedAvatarPhotoUrl] = useState<string | null>(null);
   const profileCompletion = useMemo(() => {
     const checks = [
       Boolean((profile.name || user?.name || '').trim()),
@@ -395,18 +387,12 @@ export function Navbar() {
                 title="Edit your profile"
                 className="flex cursor-pointer items-center gap-2 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] py-1 pr-2.5 pl-1 transition hover:border-[#F25C19]"
               >
-                {profilePhotoUrl && failedAvatarPhotoUrl !== profilePhotoUrl ? (
-                  <img
-                    src={profilePhotoUrl}
-                    alt={user.name}
-                    onError={() => setFailedAvatarPhotoUrl(profilePhotoUrl)}
-                    className="h-7 w-7 rounded-full object-cover ring-1 ring-slate-200"
-                  />
-                ) : (
-                  <div className="flex h-7 w-7 items-center justify-center rounded-full bg-[#0E2239] font-display text-[11px] font-extrabold text-white">
-                    {getInitials(user.name)}
-                  </div>
-                )}
+                <UserAvatar
+                  user={{ name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
+                  size="sm"
+                  className="ring-1 ring-slate-200"
+                  alt={user.name}
+                />
                 <div className="hidden text-left md:block">
                   <p className="max-w-[110px] truncate text-xs font-bold text-[#0E2239]">
                     {user.name}
@@ -484,18 +470,12 @@ export function Navbar() {
                 }}
                 className="flex cursor-pointer items-center gap-2.5 text-left"
               >
-                {profilePhotoUrl && failedAvatarPhotoUrl !== profilePhotoUrl ? (
-                  <img
-                    src={profilePhotoUrl}
-                    alt={user.name}
-                    onError={() => setFailedAvatarPhotoUrl(profilePhotoUrl)}
-                    className="h-8 w-8 rounded-full object-cover ring-1 ring-slate-200"
-                  />
-                ) : (
-                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#0E2239] font-display text-xs font-extrabold text-white">
-                    {getInitials(user.name)}
-                  </div>
-                )}
+                <UserAvatar
+                  user={{ name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
+                  size="sm"
+                  className="ring-1 ring-slate-200"
+                  alt={user.name}
+                />
                 <div>
                   <p className="text-xs font-bold text-[#0E2239]">{user.name}</p>
                   <span

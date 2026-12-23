@@ -263,6 +263,7 @@ interface MileHuntState {
     toastMessage?: string
   ) => Promise<UserProfile>;
   uploadPhoto: (file: File) => Promise<string>;
+  removeAvatar: () => Promise<void>;
   uploadResume: (
     file: File
   ) => Promise<{
@@ -898,7 +899,9 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         profile,
         openToWork: profile.openToWork ?? true,
         ...(state.user && profile.verified
-          ? { user: { ...state.user, verified: true } }
+          ? { user: { ...state.user, verified: true, avatarUrl: profile.avatarUrl ?? state.user.avatarUrl } }
+          : state.user && profile.avatarUrl
+            ? { user: { ...state.user, avatarUrl: profile.avatarUrl } }
           : {}),
         profileLoading: false,
         profileError: null,
@@ -921,9 +924,9 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       profile,
       openToWork: profile.openToWork ?? true,
       ...(currentUser && profile.name
-        ? { user: { ...currentUser, name: profile.name, verified: currentUser.verified || profile.verified } }
+        ? { user: { ...currentUser, name: profile.name, verified: currentUser.verified || profile.verified, avatarUrl: profile.avatarUrl ?? currentUser.avatarUrl } }
         : currentUser && profile.verified
-          ? { user: { ...currentUser, verified: true } }
+          ? { user: { ...currentUser, verified: true, avatarUrl: profile.avatarUrl ?? currentUser.avatarUrl } }
         : {}),
     });
     get().showToast(toastMessage);
@@ -932,14 +935,35 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
 
   uploadPhoto: async (file) => {
     const formData = new FormData();
-    formData.append('photo', file);
-    const { photoUrl } = await api.post<{ photoUrl: string }>(
-      '/api/profile/photo',
+    formData.append('avatar', file);
+    const { avatarUrl } = await api.post<{
+      avatarUrl: string;
+      user: AuthUser;
+    }>(
+      '/api/profile/avatar',
       formData
     );
-    set((s) => ({ profile: { ...s.profile, photoUrl } }));
+    set((s) => ({
+      user: s.user ? { ...s.user, avatarUrl } : s.user,
+      profile: { ...s.profile, avatarUrl, photoUrl: avatarUrl },
+      chatPeople: s.chatPeople.map((person) =>
+        person.isSelf ? { ...person, avatarUrl, photoUrl: avatarUrl } : person
+      ),
+    }));
     get().showToast('Profile photo updated!');
-    return photoUrl;
+    return avatarUrl;
+  },
+
+  removeAvatar: async () => {
+    await api.delete<{ avatarUrl: null }>('/api/profile/avatar');
+    set((s) => ({
+      user: s.user ? { ...s.user, avatarUrl: null } : s.user,
+      profile: { ...s.profile, avatarUrl: null, photoUrl: '' },
+      chatPeople: s.chatPeople.map((person) =>
+        person.isSelf ? { ...person, avatarUrl: null, photoUrl: '' } : person
+      ),
+    }));
+    get().showToast('Profile photo removed.');
   },
 
   uploadResume: async (file) => {

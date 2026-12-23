@@ -34,6 +34,7 @@ export interface AuthUser {
   email: string;
   role: UserRole;
   verified?: boolean;
+  avatarUrl?: string | null;
   approvalStatus?: RecruiterApprovalStatus;
   companyName?: string;
   companyWebsite?: string;
@@ -109,6 +110,7 @@ export interface UserProfile {
   hasResume?: boolean;
   resumes?: ResumeItem[];
   photoUrl: string;
+  avatarUrl?: string | null;
   openToWork?: boolean;
   links: {
     github: string;
@@ -361,6 +363,7 @@ export interface ChatPerson {
   city: string;
   headline: string;
   photoUrl: string;
+  avatarUrl?: string | null;
   verified: boolean;
   isSelf: boolean;
   isLiveProfile: boolean;
@@ -381,6 +384,12 @@ export interface ChatMessage {
   body: string;
   readAt: string | null;
   createdAt: string;
+  sender?: {
+    id: string;
+    name: string;
+    role: UserRole;
+    avatarUrl: string | null;
+  };
 }
 
 export interface ConnectionPostAlert {
@@ -414,6 +423,7 @@ export interface ChatConversationResponse {
     city: string;
     headline: string;
     photoUrl: string;
+    avatarUrl?: string | null;
     verified: boolean;
     isOnline: boolean;
     connectionStatus?: ConnectionRelationStatus;
@@ -430,6 +440,7 @@ export interface MemberPublicConnection {
   city: string;
   headline: string;
   photoUrl: string;
+  avatarUrl?: string | null;
   verified: boolean;
   isOnline: boolean;
 }
@@ -474,6 +485,7 @@ export interface MemberPublicProfile {
     year?: string;
   }>;
   photoUrl: string;
+  avatarUrl?: string | null;
   openToWork: boolean;
   links: {
     github: string;

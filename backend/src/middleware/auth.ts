@@ -35,6 +35,7 @@ export async function requireAuth(
         email: true,
         role: true,
         verified: true,
+        avatarUrl: true,
         status: true,
         emailVerified: true,
         approvalStatus: true,
@@ -104,6 +105,7 @@ export async function requireAuth(
       email: user.email,
       role: user.role,
       verified: user.verified,
+      avatarUrl: user.avatarUrl,
     };
     next();
   } catch (err) {
@@ -138,6 +140,7 @@ export async function optionalAuth(
         email: true,
         role: true,
         verified: true,
+        avatarUrl: true,
         status: true,
         emailVerified: true,
         approvalStatus: true,
@@ -159,6 +162,7 @@ export async function optionalAuth(
         email: user.email,
         role: user.role,
         verified: user.verified,
+        avatarUrl: user.avatarUrl,
       };
     }
     next();

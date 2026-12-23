@@ -1,6 +1,19 @@
-import type { Job, WorkMode } from '@prisma/client';
+import type { Job, User, WorkMode } from '@prisma/client';
 
 export type ApiWorkMode = 'Remote' | 'Hybrid' | 'On-site';
+
+export type SerializedUser = Pick<User, 'id' | 'name' | 'email' | 'role' | 'verified' | 'avatarUrl'>;
+
+export function serializeUser(user: SerializedUser): SerializedUser {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    verified: user.verified,
+    avatarUrl: user.avatarUrl,
+  };
+}
 
 export function workModeToApi(mode: WorkMode): ApiWorkMode {
   return mode === 'OnSite' ? 'On-site' : mode;

@@ -16,8 +16,9 @@ import {
   X,
 } from 'lucide-react';
 import { MemberProfileModal } from '../components/modals/MemberProfileModal';
-import { api, ApiError, resolveApiUrl } from '../lib/api';
+import { api, ApiError } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
+import { UserAvatar } from '../components/common/UserAvatar';
 import {
   getContactWarningMessage,
   stripContactInfo,
@@ -32,13 +33,6 @@ import type {
 
 const POLL_INTERVAL_MS = 5000;
 const MAX_MESSAGE_LENGTH = 1000;
-
-function getInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'MH';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
-}
 
 function getRoleLabel(role: UserRole) {
   if (role === 'admin') return 'Admin';
@@ -80,33 +74,16 @@ interface PersonAvatarProps {
   person: {
     name: string;
     photoUrl: string;
+    avatarUrl?: string | null;
     isOnline: boolean;
   };
   size?: 'sm' | 'md';
 }
 
 function PersonAvatar({ person, size = 'md' }: PersonAvatarProps) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const resolved = person.photoUrl ? resolveApiUrl(person.photoUrl) : '';
-  const showPhoto = Boolean(resolved && failedUrl !== resolved);
-  const dim = size === 'sm' ? 'h-9 w-9 text-xs' : 'h-11 w-11 text-sm';
-
   return (
     <div className="relative shrink-0">
-      {showPhoto ? (
-        <img
-          src={resolved}
-          alt={person.name}
-          onError={() => setFailedUrl(resolved)}
-          className={`${dim} rounded-full object-cover ring-1 ring-slate-200 dark:ring-slate-700`}
-        />
-      ) : (
-        <div
-          className={`${dim} flex items-center justify-center rounded-full bg-[#0E2239] font-display font-extrabold text-white dark:bg-[#F25C19]`}
-        >
-          {getInitials(person.name)}
-        </div>
-      )}
+      <UserAvatar user={person} size={size === 'sm' ? 'sm' : 'md'} className="ring-1 ring-slate-200 dark:ring-slate-700" />
       <span
         title={person.isOnline ? 'Online recently' : 'Active profile'}
         className={`absolute right-0 bottom-0 block h-3 w-3 rounded-full ring-2 ring-white dark:ring-[#161b26] ${
@@ -122,6 +99,7 @@ function PersonAvatar({ person, size = 'md' }: PersonAvatarProps) {
 export function MessagesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const user = useMileHuntStore((s) => s.user);
+  const myProfile = useMileHuntStore((s) => s.profile);
   const showToast = useMileHuntStore((s) => s.showToast);
   const chatPeople = useMileHuntStore((s) => s.chatPeople);
   const chatLiveCount = useMileHuntStore((s) => s.chatLiveCount);
@@ -467,6 +445,7 @@ export function MessagesPage() {
         city: activePersonSummary.city,
         headline: activePersonSummary.headline,
         photoUrl: activePersonSummary.photoUrl,
+        avatarUrl: activePersonSummary.avatarUrl,
         verified: activePersonSummary.verified,
         isOnline: activePersonSummary.isOnline,
         connectionStatus: activePersonSummary.connectionStatus ?? 'none',
@@ -864,10 +843,16 @@ export function MessagesPage() {
                   messages.map((msg) => {
                     const isMine = msg.senderId === user?.id;
                     return (
-                      <div
-                        key={msg.id}
-                        className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
-                      >
+                      <div key={msg.id} className={`flex items-end gap-2 ${isMine ? 'justify-end' : 'justify-start'}`}>
+                        {!isMine && (
+                          <UserAvatar
+                            user={{
+                              name: msg.sender?.name ?? displayPeer.name,
+                              avatarUrl: msg.sender?.avatarUrl || displayPeer.avatarUrl || displayPeer.photoUrl,
+                            }}
+                            size="sm"
+                          />
+                        )}
                         <div
                           className={`max-w-[82%] rounded-2xl px-3.5 py-2 text-sm leading-relaxed shadow-xs sm:max-w-[75%] ${
                             isMine
@@ -888,6 +873,12 @@ export function MessagesPage() {
                             {formatMessageTime(msg.createdAt)}
                           </p>
                         </div>
+                        {isMine && (
+                          <UserAvatar
+                            user={{ name: user?.name ?? 'You', avatarUrl: myProfile.avatarUrl || myProfile.photoUrl || user?.avatarUrl }}
+                            size="sm"
+                          />
+                        )}
                       </div>
                     );
                   })

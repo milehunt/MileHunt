@@ -396,6 +396,7 @@ async function handleOAuthCallback(
         email: user.email,
         role: user.role,
         verified: user.verified,
+        avatarUrl: 'avatarUrl' in user ? (user.avatarUrl as string | null) : null,
       },
       user.tokenVersion ?? 0
     );

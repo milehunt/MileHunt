@@ -16,6 +16,10 @@ function toPublicPhotoUrl(photoUrl: string | null | undefined): string {
   return photoUrl ? `/api/profile/photo/${encodeURIComponent(photoUrl)}` : '';
 }
 
+function getAvatarUrl(avatarUrl: string | null | undefined, legacyPhotoUrl?: string | null): string {
+  return avatarUrl || toPublicPhotoUrl(legacyPhotoUrl);
+}
+
 const sendMessageSchema = z.object({
   body: z
     .string()
@@ -39,6 +43,7 @@ const PUBLIC_PERSON_SELECT = {
   id: true,
   name: true,
   role: true,
+  avatarUrl: true,
   city: true,
   verified: true,
   lastSeenAt: true,
@@ -63,6 +68,7 @@ interface PublicPersonRow {
     headline: string;
     photoUrl: string;
   } | null;
+  avatarUrl: string | null;
 }
 
 interface ConnectionRow {
@@ -312,7 +318,8 @@ export function createChatRouter() {
           role: u.role,
           city: u.city,
           headline: u.profile?.headline ?? '',
-          photoUrl: toPublicPhotoUrl(u.profile?.photoUrl),
+          photoUrl: getAvatarUrl(u.avatarUrl, u.profile?.photoUrl),
+          avatarUrl: getAvatarUrl(u.avatarUrl, u.profile?.photoUrl),
           verified: u.verified,
           isSelf,
           isLiveProfile,
@@ -425,6 +432,7 @@ export function createChatRouter() {
         select: {
           id: true,
           name: true,
+          avatarUrl: true,
           role: true,
           city: true,
           verified: true,
@@ -566,7 +574,8 @@ export function createChatRouter() {
           skills: safeStringArray(member.profile?.skills),
           experience: safeObjectArray(member.profile?.experience),
           education: safeObjectArray(member.profile?.education),
-          photoUrl: toPublicPhotoUrl(member.profile?.photoUrl),
+          photoUrl: getAvatarUrl(member.avatarUrl, member.profile?.photoUrl),
+          avatarUrl: getAvatarUrl(member.avatarUrl, member.profile?.photoUrl),
           openToWork: Boolean(member.profile?.openToWork),
           links: {
             github: member.profile?.githubUrl ?? '',
@@ -582,7 +591,8 @@ export function createChatRouter() {
             role: u.role,
             city: u.city,
             headline: u.profile?.headline ?? '',
-            photoUrl: toPublicPhotoUrl(u.profile?.photoUrl),
+            photoUrl: getAvatarUrl(u.avatarUrl, u.profile?.photoUrl),
+            avatarUrl: getAvatarUrl(u.avatarUrl, u.profile?.photoUrl),
             verified: u.verified,
             isOnline: u.id === meId || isUserOnline(u.lastSeenAt, nowMs),
           })),
@@ -821,6 +831,9 @@ export function createChatRouter() {
             body: true,
             readAt: true,
             createdAt: true,
+            sender: {
+              select: { id: true, name: true, role: true, avatarUrl: true },
+            },
           },
         }),
         findConnectionBetween(meId, peerId),
@@ -849,6 +862,12 @@ export function createChatRouter() {
         body: m.body,
         readAt: m.readAt ? m.readAt.toISOString() : null,
         createdAt: m.createdAt.toISOString(),
+        sender: {
+          id: m.sender.id,
+          name: m.sender.name,
+          role: m.sender.role,
+          avatarUrl: m.sender.avatarUrl,
+        },
       }));
 
       res.json({
@@ -858,7 +877,8 @@ export function createChatRouter() {
           role: peer.role,
           city: peer.city,
           headline: peer.profile?.headline ?? '',
-          photoUrl: toPublicPhotoUrl(peer.profile?.photoUrl),
+          photoUrl: getAvatarUrl(peer.avatarUrl, peer.profile?.photoUrl),
+          avatarUrl: getAvatarUrl(peer.avatarUrl, peer.profile?.photoUrl),
           verified: peer.verified,
           isOnline: isUserOnline(peer.lastSeenAt, nowMs),
           connectionStatus: rel.connectionStatus,
@@ -961,6 +981,9 @@ export function createChatRouter() {
             body: true,
             readAt: true,
             createdAt: true,
+            sender: {
+              select: { id: true, name: true, role: true, avatarUrl: true },
+            },
           },
         });
 
@@ -979,6 +1002,12 @@ export function createChatRouter() {
             body: created.body,
             readAt: created.readAt ? created.readAt.toISOString() : null,
             createdAt: created.createdAt.toISOString(),
+            sender: {
+              id: created.sender.id,
+              name: created.sender.name,
+              role: created.sender.role,
+              avatarUrl: created.sender.avatarUrl,
+            },
           },
         });
       } catch (err) {

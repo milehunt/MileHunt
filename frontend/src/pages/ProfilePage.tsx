@@ -36,6 +36,8 @@ import {
 } from 'lucide-react';
 import { MatchRing } from '../components/common/MatchRing';
 import { MemberProfileModal } from '../components/modals/MemberProfileModal';
+import { ImageLightbox } from '../components/common/ImageLightbox';
+import { UserAvatar } from '../components/common/UserAvatar';
 import { ProfileEditModal } from '../components/profile/ProfileEditModal';
 import { resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
@@ -103,6 +105,7 @@ export function ProfilePage() {
   const user = useMileHuntStore((s) => s.user);
   const updateProfile = useMileHuntStore((s) => s.updateProfile);
   const uploadPhoto = useMileHuntStore((s) => s.uploadPhoto);
+  const removeAvatar = useMileHuntStore((s) => s.removeAvatar);
   const uploadResume = useMileHuntStore((s) => s.uploadResume);
   const removeResume = useMileHuntStore((s) => s.removeResume);
   const chatPeople = useMileHuntStore((s) => s.chatPeople);
@@ -115,6 +118,8 @@ export function ProfilePage() {
   );
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [removingPhoto, setRemovingPhoto] = useState(false);
+  const [showPhotoLightbox, setShowPhotoLightbox] = useState(false);
   const [uploadingResume, setUploadingResume] = useState(false);
   const [deletingResumeId, setDeletingResumeId] = useState<string | null>(null);
   const [draggingResume, setDraggingResume] = useState(false);
@@ -362,7 +367,7 @@ export function ProfilePage() {
         setCachedPhotoUrl(dataUrl);
         if (cachedPhotoKey) localStorage.setItem(cachedPhotoKey, dataUrl);
       } catch {
-        // The database remains the primary photo store if local caching is unavailable.
+        // Cloud storage remains the primary photo store if local caching is unavailable.
       }
     } catch (err) {
       setPhotoPreviewUrl(null);
@@ -374,6 +379,24 @@ export function ProfilePage() {
       setPhotoPreviewUrl(null);
       setUploadingPhoto(false);
       e.target.value = '';
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    setRemovingPhoto(true);
+    try {
+      await removeAvatar();
+      setCachedPhotoUrl(null);
+      setFailedPhotoUrl(null);
+      try {
+        if (cachedPhotoKey) localStorage.removeItem(cachedPhotoKey);
+      } catch {
+        // Ignore browser storage restrictions after server removal.
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not remove profile photo.', 'error');
+    } finally {
+      setRemovingPhoto(false);
     }
   };
 
@@ -694,18 +717,13 @@ export function ProfilePage() {
         {/* Centered Avatar + Identity */}
         <div className="mt-2 flex flex-col items-center text-center sm:mt-0">
           <div className="relative">
-            {showPhoto ? (
-              <img
-                src={resolvedPhoto}
-                alt={displayName}
-                onError={() => setFailedPhotoUrl(resolvedPhoto)}
-                className="h-20 w-20 rounded-full object-cover ring-4 ring-slate-100 sm:h-24 sm:w-24 dark:ring-[#262e3d]"
-              />
-            ) : (
-              <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#0E2239] font-display text-2xl font-extrabold text-white ring-4 ring-slate-100 sm:h-24 sm:w-24 sm:text-3xl dark:bg-[#F25C19] dark:ring-[#262e3d]">
-                {getInitials(displayName)}
-              </div>
-            )}
+            <UserAvatar
+              user={{ name: displayName, avatarUrl: resolvedPhoto }}
+              size="xl"
+              onClick={showPhoto ? () => setShowPhotoLightbox(true) : undefined}
+              onImageError={() => setFailedPhotoUrl(resolvedPhoto)}
+              className="ring-4 ring-slate-100 dark:ring-[#262e3d]"
+            />
 
             <button
               type="button"
@@ -728,6 +746,17 @@ export function ProfilePage() {
               className="hidden"
             />
           </div>
+
+          {(profile.avatarUrl || profile.photoUrl) && (
+            <button
+              type="button"
+              disabled={removingPhoto || uploadingPhoto}
+              onClick={() => void handleRemovePhoto()}
+              className="mt-2 text-xs font-semibold text-slate-500 underline decoration-slate-300 underline-offset-2 hover:text-[#F97316] disabled:opacity-50"
+            >
+              {removingPhoto ? 'Removing photo…' : 'Remove photo'}
+            </button>
+          )}
 
           <h1 className="mt-3.5 font-display text-xl font-extrabold text-[#0E2239] sm:text-2xl dark:text-white">
             {displayName}
@@ -808,9 +837,6 @@ export function ProfilePage() {
           ) : (
             <ul className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {myConnections.map((person) => {
-                const avatarUrl = person.photoUrl
-                  ? resolveApiUrl(person.photoUrl)
-                  : '';
                 return (
                   <li key={person.id}>
                     <button
@@ -818,17 +844,11 @@ export function ProfilePage() {
                       onClick={() => setProfileModalMemberId(person.id)}
                       className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-left transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c]"
                     >
-                      {avatarUrl ? (
-                        <img
-                          src={avatarUrl}
-                          alt={person.name}
-                          className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-slate-200 dark:ring-[#262e3d]"
-                        />
-                      ) : (
-                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0E2239] font-display text-xs font-extrabold text-white dark:bg-[#F25C19]">
-                          {getInitials(person.name)}
-                        </div>
-                      )}
+                      <UserAvatar
+                        user={{ name: person.name, avatarUrl: person.avatarUrl || person.photoUrl }}
+                        size="md"
+                        className="ring-1 ring-slate-200 dark:ring-[#262e3d]"
+                      />
                       <div className="min-w-0 flex-1">
                         <p className="truncate text-sm font-bold text-[#0E2239] dark:text-slate-100">
                           {person.name}
@@ -2086,6 +2106,13 @@ export function ProfilePage() {
           void fetchChatPeople({ silent: true });
         }}
       />
+      {showPhotoLightbox && showPhoto && (
+        <ImageLightbox
+          src={resolvedPhoto}
+          alt={displayName}
+          onClose={() => setShowPhotoLightbox(false)}
+        />
+      )}
     </main>
   );
 }

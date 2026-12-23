@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { ApiError, api, resolveApiUrl } from '../lib/api';
 import type { MemberPublicProfile, UserRole } from '../types';
+import { UserAvatar } from '../components/common/UserAvatar';
+import { ImageLightbox } from '../components/common/ImageLightbox';
 
 const CARD = 'rounded-2xl border border-[#E2E8F0] bg-white p-5 shadow-sm';
 const LABEL = 'text-xs font-bold tracking-wide text-slate-500 uppercase';
@@ -20,10 +22,6 @@ const VALUE = 'mt-1 text-sm font-medium text-[#0F172A]';
 
 function roleName(role: UserRole) {
   return role === 'admin' ? 'Admin' : role === 'recruiter' ? 'Recruiter' : 'Seeker';
-}
-
-function initials(name: string) {
-  return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase() || 'MH';
 }
 
 function safeLink(value: string) {
@@ -41,6 +39,8 @@ export function PublicMemberProfilePage() {
   const navigate = useNavigate();
   const [profile, setProfile] = useState<MemberPublicProfile | null>(null);
   const [error, setError] = useState('');
+  const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -63,7 +63,7 @@ export function PublicMemberProfilePage() {
     return <main className="mx-auto max-w-4xl px-4 py-14"><div className={`${CARD} text-center`}><h1 className="font-display text-xl font-extrabold text-[#0F172A]">Candidate profile unavailable</h1><p className="mt-2 text-sm text-slate-600">{error}</p><button type="button" onClick={() => navigate('/')} className="mt-5 rounded-full bg-[#F97316] px-5 py-2.5 text-sm font-bold text-white">Go to MileHunt</button></div></main>;
   }
 
-  const photoUrl = profile.photoUrl ? resolveApiUrl(profile.photoUrl) : '';
+  const photoUrl = profile.avatarUrl || profile.photoUrl ? resolveApiUrl(profile.avatarUrl || profile.photoUrl) : '';
   const socialLinks = [
     ['GitHub', profile.links.github],
     ['LinkedIn', profile.links.linkedin],
@@ -75,7 +75,13 @@ export function PublicMemberProfilePage() {
       <button type="button" onClick={() => navigate('/')} className="mb-5 inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-[#F97316]"><ArrowLeft className="h-4 w-4" />MileHunt</button>
       <div className="space-y-5">
         <section className={`${CARD} flex flex-col items-center text-center sm:p-8`}>
-          {photoUrl ? <img src={photoUrl} alt={profile.name} className="h-24 w-24 rounded-full border border-[#E2E8F0] object-cover" onError={(event) => { event.currentTarget.style.display = 'none'; }} /> : <div className="flex h-24 w-24 items-center justify-center rounded-full bg-[#0F172A] font-display text-2xl font-extrabold text-white">{initials(profile.name)}</div>}
+          <UserAvatar
+            user={{ name: profile.name, avatarUrl: photoUrl }}
+            size="xl"
+            onClick={photoUrl && !photoFailed ? () => setPhotoPreviewOpen(true) : undefined}
+            onImageError={() => setPhotoFailed(true)}
+            className="border border-[#E2E8F0]"
+          />
           <div className="mt-4 flex items-center gap-2"><h1 className="font-display text-2xl font-extrabold text-[#0F172A]">{profile.name}</h1>{profile.verified && <BadgeCheck aria-label="Verified" className="h-5 w-5 text-emerald-600" />}</div>
           <span className="mt-2 rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-bold text-[#F97316]">{roleName(profile.role)}</span>
           {(profile.currentRole || profile.currentCompany || profile.headline) && <p className="mt-3 text-sm font-medium text-slate-600">{profile.currentRole ? `${profile.currentRole}${profile.currentCompany ? ` at ${profile.currentCompany}` : ''}` : profile.headline}</p>}
@@ -104,8 +110,15 @@ export function PublicMemberProfilePage() {
 
         <section className={CARD}><h2 className="inline-flex items-center gap-2 font-display text-base font-extrabold text-[#0F172A]"><GraduationCap className="h-4 w-4 text-[#F97316]" />Education</h2>{profile.education.length ? <ul className="mt-3 space-y-2">{profile.education.map((item, index) => <li key={item.id ?? index} className="rounded-xl border border-[#E2E8F0] bg-slate-50 p-4"><h3 className="text-sm font-bold text-[#0F172A]">{item.degree || 'Degree'}</h3><p className="mt-1 text-xs text-slate-500">{[item.institution, item.year].filter(Boolean).join(' · ')}</p></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">No education added yet.</p>}</section>
 
-        <section className={CARD}><h2 className="inline-flex items-center gap-2 font-display text-base font-extrabold text-[#0F172A]"><Users className="h-4 w-4 text-[#F97316]" />Connections ({profile.connectionsCount})</h2>{profile.connections.length ? <ul className="mt-3 grid gap-2 sm:grid-cols-2">{profile.connections.map((connection) => <li key={connection.id}><button type="button" onClick={() => navigate(`/members/${encodeURIComponent(connection.id)}`)} className="w-full rounded-xl border border-[#E2E8F0] bg-slate-50 p-3 text-left hover:border-[#F97316]"><span className="block text-sm font-bold text-[#0F172A]">{connection.name}</span><span className="mt-1 block text-xs text-slate-500">{roleName(connection.role)}{connection.city ? ` · ${connection.city}` : ''}</span></button></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">No connections yet.</p>}</section>
+        <section className={CARD}><h2 className="inline-flex items-center gap-2 font-display text-base font-extrabold text-[#0F172A]"><Users className="h-4 w-4 text-[#F97316]" />Connections ({profile.connectionsCount})</h2>{profile.connections.length ? <ul className="mt-3 grid gap-2 sm:grid-cols-2">{profile.connections.map((connection) => <li key={connection.id}><button type="button" onClick={() => navigate(`/members/${encodeURIComponent(connection.id)}`)} className="flex w-full items-center gap-3 rounded-xl border border-[#E2E8F0] bg-slate-50 p-3 text-left hover:border-[#F97316]"><UserAvatar user={{ name: connection.name, avatarUrl: connection.avatarUrl || connection.photoUrl }} size="sm" /><span className="min-w-0"><span className="block truncate text-sm font-bold text-[#0F172A]">{connection.name}</span><span className="mt-1 block text-xs text-slate-500">{roleName(connection.role)}{connection.city ? ` · ${connection.city}` : ''}</span></span></button></li>)}</ul> : <p className="mt-2 text-sm text-slate-500">No connections yet.</p>}</section>
       </div>
+      {photoPreviewOpen && photoUrl && (
+        <ImageLightbox
+          src={photoUrl}
+          alt={profile.name}
+          onClose={() => setPhotoPreviewOpen(false)}
+        />
+      )}
     </main>
   );
 }

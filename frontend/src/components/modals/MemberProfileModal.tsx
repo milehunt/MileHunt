@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { ImageLightbox } from '../common/ImageLightbox';
+import { UserAvatar } from '../common/UserAvatar';
 import {
   BadgeCheck,
   Briefcase,
@@ -30,13 +32,6 @@ interface MemberProfileModalProps {
   onSelectMember: (memberId: string) => void;
   onStartChat: (memberId: string) => void;
   onConnectionChanged: () => void;
-}
-
-function getInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'MH';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
 }
 
 function getRoleLabel(role: UserRole) {
@@ -86,6 +81,7 @@ export function MemberProfileModal({
   }>({ memberId: null, profile: null, error: null });
   const [busy, setBusy] = useState(false);
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
+  const [photoPreviewOpen, setPhotoPreviewOpen] = useState(false);
   const [showFullProfile, setShowFullProfile] = useState(true);
 
   const profile = fetchState.memberId === memberId ? fetchState.profile : null;
@@ -248,7 +244,8 @@ export function MemberProfileModal({
     }
   };
 
-  const photoUrl = profile?.photoUrl ? resolveApiUrl(profile.photoUrl) : '';
+  const photoSource = profile?.avatarUrl || profile?.photoUrl || '';
+  const photoUrl = photoSource ? resolveApiUrl(photoSource) : '';
   const photoFailed = Boolean(photoUrl && failedPhotoUrl === photoUrl);
   const githubUrl = profile ? safeExternalUrl(profile.links.github) : null;
   const linkedinUrl = profile ? safeExternalUrl(profile.links.linkedin) : null;
@@ -301,18 +298,13 @@ export function MemberProfileModal({
               {/* Hero */}
               <div className="flex flex-col items-center text-center">
                 <div className="relative">
-                  {photoUrl && !photoFailed ? (
-                    <img
-                      src={photoUrl}
-                      alt={profile.name}
-                      onError={() => setFailedPhotoUrl(photoUrl)}
-                      className="h-20 w-20 rounded-full object-cover ring-2 ring-[#E2E8F0] dark:ring-[#262e3d]"
-                    />
-                  ) : (
-                    <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#0E2239] font-display text-xl font-extrabold text-white dark:bg-[#F25C19]">
-                      {getInitials(profile.name)}
-                    </div>
-                  )}
+                  <UserAvatar
+                    user={{ name: profile.name, avatarUrl: photoFailed ? null : photoUrl }}
+                    size="lg"
+                    onClick={photoUrl && !photoFailed ? () => setPhotoPreviewOpen(true) : undefined}
+                    onImageError={() => setFailedPhotoUrl(photoUrl)}
+                    className="ring-2 ring-[#E2E8F0] dark:ring-[#262e3d]"
+                  />
                   <span
                     className={`absolute right-0.5 bottom-0.5 h-3.5 w-3.5 rounded-full ring-2 ring-white dark:ring-[#161b26] ${
                       profile.isOnline
@@ -680,9 +672,10 @@ export function MemberProfileModal({
                           onClick={() => onSelectMember(conn.id)}
                           className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 text-left transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c]"
                         >
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0E2239] text-xs font-bold text-white dark:bg-[#F25C19]">
-                            {getInitials(conn.name)}
-                          </div>
+                          <UserAvatar
+                            user={{ name: conn.name, avatarUrl: conn.avatarUrl || conn.photoUrl }}
+                            size="sm"
+                          />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-xs font-bold text-[#0E2239] dark:text-slate-100">
                               {conn.name}
@@ -702,6 +695,13 @@ export function MemberProfileModal({
           )}
         </div>
       </div>
+      {photoPreviewOpen && photoUrl && (
+        <ImageLightbox
+          src={photoUrl}
+          alt={profile?.name ?? 'Member'}
+          onClose={() => setPhotoPreviewOpen(false)}
+        />
+      )}
     </div>,
     document.body
   );

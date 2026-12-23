@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -17,7 +17,7 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { resolveApiUrl } from '../../lib/api';
+import { UserAvatar } from '../common/UserAvatar';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
 import { useNotificationsData } from '../../hooks/useNotificationsData';
@@ -30,13 +30,6 @@ const PROTECTED_PATHS = [
   '/profile',
   '/admin',
 ];
-
-function getInitials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'MH';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
-}
 
 function getRoleLabel(role: UserRole) {
   if (role === 'admin') return 'Admin';
@@ -57,11 +50,10 @@ function getRoleBadgeClasses(role: UserRole) {
 export function MobileBottomNav() {
   const location = useLocation();
   const navigate = useNavigate();
-  const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
 
   const user = useMileHuntStore((s) => s.user);
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
-  const photoUrl = useMileHuntStore((s) => s.profile.photoUrl);
+  const profile = useMileHuntStore((s) => s.profile);
   const theme = useMileHuntStore((s) => s.theme);
   const toggleTheme = useMileHuntStore((s) => s.toggleTheme);
   const isMobileMenuOpen = useMileHuntStore((s) => s.isMobileMenuOpen);
@@ -81,10 +73,6 @@ export function MobileBottomNav() {
       : (liveStats?.counts.liveProfiles ?? 0);
 
   const isDark = theme === 'dark';
-  const resolvedPhoto = photoUrl ? resolveApiUrl(photoUrl) : '';
-  const showPhoto = Boolean(
-    isAuthenticated && resolvedPhoto && failedPhotoUrl !== resolvedPhoto
-  );
   const isSeeker = isAuthenticated && user?.role === 'seeker';
   const isRecruiter = isAuthenticated && user?.role === 'recruiter';
   const isAdmin = isAuthenticated && user?.role === 'admin';
@@ -380,18 +368,11 @@ export function MobileBottomNav() {
                 {isAuthenticated && user ? (
                   <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 dark:border-[#262e3d] dark:bg-[#1b2230]">
                     <div className="flex min-w-0 items-center gap-2.5">
-                      {showPhoto ? (
-                        <img
-                          src={resolvedPhoto}
-                          alt={user.name}
-                          onError={() => setFailedPhotoUrl(resolvedPhoto)}
-                          className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-slate-300 dark:ring-slate-600"
-                        />
-                      ) : (
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#0E2239] font-display text-xs font-extrabold text-white dark:bg-[#F25C19]">
-                          {getInitials(user.name)}
-                        </span>
-                      )}
+                      <UserAvatar
+                        user={{ name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
+                        size="md"
+                        className="ring-1 ring-slate-300 dark:ring-slate-600"
+                      />
                       <div className="min-w-0">
                         <p className="truncate text-sm font-bold text-[#0E2239] dark:text-slate-100">
                           {user.name}
@@ -479,27 +460,12 @@ export function MobileBottomNav() {
             aria-current={isProfileActive ? 'page' : undefined}
             className={baseTabClass}
           >
-            {showPhoto ? (
-              <img
-                src={resolvedPhoto}
-                alt={user?.name ?? 'Profile'}
-                onError={() => setFailedPhotoUrl(resolvedPhoto)}
-                className={`h-6 w-6 rounded-full object-cover ${
-                  isProfileActive
-                    ? 'ring-2 ring-[#F25C19]'
-                    : 'ring-1 ring-slate-300 dark:ring-slate-600'
-                }`}
+            {isAuthenticated && user ? (
+              <UserAvatar
+                user={{ name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
+                size="xs"
+                className={isProfileActive ? 'ring-2 ring-[#F25C19] ring-offset-1 dark:ring-white dark:ring-offset-[#161b26]' : 'ring-1 ring-slate-300 dark:ring-slate-600'}
               />
-            ) : isAuthenticated && user ? (
-              <span
-                className={`flex h-6 w-6 items-center justify-center rounded-full bg-[#0E2239] font-display text-[10px] font-extrabold text-white dark:bg-[#F25C19] ${
-                  isProfileActive
-                    ? 'ring-2 ring-[#F25C19] ring-offset-1 dark:ring-white dark:ring-offset-[#161b26]'
-                    : ''
-                }`}
-              >
-                {getInitials(user.name)}
-              </span>
             ) : (
               <User
                 className={iconClass(isProfileActive)}

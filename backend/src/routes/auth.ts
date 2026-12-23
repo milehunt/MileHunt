@@ -19,6 +19,7 @@ import { buildApprovalRequestedEmail } from '../lib/emailTemplates.js';
 import { validateCompanyEmail } from '../lib/emailValidation.js';
 import { getEnv } from '../lib/env.js';
 import { prisma } from '../lib/prisma.js';
+import { serializeUser } from '../lib/serializers.js';
 import { sendOtpEmail } from '../lib/resend.js';
 import { requireAuth } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -340,6 +341,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           email: true,
           role: true,
           verified: true,
+          avatarUrl: true,
           status: true,
           emailVerified: true,
           approvalStatus: true,
@@ -475,13 +477,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
         return;
       }
 
-      const safeUser = {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        verified: user.verified,
-      };
+      const safeUser = serializeUser(user);
       const token = signSessionToken(safeUser, user.tokenVersion ?? 0);
       setSessionCookie(res, token, true);
 
@@ -541,6 +537,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           email: true,
           role: true,
           verified: true,
+          avatarUrl: true,
           status: true,
           emailVerified: true,
           approvalStatus: true,
@@ -617,13 +614,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
         }
       }
 
-      const safeUser = {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        verified: user.verified,
-      };
+      const safeUser = serializeUser(user);
       const token = signSessionToken(safeUser, user.tokenVersion ?? 0);
       setSessionCookie(res, token, parsed.rememberMe);
 
