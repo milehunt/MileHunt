@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { hasActivePaidPlan } from '../lib/plans.js';
 import { prisma } from '../lib/prisma.js';
 import { sendEmail } from '../lib/email.js';
+import { getEnv } from '../lib/env.js';
 import { serializeJob } from '../lib/serializers.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -49,10 +50,6 @@ const scheduleInterviewSchema = z.object({
     (value) => new Date(value).getTime() > Date.now(),
     'Interview time must be in the future'
   ),
-  interviewUrl: z.union([
-    z.string().trim().url().max(1000),
-    z.literal(''),
-  ]).optional(),
   interviewNote: z.string().trim().max(1000).optional(),
 });
 
@@ -275,7 +272,7 @@ export function createRecruiterRouter() {
           status: 'Interview Scheduled',
           stepIndex: STATUS_STEP_INDEX['Interview Scheduled'],
           interviewAt: new Date(data.interviewAt),
-          interviewUrl: data.interviewUrl?.trim() || null,
+          interviewUrl: null,
           interviewNote: data.interviewNote?.trim() || null,
         },
       });
@@ -285,6 +282,7 @@ export function createRecruiterRouter() {
         timeStyle: 'short',
         timeZone: 'Asia/Kolkata',
       });
+      const meetingUrl = `${getEnv().FRONTEND_ORIGIN}/interview/${encodeURIComponent(applicationId)}`;
       void sendEmail({
         to: application.user.email,
         subject: `Interview scheduled: ${application.job.title} at ${application.job.company}`,
@@ -293,7 +291,7 @@ export function createRecruiterRouter() {
           '',
           `An interview has been scheduled for ${application.job.title} at ${application.job.company}.`,
           `When: ${dateLabel} (IST)`,
-          ...(updated.interviewUrl ? [`Meeting link: ${updated.interviewUrl}`] : []),
+          `Join your MileHunt interview: ${meetingUrl}`,
           ...(updated.interviewNote ? [`Note: ${updated.interviewNote}`] : []),
           '',
           'You can review the interview details from My Applications on MileHunt.',
@@ -307,7 +305,7 @@ export function createRecruiterRouter() {
           status: updated.status,
           stepIndex: updated.stepIndex,
           interviewAt: updated.interviewAt,
-          interviewUrl: updated.interviewUrl,
+          interviewUrl: meetingUrl,
           interviewNote: updated.interviewNote,
         },
       });

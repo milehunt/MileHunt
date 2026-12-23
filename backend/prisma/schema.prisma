@@ -235,10 +235,23 @@ model Application {
   interviewAt DateTime?
   interviewUrl String?
   interviewNote String?
+  interviewEvents InterviewEvent[]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
   @@unique([userId, jobId])
+}
+
+model InterviewEvent {
+  id            Int         @id @default(autoincrement())
+  applicationId String
+  application   Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  senderId      String
+  kind          String
+  payload       String      @default("")
+  createdAt     DateTime    @default(now())
+
+  @@index([applicationId, id])
 }
 
 model RecruiterShortlist {

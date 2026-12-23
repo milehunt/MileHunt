@@ -11,6 +11,7 @@ import { createAuthRouter } from './routes/auth.js';
 import { createChatRouter } from './routes/chat.js';
 import { createContactRouter } from './routes/contact.js';
 import { createJobsRouter } from './routes/jobs.js';
+import { createInterviewsRouter } from './routes/interviews.js';
 import { createOAuthRouter } from './routes/oauth.js';
 import {
   createPaymentsRouter,
@@ -77,6 +78,7 @@ export function createApp(options: CreateAppOptions = {}) {
   app.use('/api/applications', createApplicationsRouter());
   app.use('/api/profile', createProfileRouter());
   app.use('/api/recruiter', createRecruiterRouter());
+  app.use('/api/interviews', createInterviewsRouter());
   app.use('/api/reports', createReportsRouter());
   app.use('/api/admin', createAdminRouter());
 

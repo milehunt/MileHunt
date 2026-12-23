@@ -309,17 +309,13 @@ export function RecruiterDashboardPage() {
                           if (!draft.at) return;
                           void scheduleInterview(item.id, {
                             interviewAt: new Date(draft.at).toISOString(),
-                            interviewUrl: draft.url.trim(),
                             interviewNote: draft.note.trim(),
                           }).then((ok) => { if (ok) setEditingInterviewId(null); });
                         }}>
                           <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#0E2239]"><CalendarClock className="h-4 w-4 text-[#F25C19]" />Interview meeting details</p>
-                          <div className="grid gap-2 sm:grid-cols-2">
+                          <div className="grid gap-2">
                             <label className="text-[11px] font-semibold text-slate-600">Date and time
                               <input required type="datetime-local" min={new Date().toISOString().slice(0, 16)} value={draft.at} onChange={(event) => setDraft('at', event.target.value)} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-2.5 py-2 text-xs text-[#0E2239]" />
-                            </label>
-                            <label className="text-[11px] font-semibold text-slate-600">Meeting link (optional)
-                              <input type="url" placeholder="https://meet.google.com/..." value={draft.url} onChange={(event) => setDraft('url', event.target.value)} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-2.5 py-2 text-xs text-[#0E2239]" />
                             </label>
                           </div>
                           <label className="mt-2 block text-[11px] font-semibold text-slate-600">Note for candidate (optional)
@@ -334,10 +330,11 @@ export function RecruiterDashboardPage() {
                         <button type="button" onClick={() => {
                           const date = item.interviewAt ? new Date(item.interviewAt) : null;
                           const at = date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
-                          setInterviewDrafts((current) => ({ ...current, [item.id]: { at, url: item.interviewUrl ?? '', note: item.interviewNote ?? '' } }));
+                          setInterviewDrafts((current) => ({ ...current, [item.id]: { at, url: '', note: item.interviewNote ?? '' } }));
                           setEditingInterviewId(item.id);
                         }} className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19]"><CalendarClock className="h-3.5 w-3.5 text-[#F25C19]" />{item.interviewAt ? 'Reschedule interview' : 'Schedule interview'}</button>
                       )}
+                      {item.interviewAt && editingInterviewId !== item.id && <button type="button" onClick={() => navigate(`/interview/${encodeURIComponent(item.id)}`)} className="ml-2 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#F25C19] px-3 py-2 text-xs font-bold text-white"><Video className="h-3.5 w-3.5" />Join interview</button>}
                     </div>
                   )}
                 </div>

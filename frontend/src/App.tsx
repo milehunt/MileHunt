@@ -31,6 +31,9 @@ const ApplicationsPage = lazy(() =>
     default: m.ApplicationsPage,
   }))
 );
+const InterviewRoomPage = lazy(() =>
+  import('./pages/InterviewRoomPage').then((m) => ({ default: m.InterviewRoomPage }))
+);
 const MessagesPage = lazy(() =>
   import('./pages/MessagesPage').then((m) => ({ default: m.MessagesPage }))
 );
@@ -108,6 +111,7 @@ function AppShell() {
   const { pathname } = useLocation();
   const isAuthPage = AUTH_ROUTES.includes(pathname);
   const isMessagesPage = pathname === '/messages';
+  const isInterviewPage = pathname.startsWith('/interview/');
 
   const closeJobDrawer = useMileHuntStore((s) => s.closeJobDrawer);
   const closeStatsModal = useMileHuntStore((s) => s.closeStatsModal);
@@ -190,7 +194,7 @@ function AppShell() {
   return (
     <div
       className={`flex min-h-screen w-full flex-col ${
-        !isAuthPage ? 'pb-24 md:pb-0' : ''
+        !isAuthPage && !isInterviewPage ? 'pb-24 md:pb-0' : ''
       } ${isMessagesPage ? 'md:h-dvh md:overflow-hidden' : ''}`}
     >
       <ConfettiCanvas />
@@ -207,7 +211,7 @@ function AppShell() {
             : 'Scheduled maintenance is underway — some actions may be temporarily unavailable.'}
         </div>
       )}
-      {!isAuthPage && <Navbar />}
+      {!isAuthPage && !isInterviewPage && <Navbar />}
 
       <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
@@ -215,6 +219,7 @@ function AppShell() {
           <Route path="/home" element={<HomePage />} />
           <Route path="/jobs" element={<JobsPage />} />
           <Route path="/members/:memberId" element={<PublicMemberProfilePage />} />
+          <Route path="/interview/:applicationId" element={<ProtectedRoute authToastMessage="Log in with the account connected to this interview to join"><InterviewRoomPage /></ProtectedRoute>} />
           <Route
             path="/saved"
             element={
@@ -288,13 +293,13 @@ function AppShell() {
         </Routes>
       </Suspense>
 
-      {!isAuthPage && (
+      {!isAuthPage && !isInterviewPage && (
         <div className={isMessagesPage ? 'md:hidden' : undefined}>
           <Footer />
         </div>
       )}
-      {!isAuthPage && <NotificationsSheet />}
-      {!isAuthPage && <MobileBottomNav />}
+      {!isAuthPage && !isInterviewPage && <NotificationsSheet />}
+      {!isAuthPage && !isInterviewPage && <MobileBottomNav />}
       {(pathname === '/jobs' || pathname === '/saved') && <CompareDock />}
       <CompareModal />
       <CommandPaletteModal />

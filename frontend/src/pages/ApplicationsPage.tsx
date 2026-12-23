@@ -150,7 +150,7 @@ export function ApplicationsPage() {
                     <h4 className="flex items-center gap-2 text-sm font-bold text-[#0E2239]"><CalendarClock className="h-4 w-4 text-[#F25C19]" />Interview details</h4>
                     <p className="mt-2 text-sm font-semibold text-[#0E2239]">{new Date(app.interviewAt).toLocaleString([], { dateStyle: 'full', timeStyle: 'short' })}</p>
                     {app.interviewNote && <p className="mt-1 whitespace-pre-wrap text-xs text-slate-600">{app.interviewNote}</p>}
-                    {app.interviewUrl && <a href={app.interviewUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#F25C19] px-3 py-2 text-xs font-bold text-white hover:bg-orange-600"><Video className="h-3.5 w-3.5" />Join interview</a>}
+                    {app.id && <button type="button" onClick={() => navigate(`/interview/${encodeURIComponent(app.id!)}`)} className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#F25C19] px-3 py-2 text-xs font-bold text-white hover:bg-orange-600"><Video className="h-3.5 w-3.5" />Join interview</button>}
                   </section>
                 )}
 
