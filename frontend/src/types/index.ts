@@ -311,7 +311,8 @@ export type StatsModalKey =
   | 'profile-registered'
   | 'live-profiles'
   | 'hired'
-  | 'post-feed';
+  | 'post-feed'
+  | 'visitors';
 
 export interface StatsPopupEntry {
   userId?: string;
@@ -331,6 +332,7 @@ export interface LivePlatformCounts {
   liveProfiles: number;
   candidatesHired: number;
   livePosts: number;
+  totalVisitors: number;
 }
 
 export interface LivePlatformStats {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowUpRight,
   CheckCircle2,
+  Eye,
   FileText,
   Radio,
   UserPlus,
@@ -32,6 +33,7 @@ export function PlatformStats() {
       liveProfiles: 0,
       candidatesHired: 0,
       livePosts: 0,
+      totalVisitors: 0,
     };
     return [
       {
@@ -40,9 +42,9 @@ export function PlatformStats() {
         label: 'Profiles Registered',
       },
       {
-        key: 'live-profiles',
-        target: counts.liveProfiles,
-        label: 'Live Profiles',
+        key: 'post-feed',
+        target: counts.livePosts,
+        label: 'Live Posts',
       },
       {
         key: 'hired',
@@ -50,9 +52,9 @@ export function PlatformStats() {
         label: 'Candidates Hired',
       },
       {
-        key: 'post-feed',
-        target: counts.livePosts,
-        label: 'Live Posts',
+        key: 'visitors',
+        target: counts.totalVisitors,
+        label: 'Total Visitors',
       },
     ];
   }, [liveStats]);
@@ -109,6 +111,12 @@ export function PlatformStats() {
         return (
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#0E2239] text-white">
             <FileText className="h-5 w-5" />
+          </div>
+        );
+      case 'visitors':
+        return (
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#DCE8F2]/60 text-[#0E2239]">
+            <Eye className="h-5 w-5" />
           </div>
         );
     }

@@ -3,6 +3,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { Loader2 } from 'lucide-react';
 import { ConfettiCanvas } from './components/common/ConfettiCanvas';
 import { ToastContainer } from './components/common/ToastContainer';
+import { api } from './lib/api';
 import { CompareDock } from './components/jobs/CompareDock';
 import { CompareModal } from './components/jobs/CompareModal';
 import { JobDrawer } from './components/jobs/JobDrawer';
@@ -136,6 +137,20 @@ function AppShell() {
       void fetchJobs();
     }
   }, [restoreSession, fetchPublicConfig, fetchLiveStats, fetchJobs]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    try {
+      const visitorStorageKey = 'milehunt-visitor-id';
+      let visitorId = window.localStorage.getItem(visitorStorageKey);
+      if (!visitorId) {
+        visitorId = window.crypto.randomUUID();
+        window.localStorage.setItem(visitorStorageKey, visitorId);
+      }
+      void api.post('/api/stats/visitors', { visitorId }).catch(() => undefined);
+    } catch {
+      // Visitor tracking is optional when browser storage is unavailable.
+    }
+  }, []);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'smooth' });

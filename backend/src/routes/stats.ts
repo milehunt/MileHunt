@@ -1,8 +1,33 @@
 import { Router } from 'express';
+import rateLimit from 'express-rate-limit';
+import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 
 export function createStatsRouter() {
   const router = Router();
+  const visitorSchema = z.object({
+    visitorId: z.string().uuid(),
+  });
+  const visitorLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: 30,
+    standardHeaders: true,
+    legacyHeaders: false,
+  });
+
+  router.post('/visitors', visitorLimiter, async (req, res, next) => {
+    try {
+      const { visitorId } = visitorSchema.parse(req.body);
+      await prisma.siteVisitor.upsert({
+        where: { id: visitorId },
+        create: { id: visitorId },
+        update: {},
+      });
+      res.status(204).end();
+    } catch (err) {
+      next(err);
+    }
+  });
 
   router.get('/', async (_req, res, next) => {
     try {
@@ -11,6 +36,7 @@ export function createStatsRouter() {
         liveProfiles,
         candidatesHired,
         livePosts,
+        totalVisitors,
         recentUsers,
         activeUsers,
         recentHires,
@@ -36,6 +62,7 @@ export function createStatsRouter() {
         prisma.job.count({
           where: { moderationStatus: 'Live' },
         }),
+        prisma.siteVisitor.count(),
         prisma.user.findMany({
           where: {
             role: { in: ['seeker', 'recruiter'] },
@@ -113,6 +140,7 @@ export function createStatsRouter() {
           liveProfiles,
           candidatesHired,
           livePosts,
+          totalVisitors,
         },
         popups: {
           'profile-registered': {
@@ -151,6 +179,17 @@ export function createStatsRouter() {
               secondary: `${j.company} · ${j.location}`,
               badge: j.postedAgo,
             })),
+          },
+          visitors: {
+            title: 'Total Visitors',
+            subtitle: 'Unique browsers that have visited MileHunt',
+            items: [
+              {
+                primary: totalVisitors.toLocaleString('en-IN'),
+                secondary: 'Unique browsers recorded',
+                badge: 'All time',
+              },
+            ],
           },
         },
         ticker,

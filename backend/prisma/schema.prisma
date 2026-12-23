@@ -176,6 +176,11 @@ model UserResume {
   @@index([userId, createdAt])
 }
 
+model SiteVisitor {
+  id        String   @id @db.Uuid
+  createdAt DateTime @default(now())
+}
+
 model Job {
   id               Int                 @id @default(autoincrement())
   title            String
