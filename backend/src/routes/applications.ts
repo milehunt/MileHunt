@@ -223,6 +223,9 @@ export function createApplicationsRouter() {
           stepIndex: row.stepIndex,
           appliedDate: row.appliedDate,
           note: row.note,
+          interviewAt: row.interviewAt,
+          interviewUrl: row.interviewUrl,
+          interviewNote: row.interviewNote,
           job: serializeJob(row.job),
         })),
       });

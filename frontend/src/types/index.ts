@@ -158,6 +158,9 @@ export interface ApplicationItem {
   stepIndex: number;
   appliedDate: string;
   note: string;
+  interviewAt?: string | null;
+  interviewUrl?: string | null;
+  interviewNote?: string | null;
   job?: Job;
 }
 
@@ -169,6 +172,9 @@ export interface RecruiterApplicant {
   stepIndex: number;
   appliedDate: string;
   note: string;
+  interviewAt?: string | null;
+  interviewUrl?: string | null;
+  interviewNote?: string | null;
   applicant: {
     id: string;
     name: string;

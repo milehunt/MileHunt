@@ -232,6 +232,9 @@ model Application {
   stepIndex   Int      @default(0)
   appliedDate String
   note        String   @default("")
+  interviewAt DateTime?
+  interviewUrl String?
+  interviewNote String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

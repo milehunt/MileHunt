@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { hasActivePaidPlan } from '../lib/plans.js';
 import { prisma } from '../lib/prisma.js';
+import { sendEmail } from '../lib/email.js';
 import { serializeJob } from '../lib/serializers.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -41,6 +42,18 @@ const updateApplicationStatusSchema = z.object({
     'Rejected',
   ]),
   note: z.string().trim().max(500).optional(),
+});
+
+const scheduleInterviewSchema = z.object({
+  interviewAt: z.string().datetime({ offset: true }).refine(
+    (value) => new Date(value).getTime() > Date.now(),
+    'Interview time must be in the future'
+  ),
+  interviewUrl: z.union([
+    z.string().trim().url().max(1000),
+    z.literal(''),
+  ]).optional(),
+  interviewNote: z.string().trim().max(1000).optional(),
 });
 
 const candidateSearchSchema = z.object({
@@ -139,6 +152,9 @@ export function createRecruiterRouter() {
           stepIndex: app.stepIndex,
           appliedDate: app.appliedDate,
           note: app.note,
+          interviewAt: app.interviewAt,
+          interviewUrl: app.interviewUrl,
+          interviewNote: app.interviewNote,
           priority,
           applicant: {
             id: app.user.id,
@@ -223,6 +239,76 @@ export function createRecruiterRouter() {
           stepIndex: updated.stepIndex,
           appliedDate: updated.appliedDate,
           note: updated.note,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Schedule an interview only for an application to a job owned by this recruiter.
+  router.patch('/applications/:applicationId/interview', async (req, res, next) => {
+    try {
+      const { applicationId } = applicationIdParamSchema.parse(req.params);
+      const data = scheduleInterviewSchema.parse(req.body);
+      const application = await prisma.application.findUnique({
+        where: { id: applicationId },
+        include: {
+          job: { select: { recruiterId: true, title: true, company: true } },
+          user: { select: { name: true, email: true } },
+        },
+      });
+
+      if (!application) {
+        throw new AppError(404, 'APPLICATION_NOT_FOUND', 'Application not found');
+      }
+      if (application.job.recruiterId !== req.user!.id) {
+        throw new AppError(403, 'FORBIDDEN', 'You can only schedule interviews for your own jobs');
+      }
+      if (application.status === 'Rejected' || application.status === 'Hired') {
+        throw new AppError(400, 'APPLICATION_CLOSED', 'This application is closed');
+      }
+
+      const updated = await prisma.application.update({
+        where: { id: applicationId },
+        data: {
+          status: 'Interview Scheduled',
+          stepIndex: STATUS_STEP_INDEX['Interview Scheduled'],
+          interviewAt: new Date(data.interviewAt),
+          interviewUrl: data.interviewUrl?.trim() || null,
+          interviewNote: data.interviewNote?.trim() || null,
+        },
+      });
+
+      const dateLabel = updated.interviewAt!.toLocaleString('en-IN', {
+        dateStyle: 'full',
+        timeStyle: 'short',
+        timeZone: 'Asia/Kolkata',
+      });
+      void sendEmail({
+        to: application.user.email,
+        subject: `Interview scheduled: ${application.job.title} at ${application.job.company}`,
+        text: [
+          `Hi ${application.user.name},`,
+          '',
+          `An interview has been scheduled for ${application.job.title} at ${application.job.company}.`,
+          `When: ${dateLabel} (IST)`,
+          ...(updated.interviewUrl ? [`Meeting link: ${updated.interviewUrl}`] : []),
+          ...(updated.interviewNote ? [`Note: ${updated.interviewNote}`] : []),
+          '',
+          'You can review the interview details from My Applications on MileHunt.',
+        ].join('\n'),
+        template: 'candidate_interview_scheduled',
+      }).catch((error) => console.error('Failed to send interview email:', error));
+
+      res.json({
+        application: {
+          id: updated.id,
+          status: updated.status,
+          stepIndex: updated.stepIndex,
+          interviewAt: updated.interviewAt,
+          interviewUrl: updated.interviewUrl,
+          interviewNote: updated.interviewNote,
         },
       });
     } catch (err) {

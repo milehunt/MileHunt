@@ -305,6 +305,11 @@ interface MileHuntState {
     status: string,
     note?: string
   ) => Promise<boolean>;
+  scheduleInterview: (applicationId: string, details: {
+    interviewAt: string;
+    interviewUrl?: string;
+    interviewNote?: string;
+  }) => Promise<boolean>;
   fetchCandidates: (q?: string) => Promise<void>;
   toggleShortlistCandidate: (
     candidateId: string,
@@ -1309,6 +1314,31 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         getErrorMessage(err, 'Failed to update applicant status'),
         'error'
       );
+      return false;
+    }
+  },
+
+  scheduleInterview: async (applicationId, details) => {
+    try {
+      const { application } = await api.patch<{
+        application: {
+          id: string;
+          status: string;
+          stepIndex: number;
+          interviewAt: string;
+          interviewUrl: string | null;
+          interviewNote: string | null;
+        };
+      }>(`/api/recruiter/applications/${applicationId}/interview`, details);
+      set((s) => ({
+        selectedJobApplicants: s.selectedJobApplicants.map((item) =>
+          item.id === applicationId ? { ...item, ...application } : item
+        ),
+      }));
+      get().showToast('Interview scheduled and candidate notified');
+      return true;
+    } catch (err) {
+      get().showToast(getErrorMessage(err, 'Unable to schedule interview'), 'error');
       return false;
     }
   },

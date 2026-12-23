@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Download, Loader2, Plus, Search, Users } from 'lucide-react';
+import { CalendarClock, Download, Loader2, Plus, Search, Users, Video } from 'lucide-react';
 import { resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 
@@ -17,6 +17,8 @@ export function RecruiterDashboardPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
   const [activeJobId, setActiveJobId] = useState<number | null>(null);
+  const [interviewDrafts, setInterviewDrafts] = useState<Record<string, { at: string; url: string; note: string }>>({});
+  const [editingInterviewId, setEditingInterviewId] = useState<string | null>(null);
 
   const recruiterJobs = useMileHuntStore((s) => s.recruiterJobs);
   const recruiterJobsLoading = useMileHuntStore((s) => s.recruiterJobsLoading);
@@ -33,6 +35,7 @@ export function RecruiterDashboardPage() {
   const updateApplicationStatus = useMileHuntStore(
     (s) => s.updateApplicationStatus
   );
+  const scheduleInterview = useMileHuntStore((s) => s.scheduleInterview);
 
   const candidates = useMileHuntStore((s) => s.candidates);
   const candidatesLoading = useMileHuntStore((s) => s.candidatesLoading);
@@ -287,6 +290,55 @@ export function RecruiterDashboardPage() {
                         Download {item.applicant.resumeName || 'Resume'}
                       </span>
                     </a>
+                  )}
+                  {item.interviewAt && editingInterviewId !== item.id && (
+                    <div className="mt-3 rounded-xl border border-orange-200 bg-orange-50/70 p-3 text-xs text-[#0E2239]">
+                      <p className="font-bold">Interview scheduled</p>
+                      <p className="mt-1">{new Date(item.interviewAt).toLocaleString()}</p>
+                      {item.interviewUrl && <a href={item.interviewUrl} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 font-semibold text-[#F25C19] hover:underline"><Video className="h-3.5 w-3.5" />Open meeting link</a>}
+                      {item.interviewNote && <p className="mt-1 text-slate-600">{item.interviewNote}</p>}
+                    </div>
+                  )}
+                  {item.status !== 'Rejected' && item.status !== 'Hired' && (
+                    <div className="mt-3">
+                      {editingInterviewId === item.id ? (() => {
+                        const draft = interviewDrafts[item.id] ?? { at: '', url: '', note: '' };
+                        const setDraft = (field: 'at' | 'url' | 'note', value: string) => setInterviewDrafts((current) => ({ ...current, [item.id]: { ...draft, [field]: value } }));
+                        return <form className="rounded-xl border border-[#E2E8F0] bg-white p-3" onSubmit={(event) => {
+                          event.preventDefault();
+                          if (!draft.at) return;
+                          void scheduleInterview(item.id, {
+                            interviewAt: new Date(draft.at).toISOString(),
+                            interviewUrl: draft.url.trim(),
+                            interviewNote: draft.note.trim(),
+                          }).then((ok) => { if (ok) setEditingInterviewId(null); });
+                        }}>
+                          <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-[#0E2239]"><CalendarClock className="h-4 w-4 text-[#F25C19]" />Interview meeting details</p>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <label className="text-[11px] font-semibold text-slate-600">Date and time
+                              <input required type="datetime-local" min={new Date().toISOString().slice(0, 16)} value={draft.at} onChange={(event) => setDraft('at', event.target.value)} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-2.5 py-2 text-xs text-[#0E2239]" />
+                            </label>
+                            <label className="text-[11px] font-semibold text-slate-600">Meeting link (optional)
+                              <input type="url" placeholder="https://meet.google.com/..." value={draft.url} onChange={(event) => setDraft('url', event.target.value)} className="mt-1 w-full rounded-lg border border-[#E2E8F0] px-2.5 py-2 text-xs text-[#0E2239]" />
+                            </label>
+                          </div>
+                          <label className="mt-2 block text-[11px] font-semibold text-slate-600">Note for candidate (optional)
+                            <textarea rows={2} maxLength={1000} value={draft.note} onChange={(event) => setDraft('note', event.target.value)} placeholder="Interview format, preparation details..." className="mt-1 w-full resize-y rounded-lg border border-[#E2E8F0] px-2.5 py-2 text-xs text-[#0E2239]" />
+                          </label>
+                          <div className="mt-2 flex gap-2">
+                            <button type="submit" className="cursor-pointer rounded-lg bg-[#F25C19] px-3 py-2 text-xs font-bold text-white">Save interview</button>
+                            <button type="button" onClick={() => setEditingInterviewId(null)} className="cursor-pointer rounded-lg border border-[#E2E8F0] px-3 py-2 text-xs font-semibold text-slate-600">Cancel</button>
+                          </div>
+                        </form>;
+                      })() : (
+                        <button type="button" onClick={() => {
+                          const date = item.interviewAt ? new Date(item.interviewAt) : null;
+                          const at = date ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
+                          setInterviewDrafts((current) => ({ ...current, [item.id]: { at, url: item.interviewUrl ?? '', note: item.interviewNote ?? '' } }));
+                          setEditingInterviewId(item.id);
+                        }} className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19]"><CalendarClock className="h-3.5 w-3.5 text-[#F25C19]" />{item.interviewAt ? 'Reschedule interview' : 'Schedule interview'}</button>
+                      )}
+                    </div>
                   )}
                 </div>
               ))}

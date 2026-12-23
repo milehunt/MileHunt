@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Loader2 } from 'lucide-react';
+import { CalendarClock, Loader2, Video } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 
@@ -143,6 +143,15 @@ export function ApplicationsPage() {
                       </div>
                     ))}
                   </div>
+                )}
+
+                {app.interviewAt && (
+                  <section className="mt-4 rounded-2xl border border-orange-200 bg-orange-50/70 p-4" aria-label="Interview details">
+                    <h4 className="flex items-center gap-2 text-sm font-bold text-[#0E2239]"><CalendarClock className="h-4 w-4 text-[#F25C19]" />Interview details</h4>
+                    <p className="mt-2 text-sm font-semibold text-[#0E2239]">{new Date(app.interviewAt).toLocaleString([], { dateStyle: 'full', timeStyle: 'short' })}</p>
+                    {app.interviewNote && <p className="mt-1 whitespace-pre-wrap text-xs text-slate-600">{app.interviewNote}</p>}
+                    {app.interviewUrl && <a href={app.interviewUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#F25C19] px-3 py-2 text-xs font-bold text-white hover:bg-orange-600"><Video className="h-3.5 w-3.5" />Join interview</a>}
+                  </section>
                 )}
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
