@@ -3,6 +3,8 @@ import { ApiError, api, setUnauthorizedHandler } from '../lib/api';
 import type {
   AdBanner,
   AdminAuditLogItem,
+  AdminUserProfile,
+  AdminUserProfileUpdate,
   AdminUserRecord,
   AppMode,
   ApplicationItem,
@@ -331,6 +333,11 @@ interface MileHuntState {
   toggleVerifyUser: (userId: string) => Promise<void>;
   toggleSuspendUser: (userId: string) => Promise<void>;
   deleteAdminUser: (userId: string) => Promise<void>;
+  fetchAdminUserProfile: (userId: string) => Promise<AdminUserProfile>;
+  updateAdminUserProfile: (
+    userId: string,
+    updates: AdminUserProfileUpdate
+  ) => Promise<AdminUserProfile>;
   updateReportStatus: (reportId: string, status: ReportStatus) => Promise<void>;
   saveAdBanner: (
     banner: Omit<AdBanner, 'id'> & { id?: string }
@@ -1681,6 +1688,29 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     } catch (err) {
       get().showToast(getErrorMessage(err, 'Failed to update user'), 'error');
     }
+  },
+
+  fetchAdminUserProfile: async (userId) => {
+    const { user } = await api.get<{ user: AdminUserProfile }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/profile`
+    );
+    return user;
+  },
+
+  updateAdminUserProfile: async (userId, updates) => {
+    const { user } = await api.patch<{ user: AdminUserProfile }>(
+      `/api/admin/users/${encodeURIComponent(userId)}/profile`,
+      updates
+    );
+    set((s) => ({
+      adminUsers: s.adminUsers.map((adminUser) =>
+        adminUser.id === userId
+          ? { ...adminUser, name: user.name, city: user.city }
+          : adminUser
+      ),
+    }));
+    get().showToast(`${user.name}'s profile updated`);
+    return user;
   },
 
   deleteAdminUser: async (userId) => {

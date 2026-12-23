@@ -13,6 +13,7 @@ import {
   PHOTOS_DIR,
   RESUMES_DIR,
 } from '../lib/fileValidation.js';
+import { parseIndiaLocation } from '../lib/indiaLocation.js';
 import { prisma } from '../lib/prisma.js';
 import {
   formatSalaryRange,
@@ -96,6 +97,28 @@ const suspendUserSchema = z.object({
   status: z.enum(['Active', 'Suspended']).optional(),
 });
 
+const adminUserProfileUpdateSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  headline: z.string().trim().max(160).optional(),
+  bio: z.string().trim().max(2000).optional(),
+  location: z.string().trim().max(160).optional(),
+  phone: z.string().trim().max(40).optional(),
+  currentRole: z.string().trim().max(120).optional(),
+  currentCompany: z.string().trim().max(120).optional(),
+  summary: z.string().trim().max(3000).optional(),
+  preferredLocations: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
+  preferredRole: z.string().trim().max(120).optional(),
+  preferredSalary: z.string().trim().max(80).optional(),
+  preferredShift: z.string().trim().max(80).optional(),
+  jobType: z.string().trim().max(80).optional(),
+  employmentType: z.string().trim().max(80).optional(),
+  totalExperience: z.string().trim().max(80).optional(),
+  currentSalary: z.string().trim().max(80).optional(),
+  noticePeriod: z.string().trim().max(80).optional(),
+  skills: z.array(z.string().trim().min(1).max(40)).max(50).optional(),
+  openToWork: z.boolean().optional(),
+});
+
 const rejectRecruiterSchema = z.object({
   reason: z.string().trim().max(500).optional().default(''),
 });
@@ -175,6 +198,76 @@ export function createAdminRouter() {
 
   // Protect EVERY admin route with authentication + admin role
   router.use(requireAuth, requireRole('admin'));
+
+  const loadAdminUserProfile = async (id: string) => {
+    const user = await prisma.user.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        status: true,
+        verified: true,
+        emailVerified: true,
+        approvalStatus: true,
+        companyName: true,
+        companyWebsite: true,
+        city: true,
+        joinedAt: true,
+        avatarUrl: true,
+      },
+    });
+    if (!user) return null;
+
+    const profile = await prisma.userProfile.findUnique({
+      where: { userId: id },
+      select: {
+        headline: true,
+        bio: true,
+        location: true,
+        phone: true,
+        currentRole: true,
+        currentCompany: true,
+        summary: true,
+        preferredLocations: true,
+        preferredRole: true,
+        preferredSalary: true,
+        preferredShift: true,
+        jobType: true,
+        employmentType: true,
+        totalExperience: true,
+        currentSalary: true,
+        noticePeriod: true,
+        skills: true,
+        openToWork: true,
+      },
+    });
+
+    return {
+      ...user,
+      profile: {
+        headline: profile?.headline ?? '',
+        bio: profile?.bio ?? '',
+        location: profile?.location || user.city,
+        phone: profile?.phone ?? '',
+        currentRole: profile?.currentRole ?? '',
+        currentCompany: profile?.currentCompany ?? '',
+        summary: profile?.summary ?? '',
+        preferredLocations: profile?.preferredLocations ?? [],
+        preferredRole: profile?.preferredRole ?? '',
+        preferredSalary: profile?.preferredSalary ?? '',
+        preferredShift: profile?.preferredShift ?? '',
+        jobType: profile?.jobType ?? '',
+        employmentType: profile?.employmentType ?? '',
+        totalExperience: profile?.totalExperience ?? '',
+        currentSalary: profile?.currentSalary ?? '',
+        noticePeriod: profile?.noticePeriod ?? '',
+        skills: profile?.skills ?? [],
+        openToWork: profile?.openToWork ?? true,
+      },
+    };
+  };
 
   // ---- JOBS MODERATION ----
   router.get('/jobs', async (_req, res, next) => {
@@ -363,6 +456,75 @@ export function createAdminRouter() {
       });
 
       res.json({ items: users });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/users/:id/profile', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const user = await loadAdminUserProfile(id);
+      if (!user) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+      }
+      res.json({ user });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/users/:id/profile', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const data = adminUserProfileUpdateSchema.parse(req.body ?? {});
+      const existing = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, email: true },
+      });
+      if (!existing) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+      }
+
+      const { name, location, ...profileUpdates } = data;
+      const userUpdates: Prisma.UserUpdateInput = {};
+      if (name !== undefined) userUpdates.name = name;
+      if (location !== undefined) {
+        const parsedLocation = parseIndiaLocation(location);
+        userUpdates.city = parsedLocation.city;
+        userUpdates.state = parsedLocation.state;
+      }
+      if (Object.keys(userUpdates).length > 0) {
+        await prisma.user.update({ where: { id }, data: userUpdates });
+      }
+      if (Object.keys(profileUpdates).length > 0 || location !== undefined) {
+        await prisma.userProfile.upsert({
+          where: { userId: id },
+          update: {
+            ...profileUpdates,
+            ...(location !== undefined ? { location } : {}),
+          },
+          create: {
+            userId: id,
+            ...profileUpdates,
+            ...(location !== undefined ? { location } : {}),
+          },
+        });
+      }
+
+      await logAdminAction(
+        req.user!,
+        'USER_PROFILE_UPDATE',
+        'User',
+        id,
+        `${existing.email}: updated ${Object.keys(data).join(', ') || 'profile'}`
+      );
+
+      const user = await loadAdminUserProfile(id);
+      if (!user) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+      }
+      res.json({ user });
     } catch (err) {
       next(err);
     }

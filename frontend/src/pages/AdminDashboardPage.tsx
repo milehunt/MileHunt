@@ -5,6 +5,7 @@ import {
   Briefcase,
   Check,
   CreditCard,
+  Eye,
   History,
   LayoutDashboard,
   Loader2,
@@ -23,6 +24,7 @@ import {
   X,
 } from 'lucide-react';
 import { AdminPostJobModal } from '../components/admin/AdminPostJobModal';
+import { AdminUserProfileModal } from '../components/admin/AdminUserProfileModal';
 import { EditJobModal } from '../components/modals/EditJobModal';
 import { RecruiterApprovalsPanel } from '../components/admin/RecruiterApprovalsPanel';
 import { SentEmailsPanel } from '../components/admin/SentEmailsPanel';
@@ -32,6 +34,7 @@ import type {
   Job,
   JobModerationStatus,
   ReportStatus,
+  AdminUserRecord,
 } from '../types';
 
 type AdminTab =
@@ -82,6 +85,7 @@ export function AdminDashboardPage() {
     email: string;
     role: string;
   } | null>(null);
+  const [profileUser, setProfileUser] = useState<AdminUserRecord | null>(null);
 
   const currentUser = useMileHuntStore((s) => s.user);
   const jobs = useMileHuntStore((s) => s.adminJobs);
@@ -782,6 +786,14 @@ export function AdminDashboardPage() {
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
+                        onClick={() => setProfileUser(u)}
+                        className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19]"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        View profile
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => toggleVerifyUser(u.id)}
                         className={`min-h-[36px] cursor-pointer rounded-xl border px-3 py-1.5 text-xs font-semibold ${
                           u.verified
@@ -1306,6 +1318,14 @@ export function AdminDashboardPage() {
         }}
       />
       <EditJobModal job={editingJob} onClose={() => setEditingJob(null)} />
+
+      {profileUser && (
+        <AdminUserProfileModal
+          key={profileUser.id}
+          user={profileUser}
+          onClose={() => setProfileUser(null)}
+        />
+      )}
 
       {deleteTarget && (
         <div

@@ -28,6 +28,8 @@ interface MockUser {
   verified: boolean;
   emailVerified: boolean;
   city: string;
+  state?: string;
+  avatarUrl?: string | null;
   joinedAt: string;
   createdAt: Date;
 }
@@ -139,6 +141,7 @@ interface MockTxn {
 
 const db = {
   users: new Map<string, MockUser>(),
+  userProfiles: new Map<string, Record<string, unknown>>(),
   otps: new Map<string, MockOtp>(),
   jobs: new Map<number, MockJob>(),
   applications: new Map<string, MockApp>(),
@@ -296,6 +299,39 @@ vi.mock('../lib/prisma.js', () => ({
         db.users.delete(where.id);
         return row;
       }),
+    },
+    userProfile: {
+      findUnique: vi.fn(
+        async ({
+          where,
+          select,
+        }: {
+          where: { userId: string };
+          select?: Record<string, boolean>;
+        }) => {
+          const row = db.userProfiles.get(where.userId);
+          return row ? pick(row, select) : null;
+        }
+      ),
+      upsert: vi.fn(
+        async ({
+          where,
+          create,
+          update,
+        }: {
+          where: { userId: string };
+          create: Record<string, unknown>;
+          update: Record<string, unknown>;
+        }) => {
+          const row = {
+            ...create,
+            ...db.userProfiles.get(where.userId),
+            ...update,
+          };
+          db.userProfiles.set(where.userId, row);
+          return row;
+        }
+      ),
     },
     job: {
       findMany: vi.fn(
@@ -647,6 +683,7 @@ async function createAdminAgent(app: ReturnType<typeof createApp>) {
 describe('Phase 4 - Recruiter & Admin Features', () => {
   beforeEach(() => {
     db.users.clear();
+    db.userProfiles.clear();
     db.otps.clear();
     sentOtps.clear();
     db.jobs.clear();
@@ -803,6 +840,7 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
     const adminPaths = [
       '/api/admin/jobs',
       '/api/admin/users',
+      '/api/admin/users/user-id/profile',
       '/api/admin/reports',
       '/api/admin/ads',
       '/api/admin/settings',
@@ -849,6 +887,31 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
     const selfDel = await admin.delete(`/api/admin/users/${adminUser.id}`);
     expect(selfDel.status).toBe(400);
     expect(selfDel.body.error.code).toBe('CANNOT_MODIFY_SELF');
+
+    const profileBefore = await admin.get(`/api/admin/users/${seekerUser.id}/profile`);
+    expect(profileBefore.status).toBe(200);
+    expect(profileBefore.body.user.profile.location).toBe('');
+    const profileUpdate = await admin
+      .patch(`/api/admin/users/${seekerUser.id}/profile`)
+      .send({
+        name: 'Updated Seeker',
+        headline: 'Frontend Engineer',
+        location: 'Pune, Maharashtra',
+        currentRole: 'Developer',
+        skills: ['React', 'TypeScript'],
+        openToWork: false,
+      });
+    expect(profileUpdate.status).toBe(200);
+    expect(profileUpdate.body.user.name).toBe('Updated Seeker');
+    expect(profileUpdate.body.user.city).toBe('Pune');
+    expect(profileUpdate.body.user.profile).toMatchObject({
+      headline: 'Frontend Engineer',
+      location: 'Pune, Maharashtra',
+      currentRole: 'Developer',
+      skills: ['React', 'TypeScript'],
+      openToWork: false,
+    });
+    expect(db.users.get(seekerUser.id)?.state).toBe('Maharashtra');
 
     // Moderate, feature, and delete job
     expect(
@@ -929,6 +992,7 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
     expect(actions).toContain('JOB_FEATURE');
     expect(actions).toContain('JOB_DELETE');
     expect(actions).toContain('USER_VERIFY');
+    expect(actions).toContain('USER_PROFILE_UPDATE');
     expect(actions).toContain('USER_SUSPEND');
     expect(actions).toContain('USER_DELETE');
     expect(actions).toContain('REPORT_STATUS_UPDATE');

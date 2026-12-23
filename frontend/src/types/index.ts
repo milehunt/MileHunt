@@ -259,6 +259,53 @@ export interface AdminUserRecord {
   city: string;
 }
 
+export interface AdminUserProfile extends AdminUserRecord {
+  avatarUrl: string | null;
+  profile: Pick<
+    UserProfile,
+    | 'headline'
+    | 'bio'
+    | 'location'
+    | 'phone'
+    | 'currentRole'
+    | 'currentCompany'
+    | 'summary'
+    | 'preferredLocations'
+    | 'preferredRole'
+    | 'preferredSalary'
+    | 'preferredShift'
+    | 'jobType'
+    | 'employmentType'
+    | 'totalExperience'
+    | 'currentSalary'
+    | 'noticePeriod'
+    | 'skills'
+    | 'openToWork'
+  >;
+}
+
+export type AdminUserProfileUpdate = Pick<
+  AdminUserProfile['profile'],
+  | 'headline'
+  | 'bio'
+  | 'location'
+  | 'phone'
+  | 'currentRole'
+  | 'currentCompany'
+  | 'summary'
+  | 'preferredLocations'
+  | 'preferredRole'
+  | 'preferredSalary'
+  | 'preferredShift'
+  | 'jobType'
+  | 'employmentType'
+  | 'totalExperience'
+  | 'currentSalary'
+  | 'noticePeriod'
+  | 'skills'
+  | 'openToWork'
+> & { name?: string };
+
 export interface RecruiterApprovalItem {
   id: string;
   name: string;
