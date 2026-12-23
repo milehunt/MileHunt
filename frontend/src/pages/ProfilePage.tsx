@@ -82,6 +82,18 @@ function formatInrSalary(raw: string): string {
   return trimmed;
 }
 
+function readPhotoAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      typeof reader.result === 'string'
+        ? resolve(reader.result)
+        : reject(new Error('Could not read the selected photo.'));
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the selected photo.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export function ProfilePage() {
   const navigate = useNavigate();
   const profile = useMileHuntStore((s) => s.profile);
@@ -108,6 +120,17 @@ export function ProfilePage() {
   const [draggingResume, setDraggingResume] = useState(false);
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(null);
+  const [cachedPhotoUrl, setCachedPhotoUrl] = useState<string | null>(null);
+
+  const cachedPhotoKey = user?.id ? `milehunt:profile-photo:${user.id}` : null;
+
+  useEffect(() => {
+    try {
+      setCachedPhotoUrl(cachedPhotoKey ? localStorage.getItem(cachedPhotoKey) : null);
+    } catch {
+      setCachedPhotoUrl(null);
+    }
+  }, [cachedPhotoKey]);
 
   useEffect(() => {
     return () => {
@@ -185,7 +208,12 @@ export function ProfilePage() {
   );
 
   const displayName = profile.name || user?.name || 'Your Profile';
-  const resolvedPhoto = photoPreviewUrl || (profile.photoUrl ? resolveApiUrl(profile.photoUrl) : '');
+  const remotePhotoUrl = profile.photoUrl ? resolveApiUrl(profile.photoUrl) : '';
+  const resolvedPhoto = photoPreviewUrl || (
+    remotePhotoUrl && failedPhotoUrl !== remotePhotoUrl
+      ? remotePhotoUrl
+      : cachedPhotoUrl || ''
+  );
   const showPhoto = Boolean(resolvedPhoto && failedPhotoUrl !== resolvedPhoto);
 
   const roleCompanyLine = useMemo(() => {
@@ -329,6 +357,13 @@ export function ProfilePage() {
     try {
       await uploadPhoto(file);
       setFailedPhotoUrl(null);
+      try {
+        const dataUrl = await readPhotoAsDataUrl(file);
+        setCachedPhotoUrl(dataUrl);
+        if (cachedPhotoKey) localStorage.setItem(cachedPhotoKey, dataUrl);
+      } catch {
+        // The database remains the primary photo store if local caching is unavailable.
+      }
     } catch (err) {
       setPhotoPreviewUrl(null);
       showToast(
@@ -336,6 +371,7 @@ export function ProfilePage() {
         'error'
       );
     } finally {
+      setPhotoPreviewUrl(null);
       setUploadingPhoto(false);
       e.target.value = '';
     }
