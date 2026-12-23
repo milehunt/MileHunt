@@ -152,6 +152,8 @@ interface MileHuntState {
   jobsLoading: boolean;
   jobsError: string | null;
   jobsPagination: JobPagination | null;
+  jobsPersonalized: boolean;
+  jobsRecommendationFeed: boolean;
 
   savedJobIds: number[];
   savedJobs: Job[];
@@ -380,6 +382,8 @@ const USER_SCOPED_RESET = {
   profileLoading: false,
   profileError: null,
   openToWork: true,
+  jobsPersonalized: false,
+  jobsRecommendationFeed: false,
   savedOnly: false,
   savedJobIds: [] as number[],
   savedJobs: [] as Job[],
@@ -493,6 +497,8 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   jobsLoading: false,
   jobsError: null,
   jobsPagination: null,
+  jobsPersonalized: false,
+  jobsRecommendationFeed: false,
 
   savedJobIds: [],
   savedJobs: [],
@@ -1077,7 +1083,10 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     const reqId = ++jobsReqSeq;
     set({ jobsLoading: true, jobsError: null });
     try {
-      const { keyword, location, activeFilter, sortBy } = get();
+      const { keyword, location, activeFilter, sortBy, user, isAuthenticated } =
+        get();
+      const useRecommendations =
+        isAuthenticated && user?.role === 'seeker';
       const qs = new URLSearchParams();
       if (keyword.trim()) qs.set('q', keyword.trim());
       if (location.trim()) qs.set('location', location.trim());
@@ -1092,14 +1101,20 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       qs.set('page', String(params.page ?? 1));
       qs.set('limit', String(params.limit ?? 24));
 
-      const data = await api.get<{ items: Job[]; pagination: JobPagination }>(
-        `/api/jobs?${qs.toString()}`,
-        { skipUnauthorizedHandler: true }
+      const data = await api.get<{
+        items: Job[];
+        pagination: JobPagination;
+        personalized?: boolean;
+      }>(
+        `/api/jobs${useRecommendations ? '/recommended' : ''}?${qs.toString()}`,
+        useRecommendations ? undefined : { skipUnauthorizedHandler: true }
       );
       if (reqId !== jobsReqSeq) return;
       set({
         jobs: data.items,
         jobsPagination: data.pagination,
+        jobsPersonalized: useRecommendations && Boolean(data.personalized),
+        jobsRecommendationFeed: useRecommendations,
         jobsLoading: false,
         jobsError: null,
       });
@@ -1107,6 +1122,8 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       if (reqId !== jobsReqSeq) return;
       set({
         jobsLoading: false,
+        jobsPersonalized: false,
+        jobsRecommendationFeed: false,
         jobsError: getErrorMessage(err, 'Unable to load jobs'),
       });
     }

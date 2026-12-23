@@ -26,6 +26,10 @@ export function JobsPage() {
   const jobsLoading = useMileHuntStore((s) => s.jobsLoading);
   const jobsError = useMileHuntStore((s) => s.jobsError);
   const jobsPagination = useMileHuntStore((s) => s.jobsPagination);
+  const jobsPersonalized = useMileHuntStore((s) => s.jobsPersonalized);
+  const jobsRecommendationFeed = useMileHuntStore(
+    (s) => s.jobsRecommendationFeed
+  );
   const fetchJobs = useMileHuntStore((s) => s.fetchJobs);
   const keyword = useMileHuntStore((s) => s.keyword);
   const location = useMileHuntStore((s) => s.location);
@@ -68,7 +72,7 @@ export function JobsPage() {
       void fetchJobs({ page });
     }, 150);
     return () => clearTimeout(timer);
-  }, [fetchJobs, keyword, location, activeFilter, sortBy, page]);
+  }, [fetchJobs, keyword, location, activeFilter, sortBy, page, isSeeker, user?.id]);
 
   const handleSavedOnlyClick = () => {
     if (!isAuthenticated) {
@@ -131,8 +135,10 @@ export function JobsPage() {
     if (sortBy === 'salary-desc') {
       list = [...list].sort((a, b) => b.maxSalary - a.maxSalary);
     } else if (sortBy === 'match-desc') {
-      list = [...list].sort((a, b) => b.match - a.match);
-    } else {
+      list = [...list].sort(
+        (a, b) => (b.matchScore ?? b.match) - (a.matchScore ?? a.match)
+      );
+    } else if (!jobsRecommendationFeed || savedOnly) {
       list = [...list].sort(
         (a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured))
       );
@@ -147,6 +153,7 @@ export function JobsPage() {
     sortBy,
     savedOnly,
     isSeeker,
+    jobsRecommendationFeed,
   ]);
 
   const profileCompletion = useMemo(() => {
@@ -273,6 +280,34 @@ export function JobsPage() {
           })}
         </div>
       </div>
+
+      {!jobsLoading &&
+        (!isAuthenticated || isSeeker) &&
+        !jobsPersonalized && (
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F25C19]/20 bg-[#FFF7F2] px-4 py-3 dark:border-[#F25C19]/30 dark:bg-[#251c18]">
+            <p className="text-sm font-medium text-[#0E2239] dark:text-slate-100">
+              Complete your profile to get personalized job matches.
+            </p>
+            <button
+              type="button"
+              onClick={() => navigate(isAuthenticated ? '/profile' : '/login')}
+              className="cursor-pointer rounded-xl bg-[#F25C19] px-3 py-2 text-xs font-bold text-white"
+            >
+              {isAuthenticated ? 'Complete profile' : 'Log in'}
+            </button>
+          </div>
+        )}
+
+      {isSeeker && jobsPersonalized && jobsRecommendationFeed && !savedOnly && (
+        <div className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 dark:border-emerald-900 dark:bg-emerald-950/20">
+          <p className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
+            Recommended for you
+          </p>
+          <p className="mt-0.5 text-xs text-emerald-800/80 dark:text-emerald-300/80">
+            Jobs are ranked by role, skills, experience, location, and work mode.
+          </p>
+        </div>
+      )}
 
       {/* 3-Column Bento Layout: Sticky Profile Sidebar | Center Job Cards | Right Sticky Ad Sidebar */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[270px_1fr_270px]">

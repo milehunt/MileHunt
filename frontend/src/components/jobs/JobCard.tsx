@@ -28,6 +28,9 @@ export function JobCard({ job, index }: JobCardProps) {
   );
   const saved = useMileHuntStore((s) => s.savedJobIds.includes(job.id));
   const compared = useMileHuntStore((s) => s.compareJobIds.includes(job.id));
+  const matchedSkillKeys = new Set(
+    job.matchedSkills?.map((skill) => skill.trim().toLowerCase()) ?? []
+  );
 
   const openJobDrawer = useMileHuntStore((s) => s.openJobDrawer);
   const applyToJob = useMileHuntStore((s) => s.applyToJob);
@@ -105,13 +108,18 @@ export function JobCard({ job, index }: JobCardProps) {
               </p>
             </div>
           </div>
-          <MatchRing score={job.match} />
+          <MatchRing score={job.matchScore ?? job.match} />
         </div>
 
         {/* Title */}
         <h3 className="mt-3.5 font-display text-base leading-snug font-bold text-[#0E2239]">
           {job.title}
         </h3>
+        {job.isRecommended && (
+          <span className="mt-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+            Recommended for you
+          </span>
+        )}
 
         {/* Meta + Compare Toggle */}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
@@ -158,7 +166,11 @@ export function JobCard({ job, index }: JobCardProps) {
           {job.skills.slice(0, 4).map((skill) => (
             <span
               key={skill}
-              className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                matchedSkillKeys.has(skill.trim().toLowerCase())
+                  ? 'border-[#F25C19]/30 bg-[#FFF2EA] text-[#C2410C]'
+                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-slate-700'
+              }`}
             >
               {skill}
             </span>

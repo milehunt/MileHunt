@@ -844,6 +844,156 @@ describe('Phase 3 - Jobs, Saved Jobs, Applications, Profile & Uploads', () => {
     expect((await rec.get(`/api/jobs/${pendingId}`)).status).toBe(200);
   });
 
+  it('personalizes job recommendations, excludes applied jobs, and falls back for empty profiles', async () => {
+    const app = createApp();
+    const { agent: recruiter } = await registerAgent(
+      app,
+      'Recommendation Recruiter',
+      'recommendation-recruiter@test.in',
+      'recruiter'
+    );
+    const recruiterRow = Array.from(state.users.values()).find(
+      (user) => user.email === 'recommendation-recruiter@test.in'
+    )! as MockUser & { plan?: string; planExpiresAt?: Date };
+    recruiterRow.plan = 'recruiter_pass';
+    recruiterRow.planExpiresAt = new Date(Date.now() + 86_400_000);
+
+    const jobs = [
+      {
+        title: 'React Frontend Engineer',
+        location: 'Mumbai',
+        workMode: 'Remote',
+        experience: '1–3 yrs',
+        skills: ['React', 'JavaScript', 'CSS'],
+      },
+      {
+        title: 'Applied React Frontend Developer',
+        location: 'Mumbai',
+        workMode: 'Remote',
+        experience: '1–3 yrs',
+        skills: ['React', 'JavaScript', 'CSS'],
+      },
+      {
+        title: 'Mechanical Production Engineer',
+        location: 'Pune',
+        workMode: 'On-site',
+        experience: '3–6 yrs',
+        skills: ['AutoCAD', 'SolidWorks'],
+      },
+      {
+        title: 'Backend Node Engineer',
+        location: 'Bengaluru',
+        workMode: 'Hybrid',
+        experience: '2–5 yrs',
+        skills: ['Node.js', 'PostgreSQL'],
+      },
+      {
+        title: 'Web UI Developer',
+        location: 'Mumbai',
+        workMode: 'Remote',
+        experience: '1–3 yrs',
+        skills: ['HTML', 'CSS'],
+      },
+    ] as const;
+    const postedJobs: Array<{ id: number; title: string }> = [];
+    for (const job of jobs) {
+      const response = await recruiter.post('/api/jobs').send({
+        ...job,
+        company: 'Recommendation Test Co',
+        minSalary: 8,
+        maxSalary: 15,
+        description: `${job.title} role building products for our team.`,
+      });
+      expect(response.status).toBe(201);
+      postedJobs.push(response.body.job as { id: number; title: string });
+    }
+    postedJobs.forEach((job, index) => {
+      state.jobs.get(job.id)!.createdAt = new Date(Date.UTC(2025, 0, index + 1));
+    });
+
+    const { agent: seeker, user: seekerUser } = await registerAgent(
+      app,
+      'Recommendation Seeker',
+      'recommendation-seeker@test.in',
+      'seeker'
+    );
+    state.applications.set(`${seekerUser.id}:${postedJobs[1].id}`, {
+      id: 'applied-job',
+      userId: seekerUser.id,
+      jobId: postedJobs[1].id,
+      status: 'Applied',
+      stepIndex: 0,
+      appliedDate: new Date().toISOString(),
+      note: '',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    expect((await request(app).get('/api/jobs/recommended')).status).toBe(401);
+    expect((await recruiter.get('/api/jobs/recommended')).status).toBe(403);
+
+    const emptyProfileResponse = await seeker.get('/api/jobs/recommended?limit=2');
+    expect(emptyProfileResponse.status).toBe(200);
+    expect(emptyProfileResponse.body.personalized).toBe(false);
+    expect(emptyProfileResponse.body.items[0].title).toBe(
+      'Web UI Developer'
+    );
+    expect(
+      emptyProfileResponse.body.items.some(
+        (job: { id: number }) => job.id === postedJobs[1].id
+      )
+    ).toBe(false);
+
+    const frontendProfile = await seeker.patch('/api/profile').send({
+      headline: 'Frontend Developer',
+      skills: [' React ', 'JavaScript', 'CSS'],
+      totalExperience: '2 years',
+      preferredLocations: ['Mumbai'],
+      jobType: 'Remote',
+    });
+    expect(frontendProfile.status).toBe(200);
+
+    const frontendRecommendations = await seeker.get(
+      '/api/jobs/recommended?limit=2'
+    );
+    expect(frontendRecommendations.body.personalized).toBe(true);
+    expect(frontendRecommendations.body.items[0].title).toBe(
+      'React Frontend Engineer'
+    );
+    expect(frontendRecommendations.body.items[0].matchScore).toBeGreaterThan(75);
+    expect(frontendRecommendations.body.items[0].matchedSkills).toEqual([
+      'React',
+      'JavaScript',
+      'CSS',
+    ]);
+    expect(frontendRecommendations.body.items[0].isRecommended).toBe(true);
+    expect(
+      frontendRecommendations.body.items.some(
+        (job: { id: number }) => job.id === postedJobs[1].id
+      )
+    ).toBe(false);
+
+    const mechanicalProfile = await seeker.patch('/api/profile').send({
+      headline: 'Mechanical Engineer',
+      skills: ['AutoCAD', 'SolidWorks'],
+      totalExperience: '5 years',
+      preferredLocations: ['Pune'],
+      jobType: 'On-site',
+    });
+    expect(mechanicalProfile.status).toBe(200);
+
+    const mechanicalRecommendations = await seeker.get(
+      '/api/jobs/recommended?limit=2'
+    );
+    expect(mechanicalRecommendations.body.items[0].title).toBe(
+      'Mechanical Production Engineer'
+    );
+    expect(mechanicalRecommendations.body.items[0].matchedSkills).toEqual([
+      'AutoCAD',
+      'SolidWorks',
+    ]);
+  });
+
   it('accepts and serves persistent company logos for job updates', async () => {
     const app = createApp();
     const { agent: recruiter } = await registerAgent(

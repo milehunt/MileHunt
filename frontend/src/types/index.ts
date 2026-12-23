@@ -133,6 +133,9 @@ export interface Job {
   maxSalary: number;
   experience: string;
   match: number;
+  matchScore?: number;
+  matchedSkills?: string[];
+  isRecommended?: boolean;
   category?: string;
   skills: string[];
   postedAgo: string;

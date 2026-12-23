@@ -8,7 +8,12 @@ import {
   makeMonogram,
   serializeJob,
   workModeFromApi,
+  workModeToApi,
 } from '../lib/serializers.js';
+import {
+  hasRecommendationProfile,
+  scoreJobMatch,
+} from '../lib/jobMatcher.js';
 import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { detectImageType } from '../lib/fileValidation.js';
@@ -221,6 +226,146 @@ export function createJobsRouter() {
           limit: query.limit,
           total,
           totalPages: Math.max(1, Math.ceil(total / query.limit)),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/recommended', requireAuth, requireRole('seeker'), async (req, res, next) => {
+    try {
+      const query = listJobsQuerySchema.parse(req.query);
+      const userId = req.user!.id;
+      const [user, profile, applications, liveJobs] = await Promise.all([
+        prisma.user.findUnique({
+          where: { id: userId },
+          select: { id: true, city: true },
+        }),
+        prisma.userProfile.findUnique({
+          where: { userId },
+          select: {
+            headline: true,
+            currentRole: true,
+            preferredRole: true,
+            bio: true,
+            summary: true,
+            skills: true,
+            totalExperience: true,
+            location: true,
+            preferredLocations: true,
+            jobType: true,
+            employmentType: true,
+          },
+        }),
+        prisma.application.findMany({
+          where: { userId },
+          select: { jobId: true },
+        }),
+        prisma.job.findMany({
+          where: { moderationStatus: 'Live' },
+        }),
+      ]);
+
+      const matcherProfile = {
+        ...profile,
+        city: user?.city ?? '',
+      };
+      const personalized = hasRecommendationProfile(matcherProfile);
+      const appliedJobIds = new Set(applications.map((application) => application.jobId));
+      const availableJobs = liveJobs
+        .filter((job) => !appliedJobIds.has(job.id))
+        .filter((job) => {
+          if (query.q) {
+            const searchable = [
+              job.title,
+              job.company,
+              job.description,
+              ...job.skills,
+            ]
+              .join(' ')
+              .toLowerCase();
+            if (!searchable.includes(query.q.toLowerCase())) return false;
+          }
+          if (
+            query.location &&
+            !job.location.toLowerCase().includes(query.location.toLowerCase()) &&
+            !(query.location.toLowerCase().includes('remote') &&
+              workModeToApi(job.workMode) === 'Remote')
+          ) {
+            return false;
+          }
+          if (query.workMode && workModeToApi(job.workMode) !== query.workMode) {
+            return false;
+          }
+          if (
+            query.category &&
+            job.category?.toLowerCase() !== query.category.toLowerCase()
+          ) {
+            return false;
+          }
+          if (
+            query.fresher &&
+            !/0[–-]1|0[–-]2|fresher|entry/i.test(job.experience)
+          ) {
+            return false;
+          }
+          return true;
+        });
+
+      const scored = availableJobs.map((job) => ({
+        job,
+        match: scoreJobMatch(matcherProfile, {
+          title: job.title,
+          category: job.category,
+          description: job.description,
+          skills: job.skills,
+          experience: job.experience,
+          location: job.location,
+          workMode: workModeToApi(job.workMode),
+        }),
+      }));
+      const newestFirst = (
+        a: (typeof scored)[number],
+        b: (typeof scored)[number]
+      ) => b.job.createdAt.getTime() - a.job.createdAt.getTime();
+      const matchingJobs = scored
+        .filter((item) => item.match.isRelevant)
+        .sort(
+          (a, b) =>
+            b.match.score - a.match.score || newestFirst(a, b)
+        );
+      const recentJobs = [...scored].sort(newestFirst);
+      const selectedJobs = !personalized
+        ? recentJobs
+        : matchingJobs.length >= 6
+          ? matchingJobs
+          : [
+              ...matchingJobs,
+              ...recentJobs
+                .filter((item) => !item.match.isRelevant)
+                .slice(0, Math.max(0, 6 - matchingJobs.length)),
+            ];
+      const skip = (query.page - 1) * query.limit;
+      const items = selectedJobs.slice(skip, skip + query.limit).map((item) => ({
+        ...serializeJob(item.job),
+        ...(personalized
+          ? {
+              matchScore: item.match.score,
+              matchedSkills: item.match.isRelevant ? item.match.matchedSkills : [],
+              isRecommended: item.match.isRelevant,
+            }
+          : {}),
+      }));
+
+      res.json({
+        items,
+        personalized,
+        pagination: {
+          page: query.page,
+          limit: query.limit,
+          total: selectedJobs.length,
+          totalPages: Math.max(1, Math.ceil(selectedJobs.length / query.limit)),
         },
       });
     } catch (err) {
