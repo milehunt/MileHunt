@@ -348,7 +348,6 @@ interface MileHuntState {
 
   showToast: (message: string, type?: 'success' | 'error') => void;
   hideToast: () => void;
-  markPhoneVerified: (phoneNumber: string) => void;
 }
 
 function getErrorMessage(err: unknown, fallback: string): string {
@@ -895,12 +894,15 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     set({ profileLoading: true, profileError: null });
     try {
       const { profile } = await api.get<{ profile: UserProfile }>('/api/profile');
-      set({
+      set((state) => ({
         profile,
         openToWork: profile.openToWork ?? true,
+        ...(state.user && profile.verified
+          ? { user: { ...state.user, verified: true } }
+          : {}),
         profileLoading: false,
         profileError: null,
-      });
+      }));
     } catch (err) {
       set({
         profileLoading: false,
@@ -919,7 +921,9 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       profile,
       openToWork: profile.openToWork ?? true,
       ...(currentUser && profile.name
-        ? { user: { ...currentUser, name: profile.name } }
+        ? { user: { ...currentUser, name: profile.name, verified: currentUser.verified || profile.verified } }
+        : currentUser && profile.verified
+          ? { user: { ...currentUser, verified: true } }
         : {}),
     });
     get().showToast(toastMessage);
@@ -947,6 +951,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       resumeName: string;
       resumeSize: string;
       hasResume: boolean;
+      verified?: boolean;
     }>('/api/profile/resume', formData);
     set((s) => ({
       profile: {
@@ -956,6 +961,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         hasResume: result.hasResume,
         resumes: result.resumes ?? s.profile.resumes,
       },
+      ...(result.verified && s.user ? { user: { ...s.user, verified: true } } : {}),
     }));
     get().showToast(`Resume "${result.resumeName}" uploaded!`);
     return result;
@@ -1790,16 +1796,6 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   showToast: (message, type = 'success') =>
     set({ toast: { id: Date.now(), message, type } }),
   hideToast: () => set({ toast: null }),
-  markPhoneVerified: (phoneNumber) =>
-    set((s) => ({
-      user: s.user
-        ? {
-            ...s.user,
-            phone_number: phoneNumber,
-            is_phone_verified: true,
-          }
-        : null,
-    })),
 }));
 
 // Global 401 handler: clear expired/invalid sessions immediately

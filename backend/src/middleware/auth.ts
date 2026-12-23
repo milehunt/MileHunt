@@ -34,10 +34,9 @@ export async function requireAuth(
         name: true,
         email: true,
         role: true,
+        verified: true,
         status: true,
         emailVerified: true,
-        phoneNumber: true,
-        isPhoneVerified: true,
         approvalStatus: true,
         tokenVersion: true,
       },
@@ -104,8 +103,7 @@ export async function requireAuth(
       name: user.name,
       email: user.email,
       role: user.role,
-      phone_number: user.phoneNumber ?? null,
-      is_phone_verified: Boolean(user.isPhoneVerified),
+      verified: user.verified,
     };
     next();
   } catch (err) {
@@ -139,10 +137,9 @@ export async function optionalAuth(
         name: true,
         email: true,
         role: true,
+        verified: true,
         status: true,
         emailVerified: true,
-        phoneNumber: true,
-        isPhoneVerified: true,
         approvalStatus: true,
         tokenVersion: true,
       },
@@ -161,8 +158,7 @@ export async function optionalAuth(
         name: user.name,
         email: user.email,
         role: user.role,
-        phone_number: user.phoneNumber ?? null,
-        is_phone_verified: Boolean(user.isPhoneVerified),
+        verified: user.verified,
       };
     }
     next();

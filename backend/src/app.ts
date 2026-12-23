@@ -24,7 +24,6 @@ import {
 } from './routes/reports.js';
 import { createSavedJobsRouter } from './routes/savedJobs.js';
 import { createStatsRouter } from './routes/stats.js';
-import { createVerifyPhoneRouter } from './routes/verifyPhone.js';
 
 export interface CreateAppOptions {
   authRateLimit?: AuthRateLimitOptions;
@@ -68,7 +67,6 @@ export function createApp(options: CreateAppOptions = {}) {
 
   app.use('/api/auth', createAuthRouter(options.authRateLimit));
   app.use('/api/auth', createOAuthRouter());
-  app.use('/api/verify/phone', createVerifyPhoneRouter());
   app.use('/api/chat', createChatRouter());
   app.use('/api/payments', createPaymentsRouter());
   app.use('/api/contact', createContactRouter(options.authRateLimit));

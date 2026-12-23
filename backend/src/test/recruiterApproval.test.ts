@@ -322,6 +322,7 @@ describe('Recruiter Company Email, OTP, Admin Approval & Email Logs', () => {
         name: 'MileHunt Admin',
         email: 'admin@milehunt.in',
         role: 'admin',
+        verified: true,
       },
       0
     )}`;

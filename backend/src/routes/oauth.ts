@@ -248,6 +248,7 @@ async function handleOAuthCallback(
       name: string;
       email: string;
       role: UserRole;
+      verified: boolean;
       status: 'Active' | 'Suspended';
       tokenVersion: number;
     } | null = null;
@@ -266,6 +267,7 @@ async function handleOAuthCallback(
             name: true,
             email: true,
             role: true,
+            verified: true,
             status: true,
             tokenVersion: true,
           },
@@ -283,6 +285,7 @@ async function handleOAuthCallback(
           name: true,
           email: true,
           role: true,
+          verified: true,
           status: true,
           emailVerified: true,
           tokenVersion: true,
@@ -318,6 +321,7 @@ async function handleOAuthCallback(
               name: true,
               email: true,
               role: true,
+              verified: true,
               status: true,
               tokenVersion: true,
             },
@@ -357,6 +361,7 @@ async function handleOAuthCallback(
             name: true,
             email: true,
             role: true,
+            verified: true,
             status: true,
             tokenVersion: true,
           },
@@ -385,7 +390,13 @@ async function handleOAuthCallback(
     }
 
     const token = signSessionToken(
-      { id: user.id, name: user.name, email: user.email, role: user.role },
+      {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        verified: user.verified,
+      },
       user.tokenVersion ?? 0
     );
     setSessionCookie(res, token);

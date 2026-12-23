@@ -311,6 +311,59 @@ function formatProfileResponse(
   };
 }
 
+type ProfileCompletionData = {
+  headline: string;
+  bio: string;
+  location: string;
+  phone: string;
+  currentRole: string;
+  summary: string;
+  preferredLocations: string[];
+  preferredRole: string;
+  skills: string[];
+  experience: unknown;
+  education: unknown;
+  resumeName: string;
+  githubUrl: string;
+  linkedinUrl: string;
+  portfolioUrl: string;
+};
+
+function getProfileCompletionPercent(
+  userName: string,
+  profile: ProfileCompletionData | null,
+  hasResume: boolean
+): number {
+  const checks = [
+    Boolean(userName.trim()),
+    Boolean(profile?.currentRole || profile?.headline),
+    Boolean(profile?.summary || profile?.bio),
+    Boolean(profile?.location),
+    Boolean(profile?.phone),
+    (profile?.skills.length ?? 0) >= 3,
+    Array.isArray(profile?.experience) && profile.experience.length >= 1,
+    Array.isArray(profile?.education) && profile.education.length >= 1,
+    Boolean(profile?.preferredRole || profile?.preferredLocations.length),
+    hasResume || Boolean(profile?.resumeName),
+    Boolean(profile?.linkedinUrl || profile?.githubUrl || profile?.portfolioUrl),
+  ];
+  return Math.round((checks.filter(Boolean).length / checks.length) * 100);
+}
+
+async function verifyUserWhenProfileIsComplete(
+  userId: string,
+  wasVerified: boolean,
+  completionPercent: number
+): Promise<boolean> {
+  if (wasVerified || completionPercent < 95) return wasVerified;
+  await prisma.user.update({
+    where: { id: userId },
+    data: { verified: true },
+    select: { id: true },
+  });
+  return true;
+}
+
 export function createProfileRouter() {
   const router = Router();
 
@@ -327,7 +380,6 @@ export function createProfileRouter() {
           role: true,
           city: true,
           verified: true,
-          isPhoneVerified: true,
           status: true,
           emailVerified: true,
           companyName: true,
@@ -420,7 +472,6 @@ export function createProfileRouter() {
           role: member.role,
           city: profile?.location || member.city || '',
           verified: member.verified,
-          phoneVerified: member.isPhoneVerified,
           isSelf: false,
           isOnline: Boolean(member.lastSeenAt && Date.now() - member.lastSeenAt.getTime() < 300000),
           joinedAt: member.joinedAt || '',
@@ -508,14 +559,27 @@ export function createProfileRouter() {
         req.user!.id,
         profile?.resumeDownloads ?? 0
       );
+      const completionPercent = getProfileCompletionPercent(
+        req.user!.name,
+        profile,
+        resumeRows.length > 0
+      );
+      const verified = await verifyUserWhenProfileIsComplete(
+        req.user!.id,
+        req.user!.verified,
+        completionPercent
+      );
       res.json({
-        profile: formatProfileResponse(
-          req.user!.id,
-          req.user!.name,
-          profile,
-          performance,
-          resumeRows
-        ),
+        profile: {
+          ...formatProfileResponse(
+            req.user!.id,
+            req.user!.name,
+            profile,
+            performance,
+            resumeRows
+          ),
+          verified,
+        },
       });
     } catch (err) {
       next(err);
@@ -590,14 +654,22 @@ export function createProfileRouter() {
           orderBy: { createdAt: 'desc' },
         }),
       ]);
+      const verified = await verifyUserWhenProfileIsComplete(
+        req.user!.id,
+        req.user!.verified,
+        getProfileCompletionPercent(userName, profile, resumeRows.length > 0)
+      );
       res.json({
-        profile: formatProfileResponse(
-          req.user!.id,
-          userName,
-          profile,
-          performance,
-          resumeRows
-        ),
+        profile: {
+          ...formatProfileResponse(
+            req.user!.id,
+            userName,
+            profile,
+            performance,
+            resumeRows
+          ),
+          verified,
+        },
       });
     } catch (err) {
       next(err);
@@ -698,6 +770,7 @@ export function createProfileRouter() {
         await saveUploadedFile(RESUMES_DIR, storedFilename, req.file.buffer);
 
         let createdResume: ResumeRow;
+        let savedProfile: ProfileCompletionData | null = null;
         try {
           createdResume = await prisma.userResume.create({
             data: {
@@ -708,7 +781,7 @@ export function createProfileRouter() {
               fileData: new Uint8Array(req.file.buffer),
             },
           });
-          await prisma.userProfile.upsert({
+          savedProfile = await prisma.userProfile.upsert({
             where: { userId: req.user!.id },
             update: {
               resumeUrl: storedFilename,
@@ -733,6 +806,15 @@ export function createProfileRouter() {
         });
         const resumes = formatResumeList(req.user!.id, resumeRows);
         const latest = resumes[0];
+        const verified = await verifyUserWhenProfileIsComplete(
+          req.user!.id,
+          req.user!.verified,
+          getProfileCompletionPercent(
+            req.user!.name,
+            savedProfile,
+            resumeRows.length > 0
+          )
+        );
 
         res.status(201).json({
           resume: {
@@ -746,6 +828,7 @@ export function createProfileRouter() {
           resumeName: latest?.displayName ?? displayFilename,
           resumeSize: latest?.fileSize ?? resumeSize,
           hasResume: true,
+          verified,
         });
       } catch (err) {
         next(err);

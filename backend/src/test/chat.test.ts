@@ -266,6 +266,7 @@ function authCookie(user: MockUser): string {
       name: user.name,
       email: user.email,
       role: user.role,
+      verified: false,
     },
     user.tokenVersion
   );

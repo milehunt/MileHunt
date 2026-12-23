@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -12,7 +11,6 @@ import {
   X,
 } from 'lucide-react';
 import { Logo } from '../common/Logo';
-import { PhoneVerifyModal } from '../modals/PhoneVerifyModal';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
 import { useNotificationsData } from '../../hooks/useNotificationsData';
@@ -66,8 +64,7 @@ export function Navbar() {
   const appsCount = useMileHuntStore((s) => s.applications.length);
   const appsBadgePopKey = useMileHuntStore((s) => s.appsBadgePopKey);
   const setCommandPaletteOpen = useMileHuntStore((s) => s.setCommandPaletteOpen);
-  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
-  const isPhoneVerified = Boolean(user?.is_phone_verified);
+  const isVerified = Boolean(user?.verified);
 
   const isSeeker = !isAuthenticated || user?.role === 'seeker';
   const isRecruiter = isAuthenticated && user?.role === 'recruiter';
@@ -221,45 +218,48 @@ export function Navbar() {
         <div className="flex items-center gap-2 md:gap-2.5">
           {isAuthenticated && (
             <>
-              {/* Verify Button — Desktop */}
+              {/* Profile completion verification — Desktop */}
               <button
                 type="button"
-                disabled={isPhoneVerified}
-                onClick={() => setVerifyModalOpen(true)}
+                disabled={isVerified}
+                onClick={() => navigate('/profile')}
                 className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold shadow-sm transition md:inline-flex ${
-                  isPhoneVerified
+                  isVerified
                     ? 'cursor-default bg-green-600 text-white'
                     : 'cursor-pointer border border-indigo-200 bg-indigo-50 text-[#4F46E5] hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300'
                 }`}
               >
-                {isPhoneVerified ? (
+                {isVerified ? (
                   <span>✓ Verified</span>
                 ) : (
                   <>
                     <ShieldCheck className="h-3.5 w-3.5" />
-                    <span>Verify</span>
+                    <span>Complete Profile</span>
                   </>
                 )}
               </button>
 
-              {/* Verify Button — Mobile (compact, left of Search icon) */}
+              {/* Profile completion verification — Mobile */}
               <button
                 type="button"
-                disabled={isPhoneVerified}
-                onClick={() => setVerifyModalOpen(true)}
-                aria-label={isPhoneVerified ? 'Mobile verified' : 'Verify mobile number'}
+                disabled={isVerified}
+                onClick={() => {
+                  navigate('/profile');
+                  setMobileMenuOpen(false);
+                }}
+                aria-label={isVerified ? 'Profile verified' : 'Complete profile to verify'}
                 className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm transition md:hidden ${
-                  isPhoneVerified
+                  isVerified
                     ? 'cursor-default bg-green-600 text-white'
                     : 'cursor-pointer border border-indigo-200 bg-indigo-50 text-[#4F46E5] hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300'
                 }`}
               >
-                {isPhoneVerified ? (
+                {isVerified ? (
                   <span>✓ Verified</span>
                 ) : (
                   <>
                     <ShieldCheck className="h-3 w-3" />
-                    <span>Verify</span>
+                    <span>Complete Profile</span>
                   </>
                 )}
               </button>
@@ -591,10 +591,6 @@ export function Navbar() {
         </div>
       )}
 
-      <PhoneVerifyModal
-        open={verifyModalOpen}
-        onClose={() => setVerifyModalOpen(false)}
-      />
     </header>
   );
 }

@@ -339,10 +339,9 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           name: true,
           email: true,
           role: true,
+          verified: true,
           status: true,
           emailVerified: true,
-          phoneNumber: true,
-          isPhoneVerified: true,
           approvalStatus: true,
           companyName: true,
           tokenVersion: true,
@@ -481,8 +480,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
         name: user.name,
         email: user.email,
         role: user.role,
-        phone_number: user.phoneNumber ?? null,
-        is_phone_verified: Boolean(user.isPhoneVerified),
+        verified: user.verified,
       };
       const token = signSessionToken(safeUser, user.tokenVersion ?? 0);
       setSessionCookie(res, token, true);
@@ -542,10 +540,9 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           name: true,
           email: true,
           role: true,
+          verified: true,
           status: true,
           emailVerified: true,
-          phoneNumber: true,
-          isPhoneVerified: true,
           approvalStatus: true,
           rejectionReason: true,
           passwordHash: true,
@@ -625,8 +622,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
         name: user.name,
         email: user.email,
         role: user.role,
-        phone_number: user.phoneNumber ?? null,
-        is_phone_verified: Boolean(user.isPhoneVerified),
+        verified: user.verified,
       };
       const token = signSessionToken(safeUser, user.tokenVersion ?? 0);
       setSessionCookie(res, token, parsed.rememberMe);

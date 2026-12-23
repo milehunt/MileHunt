@@ -5,8 +5,7 @@ export interface SafeUser {
   name: string;
   email: string;
   role: UserRole;
-  phone_number?: string | null;
-  is_phone_verified?: boolean;
+  verified: boolean;
 }
 
 declare global {

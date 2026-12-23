@@ -86,7 +86,7 @@ export function PublicMemberProfilePage() {
 
         <section className={CARD}>
           <h2 className="font-display text-base font-extrabold text-[#0F172A]">Basic Details</h2>
-          <dl className="mt-4 grid gap-3 sm:grid-cols-2">{[['Total experience', profile.totalExperience], ['Current city', profile.city], ['Notice period', profile.noticePeriod], ['Current salary', profile.currentSalary], ['Phone verified', profile.phoneVerified ? 'Yes' : 'Not verified']].map(([label, value]) => <div key={label} className="rounded-xl border border-[#E2E8F0] bg-slate-50 p-3"><dt className={LABEL}>{label}</dt><dd className={VALUE}>{value || 'Not added'}</dd></div>)}</dl>
+          <dl className="mt-4 grid gap-3 sm:grid-cols-2">{[['Total experience', profile.totalExperience], ['Current city', profile.city], ['Notice period', profile.noticePeriod], ['Current salary', profile.currentSalary]].map(([label, value]) => <div key={label} className="rounded-xl border border-[#E2E8F0] bg-slate-50 p-3"><dt className={LABEL}>{label}</dt><dd className={VALUE}>{value || 'Not added'}</dd></div>)}</dl>
         </section>
 
         <section className={CARD}>

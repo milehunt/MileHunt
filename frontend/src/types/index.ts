@@ -33,8 +33,7 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
-  phone_number?: string | null;
-  is_phone_verified?: boolean;
+  verified?: boolean;
   approvalStatus?: RecruiterApprovalStatus;
   companyName?: string;
   companyWebsite?: string;
@@ -83,6 +82,7 @@ export interface ResumeItem {
 
 export interface UserProfile {
   name: string;
+  verified?: boolean;
   headline: string;
   bio: string;
   location: string;
@@ -442,7 +442,6 @@ export interface MemberPublicProfile {
   verified: boolean;
   isSelf: boolean;
   isOnline: boolean;
-  phoneVerified: boolean;
   joinedAt: string;
   companyName: string;
   headline: string;
