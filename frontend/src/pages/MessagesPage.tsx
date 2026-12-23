@@ -13,7 +13,6 @@ import {
   ShieldAlert,
   UserPlus,
   Users,
-  X,
 } from 'lucide-react';
 import { MemberProfileModal } from '../components/modals/MemberProfileModal';
 import { api, ApiError } from '../lib/api';
@@ -107,6 +106,7 @@ export function MessagesPage() {
   const chatPeopleLoading = useMileHuntStore((s) => s.chatPeopleLoading);
   const chatPeopleError = useMileHuntStore((s) => s.chatPeopleError);
   const fetchChatPeople = useMileHuntStore((s) => s.fetchChatPeople);
+  const setNotificationsOpen = useMileHuntStore((s) => s.setNotificationsOpen);
 
   const initialPeerParam = searchParams.get('peer');
   const initialPeerId =
@@ -114,6 +114,7 @@ export function MessagesPage() {
   const initialPeerRef = useRef<string | null>(initialPeerId);
 
   const [query, setQuery] = useState('');
+  const [peopleTab, setPeopleTab] = useState<'connections' | 'all'>('connections');
   const [profileModalMemberId, setProfileModalMemberId] = useState<string | null>(
     null
   );
@@ -177,7 +178,9 @@ export function MessagesPage() {
   );
 
   const filteredPeople = useMemo(() => {
-    const base = chatPeople.filter((p) => p.connectionStatus === 'accepted');
+    const base = peopleTab === 'connections'
+      ? chatPeople.filter((p) => p.connectionStatus === 'accepted')
+      : chatPeople.filter((p) => !p.isSelf);
     const trimmed = query.trim().toLowerCase();
     if (!trimmed) return base;
     return base.filter((p) => {
@@ -188,7 +191,7 @@ export function MessagesPage() {
         getRoleLabel(p.role).toLowerCase().includes(trimmed)
       );
     });
-  }, [chatPeople, query]);
+  }, [chatPeople, peopleTab, query]);
 
   const loadConversation = useCallback(
     async (peerId: string, silent = false) => {
@@ -522,8 +525,13 @@ export function MessagesPage() {
                 className="w-full rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 pr-3 pl-9 text-sm text-[#0E2239] placeholder:text-slate-400 focus:border-[#F25C19] focus:bg-white focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
               />
             </div>
-            <div className="rounded-xl bg-[#F8FAFC] px-3 py-2 text-center text-xs font-semibold text-[#0E2239] dark:bg-[#0f141c] dark:text-slate-100">
-              My connections <span className="ml-1 rounded-full bg-[#DCE8F2] px-1.5 py-0.5 dark:bg-slate-800">{acceptedConnectionsCount}</span>
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F8FAFC] p-1 dark:bg-[#0f141c]">
+              <button type="button" onClick={() => setPeopleTab('connections')} className={`min-w-0 cursor-pointer rounded-lg px-2 py-2 text-xs font-semibold transition ${peopleTab === 'connections' ? 'bg-[#0E2239] text-white dark:bg-[#F25C19]' : 'text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-800'}`}>
+                <span className="block truncate">My connections ({acceptedConnectionsCount})</span>
+              </button>
+              <button type="button" onClick={() => setPeopleTab('all')} className={`min-w-0 cursor-pointer rounded-lg px-2 py-2 text-xs font-semibold transition ${peopleTab === 'all' ? 'bg-[#0E2239] text-white dark:bg-[#F25C19]' : 'text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-800'}`}>
+                All people
+              </button>
             </div>
           </div>
 
@@ -557,7 +565,9 @@ export function MessagesPage() {
                 <p className="text-xs text-slate-500">
                   {query.trim()
                     ? 'Try a different name, city, or role.'
-                    : 'Accepted connections will appear here. New requests are available in Notifications.'}
+                    : peopleTab === 'connections'
+                      ? 'Accepted connections will appear here. Find candidates and recruiters in All people.'
+                      : 'No other members are available right now.'}
                 </p>
               </div>
             ) : (
@@ -644,45 +654,8 @@ export function MessagesPage() {
                           <MessageCircle className="h-3.5 w-3.5" />
                           <span>Chat</span>
                         </button>
-                      ) : relStatus === 'pending_received' && person.connectionId ? (
-                        <div className="flex shrink-0 items-center gap-1">
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              void handleRespondConnection(
-                                person.connectionId!,
-                                person.id,
-                                person.name,
-                                'accept'
-                              )
-                            }
-                            aria-label={`Accept ${person.name}`}
-                            className="btn-orange inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full shadow-xs disabled:opacity-60"
-                          >
-                            {isBusy ? (
-                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                            ) : (
-                              <Check className="h-3.5 w-3.5" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() =>
-                              void handleRespondConnection(
-                                person.connectionId!,
-                                person.id,
-                                person.name,
-                                'reject'
-                              )
-                            }
-                            aria-label={`Decline ${person.name}`}
-                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-slate-500 hover:border-rose-300 hover:text-rose-600 disabled:opacity-60 dark:border-[#262e3d] dark:bg-[#0f141c]"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
+                      ) : relStatus === 'pending_received' ? (
+                        <button type="button" onClick={() => setNotificationsOpen(true)} className="shrink-0 cursor-pointer rounded-full border border-orange-200 bg-orange-50 px-3 py-1.5 text-[11px] font-semibold text-orange-800 dark:border-orange-500/30 dark:bg-orange-500/10 dark:text-orange-300">Review request</button>
                       ) : relStatus === 'pending_sent' ? (
                         <button
                           type="button"
