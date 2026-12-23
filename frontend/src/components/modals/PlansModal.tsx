@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
-import { Briefcase, Check, X } from 'lucide-react';
+import { Briefcase, Check, ShieldCheck, X } from 'lucide-react';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
+import { PhoneVerifyModal } from './PhoneVerifyModal';
 
 type PlanAudience = 'employers' | 'seekers';
 type BillingCycle = 'monthly' | 'annual';
@@ -19,6 +20,7 @@ interface TierPlan {
   features: string[];
   ctaLabel: string;
   isContactSales?: boolean;
+  isVerifyCard?: boolean;
 }
 
 const EMPLOYER_PLANS: TierPlan[] = [
@@ -55,20 +57,20 @@ const EMPLOYER_PLANS: TierPlan[] = [
     ctaLabel: 'Choose Growth',
   },
   {
-    id: 'employer-pro',
-    name: 'Pro',
-    monthlyPriceInr: 1499,
-    annualMonthlyInr: 1199,
-    annualTotalInr: 14388,
+    id: 'verify-account',
+    name: 'Verify Account',
+    subtitle: 'Mobile Verification',
+    monthlyPriceInr: 0,
+    annualMonthlyInr: 0,
+    isVerifyCard: true,
     features: [
-      '45 Days Validity',
-      'Unlimited Applicant Views',
-      '150 CV Unlocks / mo',
-      '5 Featured Jobs',
-      '5 Users',
-      'Dedicated Manager',
+      'Verify your mobile number with OTP',
+      'Get a trusted Verified badge on your account',
+      'Stronger account security via SMS',
+      'Higher trust from candidates & recruiters',
+      'One-time quick verification',
     ],
-    ctaLabel: 'Choose Pro',
+    ctaLabel: 'Verify Mobile',
   },
   {
     id: 'employer-enterprise',
@@ -182,6 +184,9 @@ function PlansModalContent() {
 
   const [adminAudience, setAdminAudience] = useState<PlanAudience>('employers');
   const [billingCycle, setBillingCycle] = useState<BillingCycle>('monthly');
+  const [verifyModalOpen, setVerifyModalOpen] = useState(false);
+
+  const isPhoneVerified = Boolean(user?.is_phone_verified);
 
   const activeAudience: PlanAudience = isAdmin
     ? adminAudience
@@ -209,6 +214,18 @@ function PlansModalContent() {
   }, [setOpen]);
 
   const handlePlanAction = (plan: TierPlan) => {
+    if (plan.isVerifyCard) {
+      if (isPhoneVerified) return;
+      if (!isAuthenticated || !user) {
+        setOpen(false);
+        showToast('Please log in to verify your mobile number.', 'error');
+        navigate('/login');
+        return;
+      }
+      setVerifyModalOpen(true);
+      return;
+    }
+
     if (plan.isContactSales) {
       setOpen(false);
       navigate('/contact');
@@ -366,6 +383,7 @@ function PlansModalContent() {
                   ? plan.annualMonthlyInr
                   : plan.monthlyPriceInr;
               const isCurrent =
+                !plan.isVerifyCard &&
                 isAuthenticated &&
                 selectedPlan?.id === plan.id &&
                 selectedPlan?.billingCycle === billingCycle;
@@ -376,7 +394,9 @@ function PlansModalContent() {
                   className={`relative flex h-full flex-col rounded-2xl p-5 transition ${
                     plan.mostPopular
                       ? 'border-2 border-[#4F46E5] bg-indigo-50/30 shadow-md shadow-indigo-500/10 dark:border-indigo-400 dark:bg-[#161b26] dark:shadow-indigo-500/10'
-                      : 'border border-slate-200 bg-white shadow-xs dark:border-[#262e3d] dark:bg-[#161b26]'
+                      : plan.isVerifyCard && isPhoneVerified
+                        ? 'border border-green-200 bg-green-50/40 shadow-xs dark:border-green-500/30 dark:bg-[#161b26]'
+                        : 'border border-slate-200 bg-white shadow-xs dark:border-[#262e3d] dark:bg-[#161b26]'
                   }`}
                 >
                   {plan.mostPopular && (
@@ -387,8 +407,17 @@ function PlansModalContent() {
 
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h3 className="font-display text-lg font-extrabold text-[#0E2239] dark:text-white">
-                        {plan.name}
+                      <h3 className="flex items-center gap-1.5 font-display text-lg font-extrabold text-[#0E2239] dark:text-white">
+                        {plan.isVerifyCard && (
+                          <ShieldCheck
+                            className={`h-5 w-5 shrink-0 ${
+                              isPhoneVerified
+                                ? 'text-green-600 dark:text-green-400'
+                                : 'text-[#4F46E5] dark:text-indigo-400'
+                            }`}
+                          />
+                        )}
+                        <span>{plan.name}</span>
                       </h3>
                       {plan.subtitle && (
                         <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -401,32 +430,55 @@ function PlansModalContent() {
                         Current Plan
                       </span>
                     )}
-                  </div>
-
-                  {/* Price Block */}
-                  <div className="mt-4">
-                    <div className="flex flex-wrap items-baseline gap-1">
-                      <span className="font-display text-2xl font-extrabold text-[#0E2239] dark:text-white">
-                        {plan.isCustom
-                          ? `Custom / ₹${price.toLocaleString('en-IN')}+`
-                          : `₹${price.toLocaleString('en-IN')}`}
+                    {plan.isVerifyCard && isPhoneVerified && (
+                      <span className="shrink-0 rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-bold text-green-700 dark:bg-green-500/20 dark:text-green-300">
+                        Verified
                       </span>
-                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                        / month
-                      </span>
-                    </div>
-                    {billingCycle === 'annual' && price > 0 ? (
-                      <p className="mt-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-                        {plan.annualTotalInr
-                          ? `Billed annually (₹${plan.annualTotalInr.toLocaleString('en-IN')} / yr)`
-                          : 'Billed annually'}
-                      </p>
-                    ) : (
-                      <p className="mt-1 text-[11px] text-transparent select-none">
-                        &nbsp;
-                      </p>
                     )}
                   </div>
+
+                  {/* Price / Description Block */}
+                  {plan.isVerifyCard ? (
+                    <div className="mt-4">
+                      <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                        Verify your mobile number with OTP to get a verified
+                        badge.
+                      </p>
+                      {isPhoneVerified && user?.phone_number ? (
+                        <p className="mt-1 text-[11px] font-semibold text-green-700 dark:text-green-400">
+                          +91 {user.phone_number}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-[11px] text-transparent select-none">
+                          &nbsp;
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="mt-4">
+                      <div className="flex flex-wrap items-baseline gap-1">
+                        <span className="font-display text-2xl font-extrabold text-[#0E2239] dark:text-white">
+                          {plan.isCustom
+                            ? `Custom / ₹${price.toLocaleString('en-IN')}+`
+                            : `₹${price.toLocaleString('en-IN')}`}
+                        </span>
+                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                          / month
+                        </span>
+                      </div>
+                      {billingCycle === 'annual' && price > 0 ? (
+                        <p className="mt-1 text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                          {plan.annualTotalInr
+                            ? `Billed annually (₹${plan.annualTotalInr.toLocaleString('en-IN')} / yr)`
+                            : 'Billed annually'}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-[11px] text-transparent select-none">
+                          &nbsp;
+                        </p>
+                      )}
+                    </div>
+                  )}
 
                   {/* Features List */}
                   <ul className="mt-5 flex-1 space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
@@ -445,20 +497,35 @@ function PlansModalContent() {
                   </ul>
 
                   {/* Bottom-aligned CTA */}
-                  <button
-                    type="button"
-                    disabled={isCurrent}
-                    onClick={() => handlePlanAction(plan)}
-                    className={`mt-6 flex min-h-[42px] w-full cursor-pointer items-center justify-center rounded-xl px-4 text-xs font-bold transition active:scale-[0.98] disabled:cursor-default disabled:opacity-80 ${
-                      isCurrent
-                        ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
-                        : plan.mostPopular
-                          ? 'bg-[#4F46E5] text-white shadow-sm hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400'
-                          : 'border border-slate-300 bg-white text-[#0E2239] hover:border-[#4F46E5] hover:text-[#4F46E5] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100 dark:hover:border-indigo-400 dark:hover:text-indigo-300'
-                    }`}
-                  >
-                    {isCurrent ? 'Current Plan' : plan.ctaLabel}
-                  </button>
+                  {plan.isVerifyCard ? (
+                    <button
+                      type="button"
+                      disabled={isPhoneVerified}
+                      onClick={() => handlePlanAction(plan)}
+                      className={`mt-6 flex min-h-[42px] w-full items-center justify-center rounded-xl px-4 text-xs font-bold transition ${
+                        isPhoneVerified
+                          ? 'cursor-default bg-green-600 text-white opacity-100'
+                          : 'cursor-pointer bg-[#4F46E5] text-white shadow-sm hover:bg-indigo-700 active:scale-[0.98] dark:bg-indigo-500 dark:hover:bg-indigo-400'
+                      }`}
+                    >
+                      {isPhoneVerified ? '✓ Verified' : 'Verify Mobile'}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isCurrent}
+                      onClick={() => handlePlanAction(plan)}
+                      className={`mt-6 flex min-h-[42px] w-full cursor-pointer items-center justify-center rounded-xl px-4 text-xs font-bold transition active:scale-[0.98] disabled:cursor-default disabled:opacity-80 ${
+                        isCurrent
+                          ? 'border border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300'
+                          : plan.mostPopular
+                            ? 'bg-[#4F46E5] text-white shadow-sm hover:bg-indigo-700 dark:bg-indigo-500 dark:hover:bg-indigo-400'
+                            : 'border border-slate-300 bg-white text-[#0E2239] hover:border-[#4F46E5] hover:text-[#4F46E5] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100 dark:hover:border-indigo-400 dark:hover:text-indigo-300'
+                      }`}
+                    >
+                      {isCurrent ? 'Current Plan' : plan.ctaLabel}
+                    </button>
+                  )}
                 </div>
               );
             })}
@@ -468,7 +535,13 @@ function PlansModalContent() {
     </div>
   );
 
-  return typeof document !== 'undefined'
-    ? createPortal(modal, document.body)
-    : modal;
+  return (
+    <>
+      {typeof document !== 'undefined' ? createPortal(modal, document.body) : modal}
+      <PhoneVerifyModal
+        open={verifyModalOpen}
+        onClose={() => setVerifyModalOpen(false)}
+      />
+    </>
+  );
 }
