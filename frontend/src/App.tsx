@@ -36,6 +36,9 @@ const MessagesPage = lazy(() =>
 const ProfilePage = lazy(() =>
   import('./pages/ProfilePage').then((m) => ({ default: m.ProfilePage }))
 );
+const PublicMemberProfilePage = lazy(() =>
+  import('./pages/PublicMemberProfilePage').then((m) => ({ default: m.PublicMemberProfilePage }))
+);
 const RecruiterDashboardPage = lazy(() =>
   import('./pages/RecruiterDashboardPage').then((m) => ({
     default: m.RecruiterDashboardPage,
@@ -196,6 +199,7 @@ function AppShell() {
           <Route path="/" element={<Navigate to="/home" replace />} />
           <Route path="/home" element={<HomePage />} />
           <Route path="/jobs" element={<JobsPage />} />
+          <Route path="/members/:memberId" element={<PublicMemberProfilePage />} />
           <Route
             path="/saved"
             element={

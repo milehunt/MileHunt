@@ -440,6 +440,7 @@ export interface MemberPublicProfile {
   verified: boolean;
   isSelf: boolean;
   isOnline: boolean;
+  phoneVerified: boolean;
   joinedAt: string;
   companyName: string;
   headline: string;

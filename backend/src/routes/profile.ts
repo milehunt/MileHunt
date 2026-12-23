@@ -314,6 +314,162 @@ function formatProfileResponse(
 export function createProfileRouter() {
   const router = Router();
 
+  // Public, read-only profile used by candidate links in HR notification emails.
+  router.get('/members/:memberId', async (req, res, next) => {
+    try {
+      const memberId = String(req.params.memberId ?? '').trim();
+      if (!memberId) throw new AppError(400, 'INVALID_MEMBER', 'Invalid member ID');
+      const member = await prisma.user.findUnique({
+        where: { id: memberId },
+        select: {
+          id: true,
+          name: true,
+          role: true,
+          city: true,
+          verified: true,
+          isPhoneVerified: true,
+          status: true,
+          emailVerified: true,
+          companyName: true,
+          lastSeenAt: true,
+          joinedAt: true,
+          profile: {
+            select: {
+              headline: true,
+              bio: true,
+              location: true,
+              currentRole: true,
+              currentCompany: true,
+              summary: true,
+              totalExperience: true,
+              currentSalary: true,
+              noticePeriod: true,
+              preferredLocations: true,
+              preferredRole: true,
+              preferredSalary: true,
+              preferredShift: true,
+              jobType: true,
+              employmentType: true,
+              skills: true,
+              experience: true,
+              education: true,
+              photoUrl: true,
+              openToWork: true,
+              githubUrl: true,
+              linkedinUrl: true,
+              portfolioUrl: true,
+              resumeUrl: true,
+              resumeName: true,
+              resumeSize: true,
+            },
+          },
+          resumes: {
+            orderBy: { createdAt: 'desc' },
+            select: { id: true, displayName: true, fileSize: true, createdAt: true },
+          },
+        },
+      });
+      if (!member || member.status !== 'Active' || member.emailVerified === false) {
+        throw new AppError(404, 'NOT_FOUND', 'Candidate profile not found');
+      }
+
+      const connections = await prisma.connection.findMany({
+        where: {
+          status: 'accepted',
+          OR: [{ requesterId: member.id }, { recipientId: member.id }],
+        },
+        orderBy: { updatedAt: 'desc' },
+        select: { requesterId: true, recipientId: true },
+      });
+      const connectionIds = Array.from(new Set(connections.map((connection) =>
+        connection.requesterId === member.id ? connection.recipientId : connection.requesterId
+      )));
+      const peers = connectionIds.length
+        ? await prisma.user.findMany({
+            where: { id: { in: connectionIds }, status: 'Active', emailVerified: true },
+            select: {
+              id: true, name: true, role: true, city: true, verified: true,
+              lastSeenAt: true,
+              profile: { select: { headline: true, photoUrl: true } },
+            },
+          })
+        : [];
+      const profile = member.profile;
+      const resumes = member.resumes.length
+        ? member.resumes.map((resume) => ({
+            id: resume.id,
+            displayName: resume.displayName,
+            fileSize: resume.fileSize,
+            createdAt: resume.createdAt.toISOString(),
+            downloadUrl: `/api/profile/public-resumes/${member.id}/${resume.id}`,
+          }))
+        : profile?.resumeUrl
+          ? [{
+              id: 'primary',
+              displayName: profile.resumeName || 'Resume',
+              fileSize: profile.resumeSize || '',
+              createdAt: '',
+              downloadUrl: `/api/profile/public-resumes/${member.id}`,
+            }]
+          : [];
+
+      res.json({
+        profile: {
+          id: member.id,
+          name: member.name,
+          role: member.role,
+          city: profile?.location || member.city || '',
+          verified: member.verified,
+          phoneVerified: member.isPhoneVerified,
+          isSelf: false,
+          isOnline: Boolean(member.lastSeenAt && Date.now() - member.lastSeenAt.getTime() < 300000),
+          joinedAt: member.joinedAt || '',
+          companyName: member.companyName || profile?.currentCompany || '',
+          headline: profile?.headline || '',
+          currentRole: profile?.currentRole || '',
+          currentCompany: profile?.currentCompany || '',
+          summary: profile?.summary || '',
+          bio: profile?.bio || '',
+          totalExperience: profile?.totalExperience || '',
+          currentSalary: profile?.currentSalary || '',
+          noticePeriod: profile?.noticePeriod || '',
+          preferredLocations: profile?.preferredLocations || [],
+          preferredRole: profile?.preferredRole || '',
+          preferredSalary: profile?.preferredSalary || '',
+          preferredShift: profile?.preferredShift || '',
+          jobType: profile?.jobType || '',
+          employmentType: profile?.employmentType || '',
+          skills: profile?.skills || [],
+          experience: Array.isArray(profile?.experience) ? profile.experience : [],
+          education: Array.isArray(profile?.education) ? profile.education : [],
+          photoUrl: profile?.photoUrl ? `/api/profile/photo/${profile.photoUrl}` : '',
+          openToWork: Boolean(profile?.openToWork),
+          links: {
+            github: profile?.githubUrl || '',
+            linkedin: profile?.linkedinUrl || '',
+            portfolio: profile?.portfolioUrl || '',
+          },
+          resumes,
+          connectionStatus: 'none',
+          connectionId: null,
+          connectionsCount: connectionIds.length,
+          connections: peers.map((peer) => ({
+            id: peer.id,
+            name: peer.name,
+            role: peer.role,
+            city: peer.city,
+            headline: peer.profile?.headline || '',
+            photoUrl: peer.profile?.photoUrl ? `/api/profile/photo/${peer.profile.photoUrl}` : '',
+            verified: peer.verified,
+            isOnline: Boolean(peer.lastSeenAt && Date.now() - peer.lastSeenAt.getTime() < 300000),
+          })),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // Serve uploaded photos safely (only random UUID filenames matching strict regex)
   router.get('/photo/:filename', (req, res, next) => {
     const rawFilename = req.params.filename;
@@ -733,13 +889,22 @@ export function createProfileRouter() {
     req: Parameters<Parameters<typeof router.get>[1]>[0],
     res: Parameters<Parameters<typeof router.get>[1]>[1],
     next: Parameters<Parameters<typeof router.get>[1]>[2],
-    resumeId?: string
+    resumeId?: string,
+    publicView = false
   ) => {
     try {
       const { userId: targetUserId } = userIdParamSchema.parse(req.params);
-      const isOwner = req.user!.id === targetUserId;
-      // Resume links appear on authenticated member profiles. Profile
-      // mutations below still use the session user's ID and remain owner-only.
+      const viewer = req.user;
+      const isOwner = viewer?.id === targetUserId;
+      if (publicView) {
+        const target = await prisma.user.findUnique({
+          where: { id: targetUserId },
+          select: { status: true, emailVerified: true },
+        });
+        if (!target || target.status !== 'Active' || target.emailVerified === false) {
+          throw new AppError(404, 'NOT_FOUND', 'Resume not found');
+        }
+      }
 
       let storedFilename = '';
       let displayFilename = '';
@@ -768,7 +933,7 @@ export function createProfileRouter() {
         displayFilename = profile.resumeName;
       }
 
-      if (!isOwner && req.user!.role === 'recruiter') {
+      if (!isOwner && viewer?.role === 'recruiter') {
         void prisma.userProfile
           .update({
             where: { userId: targetUserId },
@@ -812,6 +977,20 @@ export function createProfileRouter() {
       next(err);
     }
   };
+
+  router.get('/public-resumes/:userId/:resumeId', (req, res, next) => {
+    void handleResumeDownload(
+      req,
+      res,
+      next,
+      String(req.params.resumeId ?? '').trim(),
+      true
+    );
+  });
+
+  router.get('/public-resumes/:userId', (req, res, next) => {
+    void handleResumeDownload(req, res, next, undefined, true);
+  });
 
   // Download a resume shown on an authenticated member profile
   router.get('/resumes/:userId/:resumeId', requireAuth, (req, res, next) => {

@@ -9,7 +9,6 @@ import { prisma } from '../lib/prisma.js';
 import {
   formatDisplayDate,
   serializeJob,
-  slugifyJobTitle,
 } from '../lib/serializers.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -23,31 +22,15 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function resolveCleanJobSlug(
-  rawSlug: string | null | undefined,
-  title: string,
-  company: string,
-  jobId: number
-): string {
-  const candidate = (rawSlug ?? '').trim();
-  const fromSlug = candidate ? slugifyJobTitle(candidate) : '';
-  if (fromSlug && !/^https?-/.test(fromSlug) && fromSlug !== 'jobs') {
-    return fromSlug;
-  }
-  const fromTitle = slugifyJobTitle(title, company);
-  if (fromTitle) return fromTitle;
-  return String(jobId);
-}
-
 function buildHrApplicationEmailHtml(params: {
   applicantName: string;
   jobTitle: string;
   hasAttachment: boolean;
-  jobUrl: string;
+  profileUrl: string;
 }): string {
   const safeName = escapeHtml(params.applicantName);
   const safeTitle = escapeHtml(params.jobTitle);
-  const safeUrl = escapeHtml(params.jobUrl);
+  const safeUrl = escapeHtml(params.profileUrl);
   const resumeLabel = params.hasAttachment
     ? '<span style="color:#0F172A;font-weight:600;">Attached</span>'
     : '<span style="color:#64748B;font-weight:500;">Not attached</span>';
@@ -113,7 +96,7 @@ function buildHrApplicationEmailHtml(params: {
                 <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:8px;">
                   <tr>
                     <td align="center" style="border-radius:10px;background-color:#F97316;">
-                      <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;">View Job on MileHunt</a>
+                      <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;">View Candidate Profile</a>
                     </td>
                   </tr>
                 </table>
@@ -346,13 +329,7 @@ export function createApplicationsRouter() {
         try {
           const applicantName = req.user!.name;
           const applicantEmail = req.user!.email;
-          const cleanSlug = resolveCleanJobSlug(
-            job.slug,
-            job.title,
-            job.company,
-            job.id
-          );
-          const jobUrl = `https://milehunt.in/jobs/${cleanSlug}`;
+          const profileUrl = `https://milehunt.in/members/${encodeURIComponent(req.user!.id)}`;
           const attachment = await loadApplicantResumeAttachment(
             req.user!.id,
             selectedResumeId
@@ -366,7 +343,7 @@ export function createApplicationsRouter() {
             `- Applicant Name: ${applicantName}`,
             `- Applied Job: ${job.title}`,
             `- Resume / CV: ${attachment ? 'Attached' : 'Not attached'}`,
-            `- View Job on MileHunt: ${jobUrl}`,
+            `- View Candidate Profile: ${profileUrl}`,
             '',
             'Thanks & regards,',
             'Milehunt.in Notification System',
@@ -377,7 +354,7 @@ export function createApplicationsRouter() {
             applicantName,
             jobTitle: job.title,
             hasAttachment: Boolean(attachment),
-            jobUrl,
+            profileUrl,
           });
 
           await sendEmail({
