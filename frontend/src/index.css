@@ -343,3 +343,50 @@ html.dark .tilt-card::after {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+.interview-room:fullscreen {
+  box-sizing: border-box;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  margin: 0;
+  overflow: hidden;
+  padding: 12px;
+  background: #f8fafc;
+}
+
+.interview-room:fullscreen .interview-grid {
+  flex: 1;
+  min-height: 0;
+}
+
+.interview-room:fullscreen .interview-video-panel,
+.interview-room:fullscreen .interview-main-video {
+  min-height: 0;
+}
+
+.interview-room:fullscreen .interview-main-video > video {
+  min-height: 0;
+}
+
+@media (max-width: 767px) {
+  .interview-room:fullscreen .interview-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 190px;
+    gap: 8px;
+  }
+
+  .interview-room:fullscreen .interview-video-panel {
+    min-height: 0;
+  }
+
+  .interview-room:fullscreen .interview-chat-panel {
+    min-height: 0;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .interview-room:fullscreen .interview-grid {
+    grid-template-columns: minmax(0, 1fr) 280px;
+  }
+}

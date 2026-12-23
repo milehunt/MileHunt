@@ -6,7 +6,7 @@ import { AppError } from '../middleware/errorHandler.js';
 
 const paramsSchema = z.object({ applicationId: z.string().trim().min(1).max(120) });
 const eventSchema = z.object({
-  kind: z.enum(['joined', 'offer', 'answer', 'ice', 'chat']),
+  kind: z.enum(['joined', 'offer', 'answer', 'ice', 'chat', 'fullscreen', 'share_permission']),
   payload: z.string().max(50_000),
 });
 
@@ -72,11 +72,17 @@ export function createInterviewsRouter() {
   router.post('/:applicationId/events', async (req, res, next) => {
     try {
       const { applicationId } = paramsSchema.parse(req.params);
-      await getParticipantApplication(applicationId, req.user!.id, req.user!.role);
+      const application = await getParticipantApplication(applicationId, req.user!.id, req.user!.role);
       const event = eventSchema.parse(req.body);
       if (event.kind === 'chat') {
         const text = z.string().trim().min(1).max(2000).parse(event.payload);
         event.payload = text;
+      }
+      if (event.kind === 'fullscreen' && req.user!.role !== 'seeker') {
+        throw new AppError(403, 'FORBIDDEN', 'Only the candidate can report fullscreen status');
+      }
+      if (event.kind === 'share_permission' && (req.user!.role !== 'recruiter' || application.job.recruiterId !== req.user!.id)) {
+        throw new AppError(403, 'FORBIDDEN', 'Only the job recruiter can control candidate screen sharing');
       }
       const created = await prisma.interviewEvent.create({
         data: { applicationId, senderId: req.user!.id, kind: event.kind, payload: event.payload },
