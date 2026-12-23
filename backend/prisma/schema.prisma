@@ -153,6 +153,7 @@ model UserProfile {
   resumeName         String   @default("")
   resumeSize         String   @default("")
   resumeUrl          String   @default("")
+  photoData          Bytes?
   photoUrl           String   @default("")
   githubUrl          String   @default("")
   linkedinUrl        String   @default("")

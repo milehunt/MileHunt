@@ -522,25 +522,40 @@ export function createProfileRouter() {
   });
 
   // Serve uploaded photos safely (only random UUID filenames matching strict regex)
-  router.get('/photo/:filename', (req, res, next) => {
-    const rawFilename = req.params.filename;
-    const filename = typeof rawFilename === 'string' ? rawFilename : '';
-    if (!SAFE_PHOTO_FILENAME_RE.test(filename)) {
-      next(new AppError(404, 'FILE_NOT_FOUND', 'Photo not found'));
-      return;
-    }
-    const target = resolveSafeFilePath(PHOTOS_DIR, filename);
-    if (!target) {
-      next(new AppError(404, 'FILE_NOT_FOUND', 'Photo not found'));
-      return;
-    }
-    res.setHeader('Content-Type', getPhotoMimeFromExt(filename));
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.sendFile(target, (err) => {
-      if (err && !res.headersSent) {
-        next(new AppError(404, 'FILE_NOT_FOUND', 'Photo not found'));
+  router.get('/photo/:filename', async (req, res, next) => {
+    try {
+      const rawFilename = req.params.filename;
+      const filename = typeof rawFilename === 'string' ? rawFilename : '';
+      if (!SAFE_PHOTO_FILENAME_RE.test(filename)) {
+        throw new AppError(404, 'FILE_NOT_FOUND', 'Photo not found');
       }
-    });
+
+      const profilePhoto = await prisma.userProfile.findFirst({
+        where: { photoUrl: filename },
+        select: { photoData: true },
+      });
+      if (profilePhoto?.photoData?.length) {
+        res.setHeader('Content-Type', getPhotoMimeFromExt(filename));
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        res.send(Buffer.from(profilePhoto.photoData));
+        return;
+      }
+
+      const target = resolveSafeFilePath(PHOTOS_DIR, filename);
+      if (!target) {
+        throw new AppError(404, 'FILE_NOT_FOUND', 'Photo not found');
+      }
+      res.setHeader('Content-Type', getPhotoMimeFromExt(filename));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.sendFile(target, (err) => {
+        if (err && !res.headersSent) {
+          next(new AppError(404, 'FILE_NOT_FOUND', 'Photo not found'));
+        }
+      });
+    } catch (err) {
+      next(err);
+    }
   });
 
   // View own profile only
@@ -709,8 +724,15 @@ export function createProfileRouter() {
         try {
           await prisma.userProfile.upsert({
             where: { userId: req.user!.id },
-            update: { photoUrl: filename },
-            create: { userId: req.user!.id, photoUrl: filename },
+            update: {
+              photoUrl: filename,
+              photoData: new Uint8Array(req.file.buffer),
+            },
+            create: {
+              userId: req.user!.id,
+              photoUrl: filename,
+              photoData: new Uint8Array(req.file.buffer),
+            },
           });
         } catch (dbErr) {
           await deleteUploadedFile(PHOTOS_DIR, filename);
