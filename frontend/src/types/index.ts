@@ -123,6 +123,7 @@ export interface Job {
   id: number;
   title: string;
   company: string;
+  companyLogoUrl?: string | null;
   monogram: string;
   location: string;
   workMode: WorkMode;

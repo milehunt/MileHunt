@@ -53,6 +53,7 @@ const createJobSchema = z
   .object({
     title: z.string().trim().min(3, 'Title must be at least 3 characters').max(120),
     company: z.string().trim().min(2, 'Company is required').max(120),
+    companyLogoUrl: z.string().trim().max(1000).optional().default(''),
     location: z.string().trim().min(2, 'Location is required').max(120),
     workMode: z.enum(['Remote', 'Hybrid', 'On-site']),
     salaryNegotiable: z.boolean().default(false),
@@ -81,6 +82,7 @@ const createJobSchema = z
 const updateJobSchema = z.object({
   title: z.string().trim().min(3).max(120).optional(),
   company: z.string().trim().min(2).max(120).optional(),
+  companyLogoUrl: z.string().trim().max(1000).nullable().optional(),
   location: z.string().trim().min(2).max(120).optional(),
   workMode: z.enum(['Remote', 'Hybrid', 'On-site']).optional(),
   salaryNegotiable: z.boolean().optional(),
@@ -239,6 +241,7 @@ export function createJobsRouter() {
           data: {
             title: data.title,
             company: data.company,
+            companyLogoUrl: data.companyLogoUrl || null,
             monogram: makeMonogram(data.company),
             location: data.location,
             workMode: workModeFromApi(data.workMode),
@@ -331,6 +334,9 @@ export function createJobsRouter() {
             ...(data.title !== undefined ? { title: data.title } : {}),
             ...(data.company !== undefined
               ? { company: nextCompany, monogram: makeMonogram(nextCompany) }
+              : {}),
+            ...(data.companyLogoUrl !== undefined
+              ? { companyLogoUrl: data.companyLogoUrl || null }
               : {}),
             ...(data.location !== undefined ? { location: data.location } : {}),
             ...(data.workMode !== undefined

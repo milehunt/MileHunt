@@ -9,6 +9,7 @@ const postJobSchema = z
   .object({
     title: z.string().trim().min(3, 'Job title must be at least 3 characters'),
     company: z.string().trim().min(2, 'Company is required'),
+    companyLogoUrl: z.string().trim().max(1000).optional(),
     location: z.string().trim().min(2, 'Location is required'),
     minSalary: z.coerce.number().min(2).max(500),
     maxSalary: z.coerce.number().min(2).max(500),
@@ -139,6 +140,12 @@ function PostJobModalContent() {
                 </p>
               )}
             </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#0E2239]">Company logo URL (optional)</label>
+            <input {...register('companyLogoUrl')} type="url" placeholder="https://company.com/logo.png" className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm focus:border-[#F25C19] focus:outline-none" />
+            <p className="mt-1 text-[11px] text-slate-500">Use a public image URL. Leave blank to show company initials.</p>
           </div>
 
           <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs font-medium text-[#0E2239]">

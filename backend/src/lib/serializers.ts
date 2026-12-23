@@ -27,6 +27,7 @@ export interface SerializedJob {
   id: number;
   title: string;
   company: string;
+  companyLogoUrl: string | null;
   monogram: string;
   location: string;
   workMode: ApiWorkMode;
@@ -84,6 +85,7 @@ export function serializeJob(
     id: job.id,
     title: job.title,
     company: job.company,
+    companyLogoUrl: job.companyLogoUrl,
     monogram: job.monogram,
     location: job.location,
     workMode: workModeToApi(job.workMode),

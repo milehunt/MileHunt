@@ -82,6 +82,7 @@ const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
 export interface PostJobPayload {
   title: string;
   company: string;
+  companyLogoUrl?: string;
   location: string;
   minSalary: number;
   maxSalary: number;

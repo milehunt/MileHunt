@@ -39,6 +39,7 @@ function AdminPostJobModalContent({
 
   const [title, setTitle] = useState('');
   const [company, setCompany] = useState('');
+  const [companyLogoUrl, setCompanyLogoUrl] = useState('');
   const [location, setLocation] = useState('');
   const [workMode, setWorkMode] = useState<WorkMode>('Hybrid');
   const [minSalary, setMinSalary] = useState('6');
@@ -99,6 +100,7 @@ function AdminPostJobModalContent({
       const res = await api.post<{ job: Job }>('/api/admin/jobs', {
         title: title.trim(),
         company: company.trim(),
+        companyLogoUrl: companyLogoUrl.trim(),
         location: location.trim(),
         workMode,
         salaryNegotiable,
@@ -215,6 +217,12 @@ function AdminPostJobModalContent({
                 className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">Company logo URL (optional)</label>
+            <input type="url" value={companyLogoUrl} onChange={(e) => setCompanyLogoUrl(e.target.value)} placeholder="https://company.com/logo.png" className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100" />
+            <p className="mt-1 text-[11px] text-slate-500">Use a public image URL. Leave blank to show the company initials.</p>
           </div>
 
           {/* Official HR Email (Admin only — hidden from job seekers) */}

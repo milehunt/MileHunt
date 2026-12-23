@@ -99,8 +99,9 @@ function JobDrawerContent({ job }: { job: Job }) {
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-[#E2E8F0] bg-[#F8FAFC] px-5 py-5 sm:px-6">
           <div className="flex min-w-0 items-start gap-3.5">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#0E2239] font-display text-sm font-extrabold text-white">
+            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#0E2239] font-display text-sm font-extrabold text-white">
               {job.monogram}
+              {job.companyLogoUrl && <img src={job.companyLogoUrl} alt={`${job.company} logo`} className="absolute inset-0 h-full w-full bg-white object-contain" onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
             </div>
             <div className="min-w-0">
               <span className="inline-flex items-center gap-1 rounded-full bg-[#DCE8F2]/80 px-2.5 py-0.5 text-xs font-semibold text-[#0E2239]">

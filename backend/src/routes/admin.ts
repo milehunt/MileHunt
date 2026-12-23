@@ -61,6 +61,7 @@ const adminCreateJobSchema = z
   .object({
     title: z.string().trim().min(3, 'Title must be at least 3 characters').max(120),
     company: z.string().trim().min(2, 'Company is required').max(120),
+    companyLogoUrl: z.string().trim().max(1000).default(''),
     location: z.string().trim().min(2, 'Location is required').max(120),
     workMode: z.enum(['Remote', 'Hybrid', 'On-site']).default('Hybrid'),
     salaryNegotiable: z.boolean().default(false),
@@ -205,6 +206,7 @@ export function createAdminRouter() {
         data: {
           title: data.title,
           company: data.company,
+          companyLogoUrl: data.companyLogoUrl || null,
           monogram: makeMonogram(data.company),
           location: data.location,
           workMode: workModeFromApi(data.workMode),

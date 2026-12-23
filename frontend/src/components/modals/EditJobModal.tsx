@@ -9,6 +9,7 @@ import type { Job } from '../../types';
 const editJobSchema = z.object({
   title: z.string().trim().min(3, 'Job title must be at least 3 characters'),
   company: z.string().trim().min(2, 'Company is required'),
+  companyLogoUrl: z.string().trim().max(1000).optional(),
   location: z.string().trim().min(2, 'Location is required'),
   minSalary: z.coerce.number().min(2).max(500),
   maxSalary: z.coerce.number().min(2).max(500),
@@ -37,6 +38,7 @@ export function EditJobModal({ job, onClose }: { job: Job | null; onClose: () =>
     reset({
       title: job.title,
       company: job.company,
+      companyLogoUrl: job.companyLogoUrl ?? '',
       location: job.location,
       minSalary: job.minSalary,
       maxSalary: job.maxSalary,
@@ -69,6 +71,7 @@ export function EditJobModal({ job, onClose }: { job: Job | null; onClose: () =>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Job title" error={errors.title?.message}><input {...register('title')} className={inputClass} /></Field>
             <Field label="Company" error={errors.company?.message}><input {...register('company')} className={inputClass} /></Field>
+            <Field label="Company logo URL (optional)" error={errors.companyLogoUrl?.message}><input type="url" placeholder="https://company.com/logo.png" {...register('companyLogoUrl')} className={inputClass} /></Field>
             <Field label="Location" error={errors.location?.message}><input {...register('location')} className={inputClass} /></Field>
             <Field label="Experience" error={errors.experience?.message}><input {...register('experience')} className={inputClass} /></Field>
             <Field label="Salary option"><label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#E2E8F0] px-3 text-sm"><input type="checkbox" {...register('salaryNegotiable')} className="accent-[#F25C19]" /> Market standards &amp; talent</label></Field>
