@@ -17,7 +17,11 @@ import {
   sanitizeDownloadFilename,
   saveUploadedFile,
 } from '../lib/fileValidation.js';
-import { deleteAvatarFromCloudinary, uploadAvatarToCloudinary } from '../lib/cloudinary.js';
+import {
+  deleteAvatarFromCloudinary,
+  isCloudinaryConfigured,
+  uploadAvatarToCloudinary,
+} from '../lib/cloudinary.js';
 import { prisma } from '../lib/prisma.js';
 import { serializeUser } from '../lib/serializers.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -718,24 +722,50 @@ export function createProfileRouter() {
           select: { avatarUrl: true },
         });
         req.file.mimetype = detected.mime;
-        const uploaded = await uploadAvatarToCloudinary(req.file);
-        let updatedUser;
-        try {
-          updatedUser = await prisma.user.update({
-            where: { id: req.user!.id },
-            data: { avatarUrl: uploaded.secureUrl },
+        let avatarUrl: string;
+        if (isCloudinaryConfigured()) {
+          const uploaded = await uploadAvatarToCloudinary(req.file);
+          let updatedUser;
+          try {
+            updatedUser = await prisma.user.update({
+              where: { id: req.user!.id },
+              data: { avatarUrl: uploaded.secureUrl },
+            });
+          } catch (err) {
+            await deleteAvatarFromCloudinary(uploaded.secureUrl);
+            throw err;
+          }
+          await prisma.userProfile.updateMany({
+            where: { userId: req.user!.id },
+            data: { photoUrl: '', photoData: null },
           });
-        } catch (err) {
-          await deleteAvatarFromCloudinary(uploaded.secureUrl);
-          throw err;
+          if (oldUser?.avatarUrl && oldUser.avatarUrl !== uploaded.secureUrl) {
+            await deleteAvatarFromCloudinary(oldUser.avatarUrl);
+          }
+          avatarUrl = uploaded.secureUrl;
+        } else {
+          // Keep photo uploads working on Render until Cloudinary is configured.
+          // The legacy database photo column is used only for this fallback path.
+          const filename = generateRandomFilename(detected.ext);
+          avatarUrl = `/api/profile/photo/${filename}`;
+          await prisma.userProfile.upsert({
+            where: { userId: req.user!.id },
+            update: {
+              photoUrl: filename,
+              photoData: new Uint8Array(req.file.buffer),
+            },
+            create: {
+              userId: req.user!.id,
+              photoUrl: filename,
+              photoData: new Uint8Array(req.file.buffer),
+            },
+          });
+          await deleteAvatarFromCloudinary(oldUser?.avatarUrl);
         }
-        await prisma.userProfile.updateMany({
-          where: { userId: req.user!.id },
-          data: { photoUrl: '', photoData: null },
+        const updatedUser = await prisma.user.update({
+          where: { id: req.user!.id },
+          data: { avatarUrl },
         });
-        if (oldUser?.avatarUrl && oldUser.avatarUrl !== uploaded.secureUrl) {
-          await deleteAvatarFromCloudinary(oldUser.avatarUrl);
-        }
         const user = serializeUser(updatedUser);
         res.status(201).json({ user, avatarUrl: user.avatarUrl });
       } catch (err) {
