@@ -276,7 +276,7 @@ export function Navbar() {
                 ) : (
                   <>
                     <ShieldCheck className="h-3.5 w-3.5" />
-                    <span>Complete Profile</span>
+                    <span>Get Verified</span>
                   </>
                 )}
               </button>
@@ -289,7 +289,7 @@ export function Navbar() {
                   setShowVerificationInfo(true);
                   setMobileMenuOpen(false);
                 }}
-                aria-label={isVerified ? 'Profile verified' : 'Complete profile to verify'}
+                aria-label={isVerified ? 'Profile verified' : 'Get verified'}
                 className={`inline-flex min-h-[32px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold shadow-sm transition md:hidden ${
                   isVerified
                     ? 'cursor-default bg-green-600 text-white'
@@ -301,7 +301,7 @@ export function Navbar() {
                 ) : (
                   <>
                     <ShieldCheck className="h-3 w-3" />
-                    <span>Complete Profile</span>
+                    <span>Get Verified</span>
                   </>
                 )}
               </button>
