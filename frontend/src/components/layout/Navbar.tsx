@@ -382,15 +382,16 @@ export function Navbar() {
           {/* Locked Role Pill + User Profile + Logout (when logged in, tablet/desktop only) */}
           {isAuthenticated && user ? (
             <div className="hidden items-center gap-2 md:flex">
-              {/* Non-clickable locked role pill */}
-              <span
-                className={`font-nav hidden rounded-full px-3 py-1 text-xs font-semibold xl:inline-flex ${getRolePillClasses(
-                  user.role
-                )}`}
-                title="Role is locked to your signed-in account"
-              >
-                {getRoleLabel(user.role)}
-              </span>
+              {user.role !== 'seeker' && (
+                <span
+                  className={`font-nav hidden rounded-full px-3 py-1 text-xs font-semibold xl:inline-flex ${getRolePillClasses(
+                    user.role
+                  )}`}
+                  title="Role is locked to your signed-in account"
+                >
+                  {getRoleLabel(user.role)}
+                </span>
+              )}
 
               <div className="relative" ref={profileMenuRef}>
                 <button
@@ -413,13 +414,15 @@ export function Navbar() {
                       {user.name}
                     </p>
                   </div>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold xl:hidden ${getRolePillClasses(
-                      user.role
-                    )}`}
-                  >
-                    {getRoleLabel(user.role)}
-                  </span>
+                  {user.role !== 'seeker' && (
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold xl:hidden ${getRolePillClasses(
+                        user.role
+                      )}`}
+                    >
+                      {getRoleLabel(user.role)}
+                    </span>
+                  )}
                 </button>
 
                 {profileMenuOpen && (
@@ -537,13 +540,15 @@ export function Navbar() {
                 />
                 <div>
                   <p className="text-xs font-bold text-[#0E2239]">{user.name}</p>
-                  <span
-                    className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${getRolePillClasses(
-                      user.role
-                    )}`}
-                  >
-                    {getRoleLabel(user.role)}
-                  </span>
+                  {user.role !== 'seeker' && (
+                    <span
+                      className={`mt-0.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${getRolePillClasses(
+                        user.role
+                      )}`}
+                    >
+                      {getRoleLabel(user.role)}
+                    </span>
+                  )}
                 </div>
               </button>
               <button

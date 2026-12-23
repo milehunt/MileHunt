@@ -72,4 +72,20 @@ describe('Navbar profile menu', () => {
       expect(screen.getByTestId('current-path')).toHaveTextContent('/login');
     });
   });
+
+  it('does not show a Seeker role badge', () => {
+    useMileHuntStore.setState({
+      user: {
+        id: 'seeker-1',
+        name: 'Arth Jadav',
+        email: 'arth@milehunt.in',
+        role: 'seeker',
+        verified: false,
+      },
+    });
+
+    renderNavbar();
+
+    expect(screen.queryByText('Seeker', { exact: true })).not.toBeInTheDocument();
+  });
 });
