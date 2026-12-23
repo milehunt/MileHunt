@@ -569,8 +569,9 @@ export function RegisterPage() {
     }
   };
 
-  const handleSocialSignup = (provider: 'google' | 'linkedin') => {
-    const label = provider === 'google' ? 'Google' : 'LinkedIn';
+  const handleSocialSignup = () => {
+    const provider = 'google';
+    const label = 'Google';
     if (!oauthProvidersLoaded) {
       setFormError(
         `Checking ${label} sign-up availability... please try again.`
@@ -663,7 +664,7 @@ export function RegisterPage() {
                 <span className="mb-1.5 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">
                   I am signing up as a
                 </span>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 gap-3">
                   <button
                     type="button"
                     onClick={() => {
@@ -1046,24 +1047,13 @@ export function RegisterPage() {
                   <button
                     type="button"
                     disabled={isSubmitting}
-                    onClick={() => handleSocialSignup('google')}
+                    onClick={handleSocialSignup}
                     className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60 dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-100"
                   >
                     <span className="font-display font-extrabold text-[#F25C19]">
                       G
                     </span>
                     <span>Google</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={() => handleSocialSignup('linkedin')}
-                    className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60 dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-100"
-                  >
-                    <span className="font-display font-extrabold text-[#0E2239] dark:text-slate-100">
-                      in
-                    </span>
-                    <span>LinkedIn</span>
                   </button>
                 </div>
               </>

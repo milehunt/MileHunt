@@ -104,8 +104,9 @@ export function LoginPage() {
     }
   };
 
-  const handleSocialLogin = (provider: 'google' | 'linkedin') => {
-    const label = provider === 'google' ? 'Google' : 'LinkedIn';
+  const handleSocialLogin = () => {
+    const provider = 'google';
+    const label = 'Google';
     if (!oauthProvidersLoaded) {
       setFormError(`Checking ${label} sign-in availability... please try again.`);
       return;
@@ -278,24 +279,15 @@ export function LoginPage() {
         </div>
 
         {/* Social Buttons (Real OAuth) */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 gap-3">
           <button
             type="button"
             disabled={isSubmitting}
-            onClick={() => handleSocialLogin('google')}
+            onClick={handleSocialLogin}
             className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60"
           >
             <span className="font-display font-extrabold text-[#F25C19]">G</span>
             <span>Google</span>
-          </button>
-          <button
-            type="button"
-            disabled={isSubmitting}
-            onClick={() => handleSocialLogin('linkedin')}
-            className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60"
-          >
-            <span className="font-display font-extrabold text-[#0E2239]">in</span>
-            <span>LinkedIn</span>
           </button>
         </div>
 
