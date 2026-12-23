@@ -124,6 +124,7 @@ export function createJobsRouter() {
       if (!logo) throw new AppError(404, 'LOGO_NOT_FOUND', 'Company logo not found');
       res.setHeader('Content-Type', logo.mimeType);
       res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       res.send(Buffer.from(logo.data));
     } catch (err) {
       next(err);

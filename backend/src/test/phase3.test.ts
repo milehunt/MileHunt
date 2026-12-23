@@ -78,6 +78,7 @@ interface MockJob {
   id: number;
   title: string;
   company: string;
+  companyLogoUrl?: string | null;
   monogram: string;
   location: string;
   workMode: WorkMode;
@@ -126,12 +127,20 @@ interface MockResume {
   createdAt: Date;
 }
 
+interface MockCompanyLogo {
+  id: string;
+  mimeType: string;
+  data: Uint8Array;
+  createdAt: Date;
+}
+
 const state = {
   users: new Map<string, MockUser>(),
   otps: new Map<string, MockOtp>(),
   profiles: new Map<string, MockProfile>(),
   resumes: new Map<string, MockResume>(),
   jobs: new Map<number, MockJob>(),
+  companyLogos: new Map<string, MockCompanyLogo>(),
   savedJobs: new Map<string, MockSavedJob>(),
   applications: new Map<string, MockApplication>(),
   autoApproveJobs: true,
@@ -139,6 +148,7 @@ const state = {
   nextOtpId: 1,
   nextResumeId: 1,
   nextJobId: 1,
+  nextCompanyLogoId: 1,
   nextAppId: 1,
   nextSavedId: 1,
   createdFiles: [] as string[],
@@ -521,6 +531,7 @@ vi.mock('../lib/prisma.js', () => ({
           id: state.nextJobId++,
           title: data.title!,
           company: data.company!,
+          companyLogoUrl: data.companyLogoUrl ?? null,
           monogram: data.monogram!,
           location: data.location!,
           workMode: data.workMode!,
@@ -550,6 +561,21 @@ vi.mock('../lib/prisma.js', () => ({
           state.jobs.set(where.id, updated);
           return { ...updated };
         }
+      ),
+    },
+    companyLogo: {
+      create: vi.fn(
+        async ({ data }: { data: { mimeType: string; data: Uint8Array } }) => {
+          const id = `00000000-0000-4000-8000-${String(
+            state.nextCompanyLogoId++
+          ).padStart(12, '0')}`;
+          const row = { id, ...data, createdAt: new Date() };
+          state.companyLogos.set(id, row);
+          return row;
+        }
+      ),
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
+        state.companyLogos.get(where.id) ?? null
       ),
     },
     savedJob: {
@@ -721,12 +747,14 @@ describe('Phase 3 - Jobs, Saved Jobs, Applications, Profile & Uploads', () => {
     state.resumes.clear();
     state.nextResumeId = 1;
     state.jobs.clear();
+    state.companyLogos.clear();
     state.savedJobs.clear();
     state.applications.clear();
     state.autoApproveJobs = true;
     state.nextUserId = 1;
     state.nextOtpId = 1;
     state.nextJobId = 1;
+    state.nextCompanyLogoId = 1;
     state.nextAppId = 1;
     state.nextSavedId = 1;
   });
@@ -814,6 +842,59 @@ describe('Phase 3 - Jobs, Saved Jobs, Applications, Profile & Uploads', () => {
     const pendingId = pendingRes.body.job.id;
     expect((await request(app).get(`/api/jobs/${pendingId}`)).status).toBe(404);
     expect((await rec.get(`/api/jobs/${pendingId}`)).status).toBe(200);
+  });
+
+  it('accepts and serves persistent company logos for job updates', async () => {
+    const app = createApp();
+    const { agent: recruiter } = await registerAgent(
+      app,
+      'Logo Recruiter',
+      'logo-recruiter@test.in',
+      'recruiter'
+    );
+    const png = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=',
+      'base64'
+    );
+
+    const upload = await recruiter
+      .post('/api/jobs/company-logo')
+      .attach('logo', png, { filename: 'company.png', contentType: 'image/png' });
+    expect(upload.status).toBe(201);
+    expect(upload.body.url).toMatch(/^\/api\/jobs\/company-logo\//);
+
+    const image = await request(app)
+      .get(upload.body.url)
+      .set('Origin', 'http://localhost:5173');
+    expect(image.status).toBe(200);
+    expect(image.headers['content-type']).toContain('image/png');
+    expect(image.headers['cross-origin-resource-policy']).toBe('cross-origin');
+    expect(image.headers['access-control-allow-origin']).toBe(
+      'http://localhost:5173'
+    );
+    expect(image.body).toEqual(png);
+
+    const posted = await recruiter.post('/api/jobs').send({
+      title: 'Logo Test Role',
+      company: 'Logo Test Co',
+      location: 'Mumbai',
+      workMode: 'Remote',
+      minSalary: 8,
+      maxSalary: 12,
+      description: 'A role used to verify company logo updates.',
+    });
+    const jobId = posted.body.job.id;
+    const updated = await recruiter
+      .patch(`/api/jobs/${jobId}`)
+      .send({ companyLogoUrl: upload.body.url });
+    expect(updated.status).toBe(200);
+    expect(updated.body.job.companyLogoUrl).toBe(upload.body.url);
+
+    const removed = await recruiter
+      .patch(`/api/jobs/${jobId}`)
+      .send({ companyLogoUrl: '' });
+    expect(removed.status).toBe(200);
+    expect(removed.body.job.companyLogoUrl).toBeNull();
   });
 
   it('enforces recruiter-only posting and owner-only edit/close, ignoring spoofed recruiterId', async () => {
