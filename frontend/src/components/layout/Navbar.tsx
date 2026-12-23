@@ -116,7 +116,7 @@ export function Navbar() {
     <header className="sticky top-0 z-40 w-full border-b border-[#E2E8F0] bg-white/95 backdrop-blur-md">
       <nav
         aria-label="Primary Navigation"
-        className="mx-auto flex max-w-[1380px] items-center justify-between gap-4 px-4 py-3.5 sm:px-8"
+        className="mx-auto flex max-w-[1600px] items-center justify-between gap-3 px-3 py-3.5 sm:px-5 lg:px-6"
       >
         {/* Left: Custom MileHunt Binoculars SVG Logo + Wordmark */}
         <button
@@ -125,17 +125,17 @@ export function Navbar() {
             navigate('/');
             setMobileMenuOpen(false);
           }}
-          className="cursor-pointer transition hover:opacity-90 focus:outline-none"
+          className="shrink-0 cursor-pointer transition hover:opacity-90 focus:outline-none"
         >
           <Logo />
         </button>
 
         {/* Center: Minimalist Space Grotesk Nav Links */}
-        <div className="hidden items-center gap-7 lg:flex">
+        <div className="hidden shrink-0 items-center gap-4 xl:gap-6 lg:flex">
           <button
             type="button"
             onClick={() => navigate('/')}
-            className={navLinkClass('/')}
+            className={`${navLinkClass('/')} whitespace-nowrap`}
           >
             Home
           </button>
@@ -143,7 +143,7 @@ export function Navbar() {
           <button
             type="button"
             onClick={() => navigate('/jobs')}
-            className={navLinkClass('/jobs')}
+            className={`${navLinkClass('/jobs')} whitespace-nowrap`}
           >
             Browse Jobs
           </button>
@@ -158,7 +158,7 @@ export function Navbar() {
                     'Please log in to view your saved jobs'
                   )
                 }
-                className={`${navLinkClass('/saved')} inline-flex items-center gap-1.5`}
+                className={`${navLinkClass('/saved')} inline-flex items-center gap-1.5 whitespace-nowrap`}
               >
                 <span>Saved Jobs</span>
                 {isAuthenticated && (
@@ -176,7 +176,7 @@ export function Navbar() {
                     'Please log in to view your applications'
                   )
                 }
-                className={`${navLinkClass('/applications')} inline-flex items-center gap-1.5`}
+                className={`${navLinkClass('/applications')} inline-flex items-center gap-1.5 whitespace-nowrap`}
               >
                 <span>Applications</span>
                 {isAuthenticated && (
@@ -197,7 +197,7 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => navigate('/recruiter')}
-              className={navLinkClass('/recruiter')}
+              className={`${navLinkClass('/recruiter')} whitespace-nowrap`}
             >
               Recruiter
             </button>
@@ -207,7 +207,7 @@ export function Navbar() {
             <button
               type="button"
               onClick={() => navigate('/admin')}
-              className={navLinkClass('/admin')}
+              className={`${navLinkClass('/admin')} whitespace-nowrap`}
             >
               Admin
             </button>
@@ -215,7 +215,7 @@ export function Navbar() {
         </div>
 
         {/* Right: Verify + ⌘K Search + Theme + Chat + Bell + Auth Controls */}
-        <div className="flex items-center gap-2 md:gap-2.5">
+        <div className="flex shrink-0 items-center gap-1.5 md:gap-2">
           {isAuthenticated && (
             <>
               {/* Profile completion verification — Desktop */}
@@ -393,7 +393,7 @@ export function Navbar() {
                 type="button"
                 onClick={() => void handleLogout()}
                 title="Log out"
-                className="font-nav inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
+                className="font-nav inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span className="hidden md:inline">Log out</span>
