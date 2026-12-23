@@ -1417,6 +1417,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     const { job } = await api.patch<{ job: Job }>(`/api/jobs/${jobId}`, updates);
     set((s) => ({
       jobs: s.jobs.map((j) => (j.id === jobId ? job : j)),
+      adminJobs: s.adminJobs.map((j) => (j.id === jobId ? job : j)),
       recruiterJobs: s.recruiterJobs.map((j) =>
         j.id === jobId ? { ...j, ...job } : j
       ),

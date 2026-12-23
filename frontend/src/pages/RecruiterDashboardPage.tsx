@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2, Plus, Search, Users } from 'lucide-react';
+import { Loader2, Pencil, Plus, Search, Users } from 'lucide-react';
+import { EditJobModal } from '../components/modals/EditJobModal';
 import { useMileHuntStore } from '../store/useMileHuntStore';
+import type { Job } from '../types';
 
 export function RecruiterDashboardPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
+  const [editingJob, setEditingJob] = useState<Job | null>(null);
 
   const recruiterJobs = useMileHuntStore((s) => s.recruiterJobs);
   const recruiterJobsLoading = useMileHuntStore((s) => s.recruiterJobsLoading);
@@ -139,6 +142,7 @@ export function RecruiterDashboardPage() {
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#DCE8F2]/80 px-2.5 py-0.5 text-[11px] font-bold text-[#0E2239]"><Users className="h-3 w-3" />{job.applicantsCount ?? 0}</span>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-2">
+                    <button type="button" onClick={() => setEditingJob(job)} className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19]"><Pencil className="h-3.5 w-3.5 text-[#F25C19]" />Edit job</button>
                     <button type="button" onClick={() => navigate(`/recruiter/applicants?jobId=${job.id}`)} className="cursor-pointer rounded-xl bg-[#0E2239] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#13294B]">View Applicants</button>
                     {(job.moderationStatus ?? 'Live') === 'Live' && <button type="button" onClick={() => void closeJob(job.id)} className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-rose-300 hover:text-rose-600">Close Job</button>}
                   </div>
@@ -269,6 +273,7 @@ export function RecruiterDashboardPage() {
           })
         )}
       </div>
+      <EditJobModal job={editingJob} onClose={() => setEditingJob(null)} />
     </main>
   );
 }

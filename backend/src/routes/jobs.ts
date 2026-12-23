@@ -263,13 +263,15 @@ export function createJobsRouter() {
     }
   );
 
-  // Recruiter owner only: edit a job
+  // The posting recruiter or an admin can edit a job
   router.patch(
     '/:id',
     requireAuth,
-    requireRole('recruiter'),
     async (req, res, next) => {
       try {
+        if (req.user!.role !== 'recruiter' && req.user!.role !== 'admin') {
+          throw new AppError(403, 'FORBIDDEN', 'Only the posting recruiter or an admin can edit jobs');
+        }
         const { id } = jobIdParamSchema.parse(req.params);
         const data = updateJobSchema.parse(req.body);
 
@@ -277,7 +279,7 @@ export function createJobsRouter() {
         if (!existing) {
           throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
         }
-        if (existing.recruiterId !== req.user!.id) {
+        if (req.user!.role !== 'admin' && existing.recruiterId !== req.user!.id) {
           throw new AppError(
             403,
             'FORBIDDEN',
@@ -308,7 +310,7 @@ export function createJobsRouter() {
           data.hiringGroup !== undefined ||
           data.description !== undefined;
         let nextModerationStatus = existing.moderationStatus;
-        if (contentChanged && existing.moderationStatus === 'Live') {
+        if (req.user!.role !== 'admin' && contentChanged && existing.moderationStatus === 'Live') {
           const settings = await prisma.platformSetting.findUnique({
             where: { id: 1 },
             select: { autoApproveJobs: true },

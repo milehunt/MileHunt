@@ -11,6 +11,7 @@ import {
   Mail,
   Megaphone,
   Pause,
+  Pencil,
   Pin,
   Plus,
   Search,
@@ -22,11 +23,13 @@ import {
   X,
 } from 'lucide-react';
 import { AdminPostJobModal } from '../components/admin/AdminPostJobModal';
+import { EditJobModal } from '../components/modals/EditJobModal';
 import { RecruiterApprovalsPanel } from '../components/admin/RecruiterApprovalsPanel';
 import { SentEmailsPanel } from '../components/admin/SentEmailsPanel';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type {
   AdBanner,
+  Job,
   JobModerationStatus,
   ReportStatus,
 } from '../types';
@@ -123,6 +126,7 @@ export function AdminDashboardPage() {
   // Platform Settings Local State
   const [bannerDraft, setBannerDraft] = useState<string | null>(null);
   const [postJobOpen, setPostJobOpen] = useState(false);
+  const [editingJob, setEditingJob] = useState<Job | null>(null);
   const bannerValue = bannerDraft ?? platformSettings.announcementBanner;
 
   useEffect(() => {
@@ -602,6 +606,14 @@ export function AdminDashboardPage() {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingJob(job)}
+                            className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19]"
+                          >
+                            <Pencil className="h-3.5 w-3.5 text-[#F25C19]" />
+                            <span>Edit</span>
+                          </button>
                           {status !== 'Live' && (
                             <button
                               type="button"
@@ -1293,6 +1305,7 @@ export function AdminDashboardPage() {
           void fetchAdminData();
         }}
       />
+      <EditJobModal job={editingJob} onClose={() => setEditingJob(null)} />
 
       {deleteTarget && (
         <div
