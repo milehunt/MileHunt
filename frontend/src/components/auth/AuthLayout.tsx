@@ -8,6 +8,7 @@ interface AuthLayoutProps {
   badgeText?: string;
   panelTitle?: string;
   panelSubtitle?: string;
+  compact?: boolean;
 }
 
 export function AuthLayout({
@@ -15,6 +16,7 @@ export function AuthLayout({
   badgeText = 'Verified India Hiring',
   panelTitle = 'Your direct pass to verified hiring groups.',
   panelSubtitle = 'Skip the black hole of job boards. Connect directly with hiring managers across Mumbai, Bengaluru, Pune, Hyderabad, and Remote India.',
+  compact = false,
 }: AuthLayoutProps) {
   return (
     <div className="flex min-h-screen w-full flex-col bg-[#F8FAFC]">
@@ -39,9 +41,19 @@ export function AuthLayout({
       </header>
 
       {/* Split-Screen Content */}
-      <main className="mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 items-center gap-8 px-4 py-8 sm:px-8 lg:grid-cols-12 lg:gap-12 lg:py-12">
+      <main
+        className={`mx-auto grid w-full max-w-[1200px] flex-1 grid-cols-1 items-center px-4 sm:px-8 lg:grid-cols-12 ${
+          compact
+            ? 'gap-5 py-5 lg:gap-8 lg:py-7'
+            : 'gap-8 py-8 lg:gap-12 lg:py-12'
+        }`}
+      >
         {/* Left Branded Visual Panel (Desktop) */}
-        <section className="relative hidden overflow-hidden rounded-3xl bg-[#0E2239] p-10 text-white shadow-xl lg:col-span-6 lg:flex lg:min-h-[600px] lg:flex-col lg:justify-between">
+        <section
+          className={`relative hidden overflow-hidden rounded-3xl bg-[#0E2239] text-white shadow-xl lg:col-span-6 lg:flex lg:flex-col lg:justify-between ${
+            compact ? 'p-8 lg:min-h-[520px]' : 'p-10 lg:min-h-[600px]'
+          }`}
+        >
           {/* Subtle Geometric Corner Accents */}
           <svg
             className="pointer-events-none absolute -top-8 -right-8 h-64 w-64 opacity-20"
@@ -96,7 +108,11 @@ export function AuthLayout({
         </section>
 
         {/* Right Form Card */}
-        <section className="mx-auto w-full max-w-md lg:col-span-6 lg:max-w-lg animate-fade-up">
+        <section
+          className={`mx-auto w-full max-w-md animate-fade-up lg:col-span-6 ${
+            compact ? 'lg:max-w-md' : 'lg:max-w-lg'
+          }`}
+        >
           {children}
         </section>
       </main>

@@ -591,7 +591,7 @@ export function RegisterPage() {
   };
 
   const inputBaseClass = (hasError: boolean) =>
-    `w-full rounded-xl border bg-white py-2.5 pr-3.5 pl-10 text-sm text-[#0E2239] placeholder:text-slate-400 focus:outline-none focus:ring-4 dark:bg-[#0f141c] dark:text-slate-100 ${
+    `w-full rounded-xl border bg-white py-2 pr-3.5 pl-10 text-sm text-[#0E2239] placeholder:text-slate-400 focus:outline-none focus:ring-4 dark:bg-[#0f141c] dark:text-slate-100 ${
       hasError
         ? 'border-rose-400 focus:border-rose-500 focus:ring-rose-100 dark:border-rose-500/70'
         : 'border-[#E2E8F0] focus:border-[#F25C19] focus:ring-[#DCE8F2] dark:border-[#262e3d]'
@@ -602,8 +602,9 @@ export function RegisterPage() {
       badgeText="Join MileHunt India"
       panelTitle="Create your free account in 30 seconds."
       panelSubtitle="Whether you are hunting for your next tech role or hiring top talent across India, MileHunt connects you directly."
+      compact
     >
-      <div className="mh-card rounded-3xl p-6 sm:p-8">
+      <div className="mh-card rounded-3xl p-5 sm:p-6">
         {pendingApprovalInfo ? (
           <PendingApprovalStep
             email={pendingApprovalInfo.email}
@@ -635,7 +636,7 @@ export function RegisterPage() {
         ) : (
           <>
             <div>
-              <h1 className="font-display text-2xl font-extrabold text-[#0E2239] dark:text-white">
+              <h1 className="font-display text-xl font-extrabold text-[#0E2239] dark:text-white">
                 Create your account
               </h1>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -657,28 +658,28 @@ export function RegisterPage() {
             <form
               onSubmit={handleSubmit(onSubmit)}
               noValidate
-              className="mt-5 space-y-4"
+              className="mt-4 space-y-3"
             >
               {/* Role Selector */}
               <div>
                 <span className="mb-1.5 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">
                   I am signing up as a
                 </span>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <button
                     type="button"
                     onClick={() => {
                       setValue('role', 'seeker', { shouldValidate: true });
                       clearErrors(['companyName', 'companyWebsite', 'email']);
                     }}
-                    className={`flex cursor-pointer items-center gap-2.5 rounded-2xl border p-3 text-left transition ${
+                    className={`flex cursor-pointer items-center gap-2 rounded-2xl border p-2.5 text-left transition ${
                       selectedRole === 'seeker'
                         ? 'border-[#F25C19] bg-[#F25C19]/[0.05] ring-2 ring-[#F25C19]/20'
                         : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#CBD5E1] dark:border-[#262e3d] dark:bg-[#1b2230]'
                     }`}
                   >
                     <div
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
                         selectedRole === 'seeker'
                           ? 'bg-[#F25C19] text-white'
                           : 'bg-white text-[#0E2239] dark:bg-[#0f141c] dark:text-slate-200'
@@ -701,14 +702,14 @@ export function RegisterPage() {
                     onClick={() =>
                       setValue('role', 'recruiter', { shouldValidate: true })
                     }
-                    className={`flex cursor-pointer items-center gap-2.5 rounded-2xl border p-3 text-left transition ${
+                    className={`flex cursor-pointer items-center gap-2 rounded-2xl border p-2.5 text-left transition ${
                       selectedRole === 'recruiter'
                         ? 'border-[#0E2239] bg-[#DCE8F2]/40 ring-2 ring-[#0E2239]/15 dark:border-[#F25C19] dark:bg-[#F25C19]/10'
                         : 'border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#CBD5E1] dark:border-[#262e3d] dark:bg-[#1b2230]'
                     }`}
                   >
                     <div
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${
                         selectedRole === 'recruiter'
                           ? 'bg-[#0E2239] text-white dark:bg-[#F25C19]'
                           : 'bg-white text-[#0E2239] dark:bg-[#0f141c] dark:text-slate-200'
@@ -1035,7 +1036,7 @@ export function RegisterPage() {
             {/* Social Sign-up (hidden for Recruiter so work email cannot be bypassed) */}
             {selectedRole === 'seeker' && (
               <>
-                <div className="my-5 flex items-center gap-3">
+                <div className="my-4 flex items-center gap-3">
                   <div className="h-px flex-1 bg-[#E2E8F0] dark:bg-[#262e3d]" />
                   <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
                     Or sign up with
@@ -1059,7 +1060,7 @@ export function RegisterPage() {
               </>
             )}
 
-            <p className="mt-6 text-center text-xs text-slate-600 dark:text-slate-400">
+            <p className="mt-5 text-center text-xs text-slate-600 dark:text-slate-400">
               Already have an account?{' '}
               <Link
                 to="/login"
