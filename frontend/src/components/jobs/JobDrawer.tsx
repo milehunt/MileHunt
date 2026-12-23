@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Bookmark,
   Check,
+  Share2,
   ShieldCheck,
   Sparkles,
   X,
@@ -86,6 +87,29 @@ function JobDrawerContent({ job }: { job: Job }) {
     if (applied) return;
     setApplyCoords({ x: e.clientX, y: e.clientY });
     setApplyModalOpen(true);
+  };
+
+  const handleShare = async () => {
+    const url = new URL('/home', window.location.origin).toString();
+    const shareData = {
+      title: `${job.title} at ${job.company}`,
+      text: `Check out this job on MileHunt: ${job.title} at ${job.company}`,
+      url,
+    };
+
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+        showToast('Job shared successfully');
+        return;
+      }
+
+      await navigator.clipboard.writeText(url);
+      showToast('Home page link copied to clipboard');
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      showToast('Unable to share this job. Please try again.', 'error');
+    }
   };
 
   return (
@@ -250,6 +274,15 @@ function JobDrawerContent({ job }: { job: Job }) {
               className={`h-4 w-4 ${saved ? 'fill-[#F25C19]' : ''}`}
             />
             <span>{saved ? 'Saved' : 'Save'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            aria-label="Share job"
+            title="Share job"
+            className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#E2E8F0] bg-white text-[#0E2239] transition hover:bg-[#F8FAFC]"
+          >
+            <Share2 className="h-4 w-4" />
           </button>
           <button
             type="button"
