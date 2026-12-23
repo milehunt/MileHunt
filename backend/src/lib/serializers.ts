@@ -35,7 +35,26 @@ export interface SerializedJob {
 }
 
 export function slugifyJobTitle(title: string, company?: string): string {
-  const combined = company ? `${title}-${company}` : title;
+  const trimmed = title.trim();
+  // If someone pasted a full URL (e.g. https://milehunt.in/jobs/software-dev),
+  // extract only the trailing slug segment rather than slugifying the protocol/domain.
+  if (/^https?:\/\//i.test(trimmed) || /^https-milehunt-in/i.test(trimmed)) {
+    try {
+      const parsed = new URL(trimmed);
+      const segments = parsed.pathname
+        .split('/')
+        .map((s) => s.trim())
+        .filter((s) => s && s.toLowerCase() !== 'jobs');
+      if (segments.length > 0) {
+        return slugifyJobTitle(segments[segments.length - 1]);
+      }
+    } catch {
+      // Fall through to company / empty fallback
+    }
+    return company ? slugifyJobTitle(company) : '';
+  }
+
+  const combined = company ? `${trimmed}-${company}` : trimmed;
   return combined
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')

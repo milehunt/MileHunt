@@ -14,6 +14,131 @@ import {
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function resolveCleanJobSlug(
+  rawSlug: string | null | undefined,
+  title: string,
+  company: string,
+  jobId: number
+): string {
+  const candidate = (rawSlug ?? '').trim();
+  const fromSlug = candidate ? slugifyJobTitle(candidate) : '';
+  if (fromSlug && !/^https?-/.test(fromSlug) && fromSlug !== 'jobs') {
+    return fromSlug;
+  }
+  const fromTitle = slugifyJobTitle(title, company);
+  if (fromTitle) return fromTitle;
+  return String(jobId);
+}
+
+function buildHrApplicationEmailHtml(params: {
+  applicantName: string;
+  jobTitle: string;
+  hasAttachment: boolean;
+  jobUrl: string;
+}): string {
+  const safeName = escapeHtml(params.applicantName);
+  const safeTitle = escapeHtml(params.jobTitle);
+  const safeUrl = escapeHtml(params.jobUrl);
+  const resumeLabel = params.hasAttachment
+    ? '<span style="color:#0F172A;font-weight:600;">Attached</span>'
+    : '<span style="color:#64748B;font-weight:500;">Not attached</span>';
+
+  return `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>New Job Application</title>
+  </head>
+  <body style="margin:0;padding:0;background-color:#F8FAFC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#0F172A;">
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F8FAFC;padding:32px 16px;">
+      <tr>
+        <td align="center">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="max-width:600px;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden;">
+            <!-- Header -->
+            <tr>
+              <td style="padding:24px 28px 20px 28px;border-bottom:1px solid #E2E8F0;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+                  <tr>
+                    <td align="left" style="font-size:22px;font-weight:800;letter-spacing:-0.02em;line-height:1;">
+                      <span style="color:#0F172A;">Mile</span><span style="color:#F97316;">Hunt</span>
+                    </td>
+                    <td align="right">
+                      <span style="display:inline-block;background-color:#FFF7ED;color:#F97316;border:1px solid #FED7AA;font-size:10px;font-weight:700;letter-spacing:0.06em;padding:5px 10px;border-radius:999px;">NEW APPLICATION</span>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <!-- Body -->
+            <tr>
+              <td style="padding:28px;">
+                <p style="margin:0 0 12px 0;font-size:15px;font-weight:600;color:#0F172A;">Hi HR Team,</p>
+                <p style="margin:0 0 22px 0;font-size:14px;line-height:1.6;color:#334155;">
+                  <strong style="color:#0F172A;">${safeName}</strong> is interested in the active job opportunity for <strong style="color:#0F172A;">${safeTitle}</strong> and has applied through Milehunt.in.
+                </p>
+
+                <!-- Summary Box -->
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background-color:#F8FAFC;border:1px solid #E2E8F0;border-radius:12px;margin-bottom:24px;">
+                  <tr>
+                    <td style="padding:16px 20px;">
+                      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="font-size:14px;line-height:1.6;">
+                        <tr>
+                          <td style="padding:4px 0;color:#64748B;width:130px;">Applicant Name</td>
+                          <td style="padding:4px 0;color:#0F172A;font-weight:600;">${safeName}</td>
+                        </tr>
+                        <tr>
+                          <td style="padding:4px 0;color:#64748B;">Applied Job</td>
+                          <td style="padding:4px 0;color:#0F172A;font-weight:600;">${safeTitle}</td>
+                        </tr>
+                        <tr>
+                          <td style="padding:4px 0;color:#64748B;">Resume / CV</td>
+                          <td style="padding:4px 0;">${resumeLabel}</td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+
+                <!-- CTA Button -->
+                <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-bottom:8px;">
+                  <tr>
+                    <td align="center" style="border-radius:10px;background-color:#F97316;">
+                      <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:12px 24px;font-size:14px;font-weight:700;color:#FFFFFF;text-decoration:none;border-radius:10px;">View Job on MileHunt</a>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <!-- Footer -->
+            <tr>
+              <td style="padding:18px 28px 24px 28px;border-top:1px solid #E2E8F0;background-color:#FFFFFF;">
+                <p style="margin:0 0 8px 0;font-size:13px;line-height:1.5;color:#475569;">
+                  Thanks &amp; regards,<br />
+                  <strong style="color:#0F172A;">Milehunt.in Notification System</strong>
+                </p>
+                <p style="margin:0;font-size:12px;color:#94A3B8;">
+                  <a href="https://milehunt.in" target="_blank" rel="noopener noreferrer" style="color:#F97316;text-decoration:none;font-weight:600;">milehunt.in</a>
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+}
+
 async function loadApplicantResumeAttachment(
   userId: string
 ): Promise<EmailAttachment | null> {
@@ -196,29 +321,43 @@ export function createApplicationsRouter() {
         try {
           const applicantName = req.user!.name;
           const applicantEmail = req.user!.email;
-          const jobSlug =
-            job.slug || slugifyJobTitle(job.title, job.company) || String(job.id);
+          const cleanSlug = resolveCleanJobSlug(
+            job.slug,
+            job.title,
+            job.company,
+            job.id
+          );
+          const jobUrl = `https://milehunt.in/jobs/${cleanSlug}`;
           const attachment = await loadApplicantResumeAttachment(req.user!.id);
 
           const emailBody = [
             'Hi HR Team,',
             '',
-            `My name is ${applicantName}, and I am interested in the active job opportunity for ${job.title}. I have applied for this job through Milehunt.in.`,
+            `${applicantName} is interested in the active job opportunity for ${job.title} and has applied through Milehunt.in.`,
             '',
             `- Applicant Name: ${applicantName}`,
             `- Applied Job: ${job.title}`,
-            `- Resume/CV: ${attachment ? 'Attached' : 'Not attached'}`,
-            `- Explore Portal: https://milehunt.in/jobs/${jobSlug}`,
+            `- Resume / CV: ${attachment ? 'Attached' : 'Not attached'}`,
+            `- View Job on MileHunt: ${jobUrl}`,
             '',
             'Thanks & regards,',
             'Milehunt.in Notification System',
+            'https://milehunt.in',
           ].join('\n');
+
+          const emailHtml = buildHrApplicationEmailHtml({
+            applicantName,
+            jobTitle: job.title,
+            hasAttachment: Boolean(attachment),
+            jobUrl,
+          });
 
           await sendEmail({
             to: job.hrEmail.trim(),
             replyTo: applicantEmail,
-            subject: `New Job Application: ${job.title} - ${applicantName} via Milehunt.in`,
+            subject: `New Job Application: ${job.title} — ${applicantName} via MileHunt`,
             text: emailBody,
+            html: emailHtml,
             template: 'hr_job_application',
             ...(attachment ? { attachments: [attachment] } : {}),
           });
