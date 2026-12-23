@@ -50,6 +50,8 @@ export function Footer() {
               groups and curated tech roles across India.
             </p>
 
+            <RegisteredIndiaMap />
+
             <div className="mt-4 flex items-center gap-2 text-xs font-medium text-[#0E2239]">
               <Mail className="h-4 w-4 text-[#F25C19]" />
               <a
@@ -190,8 +192,6 @@ export function Footer() {
             </ul>
           </div>
         </div>
-
-        <RegisteredIndiaMap />
 
         {/* Bottom Copyright Bar */}
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-[#E2E8F0] pt-6 text-xs text-slate-500 sm:flex-row">
