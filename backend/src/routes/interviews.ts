@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import { sendEmail } from '../lib/email.js';
@@ -8,6 +9,7 @@ import { AppError } from '../middleware/errorHandler.js';
 
 const paramsSchema = z.object({ applicationId: z.string().trim().min(1).max(120) });
 const eventSchema = z.object({
+  sessionId: z.string().trim().min(1).max(120),
   kind: z.enum(['joined', 'offer', 'answer', 'ice', 'chat', 'fullscreen', 'share_permission']),
   payload: z.string().max(50_000),
 });
@@ -59,10 +61,14 @@ export function createInterviewsRouter() {
   router.get('/:applicationId/events', async (req, res, next) => {
     try {
       const { applicationId } = paramsSchema.parse(req.params);
-      await getParticipantApplication(applicationId, req.user!.id, req.user!.role);
+      const application = await getParticipantApplication(applicationId, req.user!.id, req.user!.role);
+      const sessionId = z.string().trim().min(1).max(120).parse(req.query.sessionId);
+      if (application.interviewSessionId !== sessionId) {
+        throw new AppError(409, 'INTERVIEW_SESSION_CHANGED', 'The interview session has changed. Rejoin the room.');
+      }
       const after = z.coerce.number().int().nonnegative().default(0).parse(req.query.after);
       const items = await prisma.interviewEvent.findMany({
-        where: { applicationId, id: { gt: after } },
+        where: { applicationId, sessionId, id: { gt: after } },
         orderBy: { id: 'asc' },
         take: 100,
         select: { id: true, senderId: true, kind: true, payload: true, createdAt: true },
@@ -76,6 +82,9 @@ export function createInterviewsRouter() {
       const { applicationId } = paramsSchema.parse(req.params);
       const application = await getParticipantApplication(applicationId, req.user!.id, req.user!.role);
       const event = eventSchema.parse(req.body);
+      if (application.interviewSessionId !== event.sessionId) {
+        throw new AppError(409, 'INTERVIEW_SESSION_CHANGED', 'The interview session has changed. Rejoin the room.');
+      }
       if (event.kind === 'chat') {
         const text = z.string().trim().min(1).max(2000).parse(event.payload);
         event.payload = text;
@@ -87,7 +96,7 @@ export function createInterviewsRouter() {
         throw new AppError(403, 'FORBIDDEN', 'Only the job recruiter can control candidate screen sharing');
       }
       const created = await prisma.interviewEvent.create({
-        data: { applicationId, senderId: req.user!.id, kind: event.kind, payload: event.payload },
+        data: { applicationId, sessionId: application.interviewSessionId, senderId: req.user!.id, kind: event.kind, payload: event.payload },
         select: { id: true, senderId: true, kind: true, payload: true, createdAt: true },
       });
 
@@ -115,6 +124,27 @@ export function createInterviewsRouter() {
         }
       }
       res.status(201).json({ event: created });
+    } catch (error) { next(error); }
+  });
+
+  router.get('/:applicationId/session', async (req, res, next) => {
+    try {
+      const { applicationId } = paramsSchema.parse(req.params);
+      const application = await getParticipantApplication(applicationId, req.user!.id, req.user!.role);
+      res.json({ sessionId: application.interviewSessionId });
+    } catch (error) { next(error); }
+  });
+
+  router.post('/:applicationId/session', async (req, res, next) => {
+    try {
+      const { applicationId } = paramsSchema.parse(req.params);
+      const application = await getParticipantApplication(applicationId, req.user!.id, req.user!.role);
+      if (req.user!.role !== 'recruiter' || application.job.recruiterId !== req.user!.id) {
+        throw new AppError(403, 'FORBIDDEN', 'Only the job recruiter can start an interview session');
+      }
+      const sessionId = randomUUID();
+      await prisma.application.update({ where: { id: applicationId }, data: { interviewSessionId: sessionId } });
+      res.json({ sessionId });
     } catch (error) { next(error); }
   });
 

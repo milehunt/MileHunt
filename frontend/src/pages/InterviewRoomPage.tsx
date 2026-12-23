@@ -34,6 +34,7 @@ export function InterviewRoomPage() {
   const [candidateFullscreen, setCandidateFullscreen] = useState<boolean | null>(null);
   const [entered, setEntered] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<InterviewEvent[]>([]);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -57,7 +58,7 @@ export function InterviewRoomPage() {
   }, [applicationId]);
 
   useEffect(() => {
-    if (!entered) return;
+    if (!entered || !sessionId) return;
     let active = true;
     let acquired: MediaStream | null = null;
     void navigator.mediaDevices.getUserMedia({ audio: true, video: true })
@@ -69,14 +70,39 @@ export function InterviewRoomPage() {
       })
       .catch(() => { if (active) setError('Allow camera and microphone access to join this interview.'); });
     return () => { active = false; acquired?.getTracks().forEach((track) => track.stop()); };
-  }, [entered]);
+  }, [entered, sessionId]);
 
   const postEvent = useCallback(async (kind: string, payload = '') => {
-    await api.post(`/api/interviews/${encodeURIComponent(applicationId)}/events`, { kind, payload });
-  }, [applicationId]);
+    if (!sessionId) throw new Error('Interview session is not ready');
+    await api.post(`/api/interviews/${encodeURIComponent(applicationId)}/events`, { sessionId, kind, payload });
+  }, [applicationId, sessionId]);
 
   useEffect(() => {
-    if (!room || !localStream || !user) return;
+    if (!entered || !room || sessionId) return;
+    let active = true;
+    let pending = false;
+    const syncSession = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        if (room.isRecruiter) {
+          const data = await api.post<{ sessionId: string }>(`/api/interviews/${encodeURIComponent(applicationId)}/session`);
+          if (active) setSessionId(data.sessionId);
+        } else {
+          const data = await api.get<{ sessionId: string | null }>(`/api/interviews/${encodeURIComponent(applicationId)}/session`);
+          if (active && data.sessionId) setSessionId(data.sessionId);
+        }
+      } catch (err) {
+        if (active && room.isRecruiter) setError((err as Error).message || 'Unable to start the interview session.');
+      } finally { pending = false; }
+    };
+    void syncSession();
+    const timer = room.isRecruiter ? null : window.setInterval(() => { void syncSession(); }, 1500);
+    return () => { active = false; if (timer !== null) window.clearInterval(timer); };
+  }, [applicationId, entered, room, sessionId]);
+
+  useEffect(() => {
+    if (!room || !localStream || !user || !sessionId) return;
     const peer = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' }] });
     peerRef.current = peer;
     localStream.getTracks().forEach((track) => peer.addTrack(track, localStream));
@@ -92,7 +118,7 @@ export function InterviewRoomPage() {
     let active = true;
     const consumeEvents = async () => {
       try {
-        const data = await api.get<{ items: InterviewEvent[] }>(`/api/interviews/${encodeURIComponent(applicationId)}/events?after=${cursorRef.current}`);
+        const data = await api.get<{ items: InterviewEvent[] }>(`/api/interviews/${encodeURIComponent(applicationId)}/events?sessionId=${encodeURIComponent(sessionId)}&after=${cursorRef.current}`);
         for (const event of data.items) {
           cursorRef.current = Math.max(cursorRef.current, event.id);
           if (event.kind === 'chat') { setMessages((current) => current.some((item) => item.id === event.id) ? current : [...current, event]); continue; }
@@ -142,7 +168,7 @@ export function InterviewRoomPage() {
     void consumeEvents();
     const timer = window.setInterval(() => { if (active) void consumeEvents(); }, 900);
     return () => { active = false; window.clearInterval(timer); peer.close(); peerRef.current = null; };
-  }, [applicationId, entered, localStream, postEvent, room, user]);
+  }, [applicationId, entered, localStream, postEvent, room, sessionId, user]);
 
   useEffect(() => { if (remoteVideoRef.current) remoteVideoRef.current.srcObject = remoteStream; }, [remoteStream]);
 
