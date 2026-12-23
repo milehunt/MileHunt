@@ -664,7 +664,7 @@ export function RegisterPage() {
                 <span className="mb-1.5 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">
                   I am signing up as a
                 </span>
-                <div className="grid grid-cols-1 gap-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -1043,12 +1043,12 @@ export function RegisterPage() {
                   <div className="h-px flex-1 bg-[#E2E8F0] dark:bg-[#262e3d]" />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
+                <div className="flex justify-center">
                   <button
                     type="button"
                     disabled={isSubmitting}
                     onClick={handleSocialSignup}
-                    className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60 dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-100"
+                    className="flex min-h-[42px] w-full max-w-[220px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60 dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-100"
                   >
                     <span className="font-display font-extrabold text-[#F25C19]">
                       G

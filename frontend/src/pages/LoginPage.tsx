@@ -279,12 +279,12 @@ export function LoginPage() {
         </div>
 
         {/* Social Buttons (Real OAuth) */}
-        <div className="grid grid-cols-1 gap-3">
+        <div className="flex justify-center">
           <button
             type="button"
             disabled={isSubmitting}
             onClick={handleSocialLogin}
-            className="flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60"
+            className="flex min-h-[42px] w-full max-w-[220px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60"
           >
             <span className="font-display font-extrabold text-[#F25C19]">G</span>
             <span>Google</span>
