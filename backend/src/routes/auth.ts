@@ -33,6 +33,16 @@ const FORGOT_PASSWORD_GENERIC_MESSAGE =
   'If an account exists for that email, a password reset link has been sent.';
 const OTP_RESEND_COOLDOWN_SECONDS = Math.floor(OTP_RESEND_COOLDOWN_MS / 1000);
 
+const INDIA_STATES = [
+  'Andaman & Nicobar', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar',
+  'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu & Kashmir',
+  'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh',
+  'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha',
+  'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana',
+  'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
+];
+
 const optionalWebsiteSchema = z
   .string()
   .trim()
@@ -72,6 +82,10 @@ const registerSchema = z.object({
       message: 'Role must be either seeker or recruiter',
     }),
   }),
+  state: z.string().trim().max(100).optional().default('').refine(
+    (value) => !value || INDIA_STATES.includes(value),
+    'Please select a valid Indian state or union territory'
+  ),
   companyName: z.string().trim().max(140).optional().default(''),
   companyWebsite: optionalWebsiteSchema,
 });
@@ -272,6 +286,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
               name: parsed.name,
               passwordHash,
               role: parsed.role,
+              state: parsed.state,
               emailVerified: false,
               approvalStatus: initialApprovalStatus,
               companyName:
@@ -294,6 +309,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
               email: parsed.email,
               passwordHash,
               role: parsed.role,
+              state: parsed.state,
               status: 'Active',
               verified: false,
               emailVerified: false,

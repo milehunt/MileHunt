@@ -91,6 +91,7 @@ model User {
   requestedAt     DateTime?
   approvedAt      DateTime?
   city            String                  @default("")
+  state           String                  @default("")
   joinedAt      String     @default("")
   tokenVersion  Int        @default(0)
   plan          PlanCode   @default(free)

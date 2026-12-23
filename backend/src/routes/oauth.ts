@@ -12,6 +12,13 @@ import { prisma } from '../lib/prisma.js';
 
 const OAUTH_STATE_COOKIE = 'milehunt_oauth_state';
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
+const INDIA_STATES = [
+  'Andaman & Nicobar', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh',
+  'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh',
+  'Jammu & Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh',
+  'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab',
+  'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
+];
 
 interface ProviderConfig {
   provider: OAuthProvider;
@@ -126,8 +133,11 @@ async function handleOAuthStart(
     return;
   }
 
+  const requestedState = typeof req.query.profileState === 'string' ? req.query.profileState : '';
+  const profileState = INDIA_STATES.includes(requestedState) ? requestedState : '';
+
   const state = crypto.randomBytes(24).toString('hex');
-  setOAuthStateCookie(res, `${state}.${role}`);
+  setOAuthStateCookie(res, `${state}.${role}.${encodeURIComponent(profileState)}`);
 
   const params = new URLSearchParams({
     client_id: config.clientId,
@@ -178,7 +188,12 @@ async function handleOAuthCallback(
     return;
   }
 
-  const [expectedState, rawRole] = stored.split('.');
+  const [expectedState, rawRole, encodedProfileState = ''] = stored.split('.');
+  let profileState = '';
+  try {
+    const requestedState = decodeURIComponent(encodedProfileState);
+    if (INDIA_STATES.includes(requestedState)) profileState = requestedState;
+  } catch { /* Invalid optional state simply remains unset. */ }
   const role: 'seeker' | 'recruiter' =
     rawRole === 'recruiter' ? 'recruiter' : 'seeker';
 
@@ -288,6 +303,7 @@ async function handleOAuthCallback(
           verified: true,
           status: true,
           emailVerified: true,
+          state: true,
           tokenVersion: true,
         },
       });
@@ -314,6 +330,7 @@ async function handleOAuthCallback(
             data: {
               passwordHash: randomPasswordHash,
               emailVerified: true,
+              ...(profileState && !existingByEmail.state ? { state: profileState } : {}),
               tokenVersion: { increment: 1 },
             },
             select: {
@@ -333,6 +350,9 @@ async function handleOAuthCallback(
           user = updated;
         } else {
           user = existingByEmail;
+          if (profileState && !existingByEmail.state) {
+            await prisma.user.update({ where: { id: existingByEmail.id }, data: { state: profileState } });
+          }
         }
         await prisma.oAuthAccount.create({
           data: {
@@ -351,6 +371,7 @@ async function handleOAuthCallback(
             email,
             passwordHash,
             role,
+            state: profileState,
             status: 'Active',
             verified: false,
             emailVerified: true,

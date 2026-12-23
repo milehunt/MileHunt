@@ -2,6 +2,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Globe, Mail } from 'lucide-react';
 import { Logo } from '../common/Logo';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
+import { RegisteredIndiaMap } from './RegisteredIndiaMap';
 
 export function Footer() {
   const navigate = useNavigate();
@@ -189,6 +190,8 @@ export function Footer() {
             </ul>
           </div>
         </div>
+
+        <RegisteredIndiaMap />
 
         {/* Bottom Copyright Bar */}
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-[#E2E8F0] pt-6 text-xs text-slate-500 sm:flex-row">

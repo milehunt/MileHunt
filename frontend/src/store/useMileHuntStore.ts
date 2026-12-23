@@ -104,6 +104,7 @@ interface RegisterPayload {
   email: string;
   password: string;
   role: AppMode;
+  state?: string;
   companyName?: string;
   companyWebsite?: string;
 }
@@ -642,6 +643,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     email,
     password,
     role,
+    state,
     companyName,
     companyWebsite,
   }) => {
@@ -652,6 +654,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         email,
         password,
         role,
+        state: state ?? '',
         ...(role === 'recruiter'
           ? {
               companyName: companyName ?? '',

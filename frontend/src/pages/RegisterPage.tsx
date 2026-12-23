@@ -32,10 +32,12 @@ import { ApiError, resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type { UserRole } from '../types';
 import { validateCompanyEmail } from '../utils/emailValidation';
+import { INDIA_STATES } from '../constants/indiaStates';
 
 const registerSchema = z
   .object({
     role: z.enum(['seeker', 'recruiter']),
+    state: z.string().min(1, 'Select your state or union territory'),
     name: z.string().trim().min(2, 'Full name must be at least 2 characters'),
     companyName: z.string().trim().max(140).optional(),
     companyWebsite: z
@@ -500,6 +502,7 @@ export function RegisterPage() {
     resolver: zodResolver(registerSchema),
     defaultValues: {
       role: 'seeker',
+      state: '',
       name: '',
       companyName: '',
       companyWebsite: '',
@@ -511,6 +514,7 @@ export function RegisterPage() {
   });
 
   const selectedRole = useWatch({ control, name: 'role' });
+  const selectedState = useWatch({ control, name: 'state' });
   const passwordValue = useWatch({ control, name: 'password' });
   const emailValue = useWatch({ control, name: 'email' });
   const strength = getPasswordStrength(passwordValue);
@@ -551,6 +555,7 @@ export function RegisterPage() {
         email: values.email,
         password: values.password,
         role: values.role,
+        state: values.state,
         companyName: values.companyName?.trim(),
         companyWebsite: values.companyWebsite?.trim(),
       });
@@ -576,7 +581,12 @@ export function RegisterPage() {
       setFormError(`${label} sign-up is not configured on the server yet.`);
       return;
     }
-    window.location.href = resolveApiUrl(`/api/auth/${provider}?role=seeker`);
+    if (!selectedState) {
+      setError('state', { type: 'manual', message: 'Select your state or union territory first.' });
+      document.getElementById('register-state')?.focus();
+      return;
+    }
+    window.location.href = resolveApiUrl(`/api/auth/${provider}?role=seeker&profileState=${encodeURIComponent(selectedState)}`);
   };
 
   const inputBaseClass = (hasError: boolean) =>
@@ -742,6 +752,18 @@ export function RegisterPage() {
                     {errors.name.message}
                   </p>
                 )}
+              </div>
+
+              {/* State for MileHunt's India community map */}
+              <div>
+                <label htmlFor="register-state" className="mb-1.5 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">
+                  State / Union Territory
+                </label>
+                <select id="register-state" aria-invalid={Boolean(errors.state)} {...register('state')} className={`${inputBaseClass(Boolean(errors.state))} pl-3`}>
+                  <option value="">Select your state or union territory</option>
+                  {INDIA_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
+                </select>
+                {errors.state && <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{errors.state.message}</p>}
               </div>
 
               {/* Recruiter-only Company Fields */}

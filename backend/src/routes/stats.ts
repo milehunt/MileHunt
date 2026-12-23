@@ -199,5 +199,23 @@ export function createStatsRouter() {
     }
   });
 
+  router.get('/community-map', async (_req, res, next) => {
+    try {
+      const rows = await prisma.user.groupBy({
+        by: ['state'],
+        where: {
+          state: { not: '' },
+          role: { in: ['seeker', 'recruiter'] },
+          status: 'Active',
+          emailVerified: true,
+        },
+        _count: { _all: true },
+      });
+      res.json({ items: rows.map((row) => ({ state: row.state, members: row._count._all })) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   return router;
 }
