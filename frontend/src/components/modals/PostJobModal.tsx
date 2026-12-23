@@ -12,6 +12,7 @@ const postJobSchema = z
     location: z.string().trim().min(2, 'Location is required'),
     minSalary: z.coerce.number().min(2).max(500),
     maxSalary: z.coerce.number().min(2).max(500),
+    salaryNegotiable: z.boolean().default(false),
     workMode: z.enum(['Hybrid', 'Remote', 'On-site']),
     skills: z.string().trim().min(2, 'Add at least one skill'),
     description: z
@@ -41,15 +42,18 @@ function PostJobModalContent() {
     register,
     handleSubmit,
     reset,
+    watch,
     formState: { errors, isSubmitting },
   } = useForm<PostJobFormValues>({
     resolver: zodResolver(postJobSchema) as never,
     defaultValues: {
       minSalary: 10,
       maxSalary: 16,
+      salaryNegotiable: false,
       workMode: 'Hybrid',
     },
   });
+  const salaryNegotiable = watch('salaryNegotiable');
 
   const onSubmit = async (values: PostJobFormValues) => {
     setSubmitError(null);
@@ -137,7 +141,12 @@ function PostJobModalContent() {
             </div>
           </div>
 
+          <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs font-medium text-[#0E2239]">
+            <input {...register('salaryNegotiable')} type="checkbox" className="mt-0.5 accent-[#F25C19]" />
+            <span>Salary as per market standards &amp; talent</span>
+          </label>
           <div className="grid grid-cols-3 gap-3">
+          {!salaryNegotiable && <>
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#0E2239]">
                 Min LPA
@@ -172,23 +181,13 @@ function PostJobModalContent() {
                 </p>
               )}
             </div>
+          </>}
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#0E2239]">
-                Work Mode
-              </label>
-              <select
-                {...register('workMode')}
-                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-2.5 text-sm focus:border-[#F25C19] focus:outline-none"
-              >
-                <option value="Hybrid">Hybrid</option>
-                <option value="Remote">Remote</option>
-                <option value="On-site">On-site</option>
+              <label className="mb-1 block text-xs font-semibold text-[#0E2239]">Work Mode</label>
+              <select {...register('workMode')} className="w-full rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-2.5 text-sm focus:border-[#F25C19] focus:outline-none">
+                <option value="Hybrid">Hybrid</option><option value="Remote">Remote</option><option value="On-site">On-site</option>
               </select>
-              {errors.workMode && (
-                <p className="mt-1 text-xs text-rose-600">
-                  {errors.workMode.message}
-                </p>
-              )}
+              {errors.workMode && <p className="mt-1 text-xs text-rose-600">{errors.workMode.message}</p>}
             </div>
           </div>
 

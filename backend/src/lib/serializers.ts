@@ -31,6 +31,7 @@ export interface SerializedJob {
   location: string;
   workMode: ApiWorkMode;
   salary: string;
+  salaryNegotiable: boolean;
   minSalary: number;
   maxSalary: number;
   experience: string;
@@ -87,6 +88,7 @@ export function serializeJob(
     location: job.location,
     workMode: workModeToApi(job.workMode),
     salary: job.salary,
+    salaryNegotiable: job.salaryNegotiable,
     minSalary: job.minSalary,
     maxSalary: job.maxSalary,
     experience: job.experience,

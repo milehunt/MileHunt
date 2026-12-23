@@ -127,6 +127,7 @@ export interface Job {
   location: string;
   workMode: WorkMode;
   salary: string;
+  salaryNegotiable?: boolean;
   minSalary: number;
   maxSalary: number;
   experience: string;

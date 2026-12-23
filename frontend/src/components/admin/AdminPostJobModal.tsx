@@ -43,6 +43,7 @@ function AdminPostJobModalContent({
   const [workMode, setWorkMode] = useState<WorkMode>('Hybrid');
   const [minSalary, setMinSalary] = useState('6');
   const [maxSalary, setMaxSalary] = useState('12');
+  const [salaryNegotiable, setSalaryNegotiable] = useState(false);
   const [experience, setExperience] = useState('0–3 yrs');
   const [skills, setSkills] = useState('');
   const [hiringGroup, setHiringGroup] = useState('MileHunt Curated Job');
@@ -84,7 +85,7 @@ function AdminPostJobModalContent({
       setError('Location is required.');
       return;
     }
-    if (Number.isNaN(minNum) || Number.isNaN(maxNum) || maxNum < minNum) {
+    if (!salaryNegotiable && (Number.isNaN(minNum) || Number.isNaN(maxNum) || maxNum < minNum)) {
       setError('Max salary must be greater than or equal to min salary.');
       return;
     }
@@ -100,6 +101,7 @@ function AdminPostJobModalContent({
         company: company.trim(),
         location: location.trim(),
         workMode,
+        salaryNegotiable,
         minSalary: minNum,
         maxSalary: maxNum,
         experience: experience.trim() || '0–3 yrs',
@@ -261,7 +263,12 @@ function AdminPostJobModalContent({
             </p>
           </div>
 
+          <label className="flex cursor-pointer items-start gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 text-xs font-medium text-[#0E2239]">
+            <input type="checkbox" checked={salaryNegotiable} onChange={(e) => setSalaryNegotiable(e.target.checked)} className="mt-0.5 accent-[#F25C19]" />
+            <span>Salary as per market standards &amp; talent</span>
+          </label>
           <div className="grid grid-cols-3 gap-3">
+          {!salaryNegotiable && <>
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">
                 Min LPA
@@ -288,18 +295,11 @@ function AdminPostJobModalContent({
                 className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3 py-2 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
               />
             </div>
+          </>}
             <div>
-              <label className="mb-1 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">
-                Work Mode
-              </label>
-              <select
-                value={workMode}
-                onChange={(e) => setWorkMode(e.target.value as WorkMode)}
-                className="w-full rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-2 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
-              >
-                <option value="Hybrid">Hybrid</option>
-                <option value="Remote">Remote</option>
-                <option value="On-site">On-site</option>
+              <label className="mb-1 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">Work Mode</label>
+              <select value={workMode} onChange={(e) => setWorkMode(e.target.value as WorkMode)} className="w-full rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-2 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100">
+                <option value="Hybrid">Hybrid</option><option value="Remote">Remote</option><option value="On-site">On-site</option>
               </select>
             </div>
           </div>

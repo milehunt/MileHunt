@@ -85,6 +85,7 @@ export interface PostJobPayload {
   location: string;
   minSalary: number;
   maxSalary: number;
+  salaryNegotiable?: boolean;
   workMode: Job['workMode'];
   experience?: string;
   category?: string;

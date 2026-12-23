@@ -12,11 +12,12 @@ const editJobSchema = z.object({
   location: z.string().trim().min(2, 'Location is required'),
   minSalary: z.coerce.number().min(2).max(500),
   maxSalary: z.coerce.number().min(2).max(500),
+  salaryNegotiable: z.boolean().default(false),
   workMode: z.enum(['Hybrid', 'Remote', 'On-site']),
   experience: z.string().trim().min(1),
   skills: z.string().trim().min(2, 'Add at least one skill'),
   description: z.string().trim().min(10, 'Description must be at least 10 characters'),
-}).refine((values) => values.maxSalary >= values.minSalary, {
+}).refine((values) => values.salaryNegotiable || values.maxSalary >= values.minSalary, {
   message: 'Max salary must be >= min salary',
   path: ['maxSalary'],
 });
@@ -27,7 +28,7 @@ const inputClass = 'w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py
 export function EditJobModal({ job, onClose }: { job: Job | null; onClose: () => void }) {
   const updateJob = useMileHuntStore((state) => state.updateJob);
   const [submitError, setSubmitError] = useState('');
-  const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<EditValues>({
+  const { register, handleSubmit, reset, watch, formState: { errors, isSubmitting } } = useForm<EditValues>({
     resolver: zodResolver(editJobSchema) as never,
   });
 
@@ -39,6 +40,7 @@ export function EditJobModal({ job, onClose }: { job: Job | null; onClose: () =>
       location: job.location,
       minSalary: job.minSalary,
       maxSalary: job.maxSalary,
+      salaryNegotiable: job.salaryNegotiable ?? false,
       workMode: job.workMode,
       experience: job.experience || '1–3 yrs',
       skills: job.skills.join(', '),
@@ -69,8 +71,9 @@ export function EditJobModal({ job, onClose }: { job: Job | null; onClose: () =>
             <Field label="Company" error={errors.company?.message}><input {...register('company')} className={inputClass} /></Field>
             <Field label="Location" error={errors.location?.message}><input {...register('location')} className={inputClass} /></Field>
             <Field label="Experience" error={errors.experience?.message}><input {...register('experience')} className={inputClass} /></Field>
-            <Field label="Minimum salary (LPA)" error={errors.minSalary?.message}><input type="number" min={2} max={500} {...register('minSalary')} className={inputClass} /></Field>
-            <Field label="Maximum salary (LPA)" error={errors.maxSalary?.message}><input type="number" min={2} max={500} {...register('maxSalary')} className={inputClass} /></Field>
+            <Field label="Salary option"><label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[#E2E8F0] px-3 text-sm"><input type="checkbox" {...register('salaryNegotiable')} className="accent-[#F25C19]" /> Market standards &amp; talent</label></Field>
+            {!watch('salaryNegotiable') && <><Field label="Minimum salary (LPA)" error={errors.minSalary?.message}><input type="number" min={2} max={500} {...register('minSalary')} className={inputClass} /></Field>
+            <Field label="Maximum salary (LPA)" error={errors.maxSalary?.message}><input type="number" min={2} max={500} {...register('maxSalary')} className={inputClass} /></Field></>}
             <Field label="Work mode" error={errors.workMode?.message}><select {...register('workMode')} className={inputClass}><option value="Hybrid">Hybrid</option><option value="Remote">Remote</option><option value="On-site">On-site</option></select></Field>
             <Field label="Skills (comma separated)" error={errors.skills?.message}><input {...register('skills')} className={inputClass} /></Field>
           </div>

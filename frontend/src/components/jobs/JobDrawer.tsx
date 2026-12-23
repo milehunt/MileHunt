@@ -198,7 +198,7 @@ function JobDrawerContent({ job }: { job: Job }) {
           </div>
 
           {/* Live Monthly In-Hand Salary Estimator */}
-          <div className="rounded-2xl border border-[#DCE8F2] bg-[#DCE8F2]/30 p-4">
+          {!job.salaryNegotiable && <div className="rounded-2xl border border-[#DCE8F2] bg-[#DCE8F2]/30 p-4">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <h3 className="font-nav text-xs font-bold tracking-wider text-[#0E2239] uppercase">
@@ -230,7 +230,7 @@ function JobDrawerContent({ job }: { job: Job }) {
               <span>₹{job.minSalary} LPA</span>
               <span>₹{job.maxSalary} LPA</span>
             </div>
-          </div>
+          </div>}
         </div>
 
         {/* Footer */}

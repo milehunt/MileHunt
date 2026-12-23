@@ -190,6 +190,7 @@ model Job {
   location         String
   workMode         WorkMode
   salary           String
+  salaryNegotiable Boolean             @default(false)
   minSalary        Float
   maxSalary        Float
   experience       String

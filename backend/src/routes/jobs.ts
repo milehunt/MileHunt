@@ -55,6 +55,7 @@ const createJobSchema = z
     company: z.string().trim().min(2, 'Company is required').max(120),
     location: z.string().trim().min(2, 'Location is required').max(120),
     workMode: z.enum(['Remote', 'Hybrid', 'On-site']),
+    salaryNegotiable: z.boolean().default(false),
     minSalary: z.coerce.number().positive('minSalary must be positive').max(500),
     maxSalary: z.coerce.number().positive('maxSalary must be positive').max(500),
     experience: z.string().trim().min(1).max(40).default('1–3 yrs'),
@@ -82,6 +83,7 @@ const updateJobSchema = z.object({
   company: z.string().trim().min(2).max(120).optional(),
   location: z.string().trim().min(2).max(120).optional(),
   workMode: z.enum(['Remote', 'Hybrid', 'On-site']).optional(),
+  salaryNegotiable: z.boolean().optional(),
   minSalary: z.coerce.number().positive().max(500).optional(),
   maxSalary: z.coerce.number().positive().max(500).optional(),
   experience: z.string().trim().min(1).max(40).optional(),
@@ -240,7 +242,8 @@ export function createJobsRouter() {
             monogram: makeMonogram(data.company),
             location: data.location,
             workMode: workModeFromApi(data.workMode),
-            salary: formatSalaryRange(data.minSalary, data.maxSalary),
+            salary: data.salaryNegotiable ? 'Salary as per market standards & talent' : formatSalaryRange(data.minSalary, data.maxSalary),
+            salaryNegotiable: data.salaryNegotiable,
             minSalary: data.minSalary,
             maxSalary: data.maxSalary,
             experience: data.experience,
@@ -302,6 +305,7 @@ export function createJobsRouter() {
           data.company !== undefined ||
           data.location !== undefined ||
           data.workMode !== undefined ||
+          data.salaryNegotiable !== undefined ||
           data.minSalary !== undefined ||
           data.maxSalary !== undefined ||
           data.experience !== undefined ||
@@ -336,7 +340,17 @@ export function createJobsRouter() {
               ? {
                   minSalary: nextMin,
                   maxSalary: nextMax,
-                  salary: formatSalaryRange(nextMin, nextMax),
+                  salary: (data.salaryNegotiable ?? existing.salaryNegotiable)
+                    ? 'Salary as per market standards & talent'
+                    : formatSalaryRange(nextMin, nextMax),
+                }
+              : {}),
+            ...(data.salaryNegotiable !== undefined
+              ? {
+                  salaryNegotiable: data.salaryNegotiable,
+                  salary: data.salaryNegotiable
+                    ? 'Salary as per market standards & talent'
+                    : formatSalaryRange(nextMin, nextMax),
                 }
               : {}),
             ...(data.experience !== undefined
