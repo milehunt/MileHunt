@@ -665,7 +665,7 @@ export function RegisterPage() {
                 <span className="mb-1.5 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">
                   I am signing up as a
                 </span>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={() => {
