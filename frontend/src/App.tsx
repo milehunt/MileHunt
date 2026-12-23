@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect } from 'react';
-import { HashRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { ConfettiCanvas } from './components/common/ConfettiCanvas';
 import { ToastContainer } from './components/common/ToastContainer';
@@ -193,7 +193,8 @@ function AppShell() {
 
       <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<Navigate to="/home" replace />} />
+          <Route path="/home" element={<HomePage />} />
           <Route path="/jobs" element={<JobsPage />} />
           <Route
             path="/saved"
@@ -288,9 +289,9 @@ function AppShell() {
 
 export function App() {
   return (
-    <HashRouter>
+    <BrowserRouter>
       <AppShell />
-    </HashRouter>
+    </BrowserRouter>
   );
 }
 

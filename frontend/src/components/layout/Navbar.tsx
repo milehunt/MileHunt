@@ -72,7 +72,10 @@ export function Navbar() {
   const isSeeker = !isAuthenticated || user?.role === 'seeker';
   const isRecruiter = isAuthenticated && user?.role === 'recruiter';
   const isAdmin = isAuthenticated && user?.role === 'admin';
-  const isActive = (path: string) => location.pathname === path;
+  const isActive = (path: string) =>
+    path === '/'
+      ? location.pathname === '/' || location.pathname === '/home'
+      : location.pathname === path;
 
   const handleProtectedNav = (path: '/saved' | '/applications', message: string) => {
     setMobileMenuOpen(false);

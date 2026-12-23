@@ -414,7 +414,7 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
       `/api/auth/google/callback?code=good-code&state=${state2}`
     );
     expect(cbRes.status).toBe(302);
-    expect(cbRes.headers.location).toBe('http://localhost:5173/#/jobs');
+    expect(cbRes.headers.location).toBe('http://localhost:5173/jobs');
 
     const me = await agent.get('/api/auth/me');
     expect(me.status).toBe(200);

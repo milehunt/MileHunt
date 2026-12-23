@@ -59,7 +59,7 @@ function getProviderConfig(provider: OAuthProvider): ProviderConfig | null {
 function redirectLoginError(res: Response, message: string): void {
   const env = getEnv();
   const base = env.FRONTEND_ORIGIN.replace(/\/+$/, '');
-  res.redirect(`${base}/#/login?oauth_error=${encodeURIComponent(message)}`);
+  res.redirect(`${base}/login?oauth_error=${encodeURIComponent(message)}`);
 }
 
 function formatJoinedDate(date = new Date()): string {
@@ -393,7 +393,7 @@ async function handleOAuthCallback(
     const env = getEnv();
     const base = env.FRONTEND_ORIGIN.replace(/\/+$/, '');
     const dest = user.role === 'recruiter' ? '/recruiter' : '/jobs';
-    res.redirect(`${base}/#${dest}`);
+    res.redirect(`${base}${dest}`);
   } catch (err) {
     console.error(`OAuth ${provider} error:`, err);
     redirectLoginError(res, 'Unable to complete social login right now.');

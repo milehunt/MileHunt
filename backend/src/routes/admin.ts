@@ -877,7 +877,7 @@ export function createAdminRouter() {
       );
 
       const env = getEnv();
-      const loginUrl = `${env.FRONTEND_ORIGIN.replace(/\/+$/, '')}/#/login`;
+      const loginUrl = `${env.FRONTEND_ORIGIN.replace(/\/+$/, '')}/login`;
       const mail = buildRecruiterApprovedEmail({
         name: existing.name,
         companyName: existing.companyName,

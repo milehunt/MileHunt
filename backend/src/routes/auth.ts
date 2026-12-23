@@ -673,7 +673,7 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
         });
 
         const env = getEnv();
-        const resetUrl = `${env.FRONTEND_ORIGIN.replace(/\/+$/, '')}/#/reset-password?token=${rawToken}`;
+        const resetUrl = `${env.FRONTEND_ORIGIN.replace(/\/+$/, '')}/reset-password?token=${rawToken}`;
 
         try {
           await sendEmail({
