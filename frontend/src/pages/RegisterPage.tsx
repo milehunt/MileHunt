@@ -754,18 +754,6 @@ export function RegisterPage() {
                 )}
               </div>
 
-              {/* State for MileHunt's India community map */}
-              <div>
-                <label htmlFor="register-state" className="mb-1.5 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">
-                  State / Union Territory
-                </label>
-                <select id="register-state" aria-invalid={Boolean(errors.state)} {...register('state')} className={`${inputBaseClass(Boolean(errors.state))} pl-3`}>
-                  <option value="">Select your state or union territory</option>
-                  {INDIA_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
-                </select>
-                {errors.state && <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{errors.state.message}</p>}
-              </div>
-
               {/* Recruiter-only Company Fields */}
               {selectedRole === 'recruiter' && (
                 <>
@@ -965,6 +953,18 @@ export function RegisterPage() {
                     {errors.confirmPassword.message}
                   </p>
                 )}
+              </div>
+
+              {/* State for MileHunt's India community map */}
+              <div>
+                <label htmlFor="register-state" className="mb-1.5 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">
+                  State / Union Territory
+                </label>
+                <select id="register-state" aria-invalid={Boolean(errors.state)} {...register('state')} className={`${inputBaseClass(Boolean(errors.state))} pl-3`}>
+                  <option value="">Select your state or union territory</option>
+                  {INDIA_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
+                </select>
+                {errors.state && <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{errors.state.message}</p>}
               </div>
 
               {/* Terms */}
