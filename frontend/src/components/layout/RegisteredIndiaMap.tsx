@@ -21,7 +21,7 @@ export function RegisteredIndiaMap() {
   const representedNames = stateCounts.filter((item) => item.members > 0).sort((a, b) => a.state.localeCompare(b.state));
 
   return (
-    <section className="mt-12 overflow-hidden rounded-3xl border border-[#E2E8F0] bg-[#F8FAFC] p-5 sm:p-7" aria-labelledby="community-map-heading">
+    <section className="mb-12 w-full overflow-hidden rounded-3xl border border-[#E2E8F0] bg-[#F8FAFC] p-5 sm:p-7 lg:p-9" aria-labelledby="community-map-heading">
       <div className="grid items-center gap-6 md:grid-cols-[minmax(0,1.15fr)_minmax(240px,0.85fr)] md:gap-10">
         <div className="min-w-0">
           <p className="text-[11px] font-bold tracking-[0.18em] text-[#F25C19] uppercase">Our community</p>
@@ -33,7 +33,7 @@ export function RegisteredIndiaMap() {
             <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-blue-600" />Members registered</span>
           </div>
         </div>
-        <div className="mx-auto w-full max-w-[470px]">
+        <div className="mx-auto w-full max-w-[620px] md:justify-self-end">
           <svg viewBox={INDIA_VIEWBOX} role="img" aria-label={`India map. ${representedStates} states and union territories have registered members.`} className="h-auto max-h-[390px] w-full drop-shadow-sm">
             {INDIA_STATE_PATHS.map(({ name, path }) => {
               const members = countByState.get(name) ?? 0;

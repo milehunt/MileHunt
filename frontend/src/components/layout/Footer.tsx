@@ -39,6 +39,8 @@ export function Footer() {
   return (
     <footer className="mt-auto w-full border-t border-[#E2E8F0] bg-white">
       <div className="mx-auto max-w-[1380px] px-4 py-12 sm:px-8">
+        <RegisteredIndiaMap />
+
         <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-12">
           {/* Brand Column */}
           <div className="lg:col-span-4">
@@ -49,8 +51,6 @@ export function Footer() {
               A new chapter in career hunting. Direct access to verified hiring
               groups and curated tech roles across India.
             </p>
-
-            <RegisteredIndiaMap />
 
             <div className="mt-4 flex items-center gap-2 text-xs font-medium text-[#0E2239]">
               <Mail className="h-4 w-4 text-[#F25C19]" />
