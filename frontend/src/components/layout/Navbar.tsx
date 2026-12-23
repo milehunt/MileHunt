@@ -388,7 +388,7 @@ export function Navbar() {
                 className="flex cursor-pointer items-center gap-2 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] py-1 pr-2.5 pl-1 transition hover:border-[#F25C19]"
               >
                 <UserAvatar
-                  user={{ name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
+                  user={{ id: user.id, name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
                   size="sm"
                   className="ring-1 ring-slate-200"
                   alt={user.name}
@@ -471,7 +471,7 @@ export function Navbar() {
                 className="flex cursor-pointer items-center gap-2.5 text-left"
               >
                 <UserAvatar
-                  user={{ name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
+                  user={{ id: user.id, name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
                   size="sm"
                   className="ring-1 ring-slate-200"
                   alt={user.name}

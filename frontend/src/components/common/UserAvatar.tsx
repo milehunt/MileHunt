@@ -2,9 +2,24 @@ import { useState } from 'react';
 import { resolveApiUrl } from '../../lib/api';
 
 export interface AvatarUser {
+  id?: string;
   name: string;
   avatarUrl?: string | null;
   photoUrl?: string | null;
+}
+
+export function getCachedUserAvatarUrl(userId?: string): string {
+  if (!userId || typeof window === 'undefined') return '';
+  try {
+    return window.localStorage.getItem(`milehunt:profile-photo:${userId}`) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function resolveUserAvatarUrl(source: string): string {
+  if (/^(https?:|data:|blob:)/i.test(source)) return source;
+  return resolveApiUrl(source);
 }
 
 interface UserAvatarProps {
@@ -13,7 +28,7 @@ interface UserAvatarProps {
   onClick?: () => void;
   className?: string;
   alt?: string;
-  onImageError?: () => void;
+  onImageError?: (source: string) => void;
 }
 
 const SIZE_CLASSES = {
@@ -40,8 +55,14 @@ export function UserAvatar({
   onImageError,
 }: UserAvatarProps) {
   const source = user.avatarUrl || user.photoUrl || '';
-  const url = /^(https?:|data:|blob:)/i.test(source) ? source : resolveApiUrl(source);
+  const remoteUrl = source ? resolveUserAvatarUrl(source) : '';
+  const cachedUrl = getCachedUserAvatarUrl(user.id);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const url = remoteUrl && failedUrl !== remoteUrl
+    ? remoteUrl
+    : cachedUrl && failedUrl !== cachedUrl
+      ? cachedUrl
+      : '';
   const shape = `${SIZE_CLASSES[size]} shrink-0 rounded-full object-cover`;
   const contents = url && failedUrl !== url ? (
     <img
@@ -49,7 +70,7 @@ export function UserAvatar({
       alt={alt ?? user.name}
       onError={() => {
         setFailedUrl(url);
-        onImageError?.();
+        onImageError?.(url);
       }}
       className={`${shape} bg-slate-100`}
     />

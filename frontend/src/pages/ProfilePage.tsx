@@ -718,7 +718,7 @@ export function ProfilePage() {
         <div className="mt-2 flex flex-col items-center text-center sm:mt-0">
           <div className="relative">
             <UserAvatar
-              user={{ name: displayName, avatarUrl: resolvedPhoto }}
+              user={{ id: user?.id, name: displayName, avatarUrl: resolvedPhoto }}
               size="xl"
               onClick={showPhoto ? () => setShowPhotoLightbox(true) : undefined}
               onImageError={() => setFailedPhotoUrl(resolvedPhoto)}
@@ -845,7 +845,7 @@ export function ProfilePage() {
                       className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-left transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c]"
                     >
                       <UserAvatar
-                        user={{ name: person.name, avatarUrl: person.avatarUrl || person.photoUrl }}
+                        user={{ id: person.id, name: person.name, avatarUrl: person.avatarUrl || person.photoUrl }}
                         size="md"
                         className="ring-1 ring-slate-200 dark:ring-[#262e3d]"
                       />

@@ -369,7 +369,7 @@ export function MobileBottomNav() {
                   <div className="flex items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5 dark:border-[#262e3d] dark:bg-[#1b2230]">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <UserAvatar
-                        user={{ name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
+                        user={{ id: user.id, name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
                         size="md"
                         className="ring-1 ring-slate-300 dark:ring-slate-600"
                       />
@@ -462,7 +462,7 @@ export function MobileBottomNav() {
           >
             {isAuthenticated && user ? (
               <UserAvatar
-                user={{ name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
+                user={{ id: user.id, name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
                 size="xs"
                 className={isProfileActive ? 'ring-2 ring-[#F25C19] ring-offset-1 dark:ring-white dark:ring-offset-[#161b26]' : 'ring-1 ring-slate-300 dark:ring-slate-600'}
               />

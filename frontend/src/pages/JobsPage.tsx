@@ -335,7 +335,7 @@ export function JobsPage() {
                   />
                 </svg>
                 <UserAvatar
-                  user={{ name: profileName, avatarUrl: profile.avatarUrl ?? profile.photoUrl }}
+                  user={{ id: user?.id, name: profileName, avatarUrl: profile.avatarUrl ?? profile.photoUrl }}
                   size="xl"
                 />
               </div>

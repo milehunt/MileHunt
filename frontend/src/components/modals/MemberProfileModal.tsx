@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ImageLightbox } from '../common/ImageLightbox';
-import { UserAvatar } from '../common/UserAvatar';
+import {
+  getCachedUserAvatarUrl,
+  resolveUserAvatarUrl,
+  UserAvatar,
+} from '../common/UserAvatar';
 import {
   BadgeCheck,
   Briefcase,
@@ -244,9 +248,14 @@ export function MemberProfileModal({
     }
   };
 
-  const photoSource = profile?.avatarUrl || profile?.photoUrl || '';
-  const photoUrl = photoSource ? resolveApiUrl(photoSource) : '';
-  const photoFailed = Boolean(photoUrl && failedPhotoUrl === photoUrl);
+  const preferredPhoto = profile?.avatarUrl || profile?.photoUrl || '';
+  const resolvedPreferredPhoto = preferredPhoto ? resolveApiUrl(preferredPhoto) : '';
+  const cachedPhoto = getCachedUserAvatarUrl(profile?.id);
+  const resolvedCachedPhoto = cachedPhoto ? resolveUserAvatarUrl(cachedPhoto) : '';
+  const photoUrl = resolvedPreferredPhoto && failedPhotoUrl !== resolvedPreferredPhoto
+    ? resolvedPreferredPhoto
+    : resolvedCachedPhoto && failedPhotoUrl !== resolvedCachedPhoto ? resolvedCachedPhoto : '';
+  const photoFailed = !photoUrl;
   const githubUrl = profile ? safeExternalUrl(profile.links.github) : null;
   const linkedinUrl = profile ? safeExternalUrl(profile.links.linkedin) : null;
   const portfolioUrl = profile ? safeExternalUrl(profile.links.portfolio) : null;
@@ -299,10 +308,10 @@ export function MemberProfileModal({
               <div className="flex flex-col items-center text-center">
                 <div className="relative">
                   <UserAvatar
-                    user={{ name: profile.name, avatarUrl: photoFailed ? null : photoUrl }}
+                    user={{ id: profile.id, name: profile.name, avatarUrl: photoFailed ? null : photoUrl }}
                     size="lg"
                     onClick={photoUrl && !photoFailed ? () => setPhotoPreviewOpen(true) : undefined}
-                    onImageError={() => setFailedPhotoUrl(photoUrl)}
+                    onImageError={(source) => setFailedPhotoUrl(source)}
                     className="ring-2 ring-[#E2E8F0] dark:ring-[#262e3d]"
                   />
                   <span
@@ -673,7 +682,7 @@ export function MemberProfileModal({
                           className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 text-left transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c]"
                         >
                           <UserAvatar
-                            user={{ name: conn.name, avatarUrl: conn.avatarUrl || conn.photoUrl }}
+                            user={{ id: conn.id, name: conn.name, avatarUrl: conn.avatarUrl || conn.photoUrl }}
                             size="sm"
                           />
                           <div className="min-w-0 flex-1">

@@ -847,6 +847,7 @@ export function MessagesPage() {
                         {!isMine && (
                           <UserAvatar
                             user={{
+                              id: msg.sender?.id ?? displayPeer.id,
                               name: msg.sender?.name ?? displayPeer.name,
                               avatarUrl: msg.sender?.avatarUrl || displayPeer.avatarUrl || displayPeer.photoUrl,
                             }}
@@ -875,7 +876,7 @@ export function MessagesPage() {
                         </div>
                         {isMine && (
                           <UserAvatar
-                            user={{ name: user?.name ?? 'You', avatarUrl: myProfile.avatarUrl || myProfile.photoUrl || user?.avatarUrl }}
+                            user={{ id: user?.id, name: user?.name ?? 'You', avatarUrl: myProfile.avatarUrl || myProfile.photoUrl || user?.avatarUrl }}
                             size="sm"
                           />
                         )}
