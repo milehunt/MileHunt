@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -610,16 +611,16 @@ export function Navbar() {
         </div>
       )}
 
-      {showVerificationInfo && (
+      {showVerificationInfo && createPortal(
         <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0E2239]/45 px-4 py-6 backdrop-blur-sm"
+          className="fixed inset-0 z-[70] flex items-center justify-center overflow-y-auto bg-[#0E2239]/45 px-4 py-6 backdrop-blur-sm"
           onClick={() => setShowVerificationInfo(false)}
         >
           <section
             role="dialog"
             aria-modal="true"
             aria-labelledby="verification-info-title"
-            className="w-full max-w-md rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-2xl sm:p-7"
+            className="my-auto max-h-[calc(100dvh-3rem)] w-full max-w-md overflow-y-auto rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-2xl sm:p-7"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-4">
@@ -680,7 +681,8 @@ export function Navbar() {
               Complete profile to reach 95%
             </button>
           </section>
-        </div>
+        </div>,
+        document.body
       )}
 
     </header>
