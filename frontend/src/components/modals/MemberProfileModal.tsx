@@ -6,6 +6,7 @@ import {
   Check,
   Clock,
   ExternalLink,
+  FileText,
   GraduationCap,
   Loader2,
   MapPin,
@@ -85,7 +86,7 @@ export function MemberProfileModal({
   }>({ memberId: null, profile: null, error: null });
   const [busy, setBusy] = useState(false);
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
-  const [showFullProfile, setShowFullProfile] = useState(false);
+  const [showFullProfile, setShowFullProfile] = useState(true);
 
   const profile = fetchState.memberId === memberId ? fetchState.profile : null;
   const error = fetchState.memberId === memberId ? fetchState.error : null;
@@ -93,7 +94,7 @@ export function MemberProfileModal({
 
   useEffect(() => {
     if (!memberId) return;
-    setShowFullProfile(false);
+    setShowFullProfile(true);
     let active = true;
 
     api
@@ -337,6 +338,11 @@ export function MemberProfileModal({
                       : profile.headline || profile.companyName}
                   </p>
                 )}
+                {(profile.summary || profile.bio) && (
+                  <p className="mt-2 max-w-xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                    {profile.summary || profile.bio}
+                  </p>
+                )}
 
                 <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
                   <span
@@ -445,22 +451,60 @@ export function MemberProfileModal({
                           )}
                           Send Connection Request
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowFullProfile((shown) => !shown)}
-                          aria-expanded={showFullProfile}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] hover:text-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200"
-                        >
-                          {showFullProfile ? 'Hide Profile' : 'View Profile'}
-                        </button>
                       </>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setShowFullProfile((shown) => !shown)}
+                      aria-expanded={showFullProfile}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] hover:text-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200"
+                    >
+                      {showFullProfile ? 'Hide Profile' : 'View Profile'}
+                    </button>
                   </div>
                 )}
               </div>
 
               {showFullProfile && (
                 <div className="space-y-5 border-t border-[#E2E8F0] pt-5 dark:border-[#262e3d]">
+              {/* Basic Details */}
+              <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4 dark:border-[#262e3d] dark:bg-[#161b26]">
+                <h4 className="text-sm font-bold text-[#0E2239] dark:text-slate-100">Basic Details</h4>
+                <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {[
+                    ['Total experience', profile.totalExperience],
+                    ['Current city', profile.city],
+                    ['Notice period', profile.noticePeriod],
+                    ['Current salary', profile.currentSalary],
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 dark:border-[#262e3d] dark:bg-[#0f141c]">
+                      <dt className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{label}</dt>
+                      <dd className="mt-1 text-sm font-medium text-[#0E2239] dark:text-slate-200">{value || 'Not added'}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+
+              {/* Career Preferences */}
+              <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4 dark:border-[#262e3d] dark:bg-[#161b26]">
+                <h4 className="text-sm font-bold text-[#0E2239] dark:text-slate-100">Career Preferences</h4>
+                <dl className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {[
+                    ['Preferred location', profile.preferredLocations.join(', ')],
+                    ['Preferred role', profile.preferredRole],
+                    ['Preferred salary', profile.preferredSalary],
+                    ['Preferred shift', profile.preferredShift],
+                    ['Job type', profile.jobType],
+                    ['Employment type', profile.employmentType],
+                  ].map(([label, value]) => (
+                    <div key={label} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 dark:border-[#262e3d] dark:bg-[#0f141c]">
+                      <dt className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">{label}</dt>
+                      <dd className="mt-1 text-sm font-medium text-[#0E2239] dark:text-slate-200">{value || 'Not set'}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </section>
+
               {/* About */}
               {(profile.summary || profile.bio) && (
                 <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 dark:border-[#262e3d] dark:bg-[#0f141c]">
@@ -474,7 +518,9 @@ export function MemberProfileModal({
               )}
 
               {/* Skills */}
-              {profile.skills.length > 0 && (
+              <div>
+                <h4 className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">Skills</h4>
+              {profile.skills.length > 0 ? (
                 <div>
                   <h4 className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
                     Skills
@@ -490,10 +536,12 @@ export function MemberProfileModal({
                     ))}
                   </div>
                 </div>
-              )}
+              ) : <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No skills added yet.</p>}
+              </div>
 
               {/* Experience */}
-              {profile.experience.length > 0 && (
+              <div>
+              {profile.experience.length > 0 ? (
                 <div>
                   <h4 className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
                     Experience
@@ -519,10 +567,12 @@ export function MemberProfileModal({
                     ))}
                   </ul>
                 </div>
-              )}
+              ) : <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No experience added yet.</p>}
+              </div>
 
               {/* Education */}
-              {profile.education.length > 0 && (
+              <div>
+              {profile.education.length > 0 ? (
                 <div>
                   <h4 className="flex items-center gap-1.5 text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">
                     <GraduationCap className="h-3.5 w-3.5" />
@@ -544,10 +594,36 @@ export function MemberProfileModal({
                     ))}
                   </ul>
                 </div>
-              )}
+              ) : <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No education added yet.</p>}
+              </div>
+
+              {/* Resume / CV */}
+              <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4 dark:border-[#262e3d] dark:bg-[#161b26]">
+                <h4 className="text-sm font-bold text-[#0E2239] dark:text-slate-100">Resume / CV</h4>
+                {profile.resumes.length ? (
+                  <ul className="mt-3 space-y-2">
+                    {profile.resumes.map((resume) => (
+                      <li key={resume.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 dark:border-[#262e3d] dark:bg-[#0f141c]">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <FileText className="h-4 w-4 shrink-0 text-[#F25C19]" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-[#0E2239] dark:text-slate-100">{resume.displayName}</p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">{resume.createdAt ? new Date(resume.createdAt).toLocaleDateString() : 'Primary resume'}{resume.fileSize ? ` · ${resume.fileSize}` : ''}</p>
+                          </div>
+                        </div>
+                        <a href={resolveApiUrl(resume.downloadUrl)} target="_blank" rel="noopener noreferrer" className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19] hover:text-[#F25C19] dark:border-[#262e3d] dark:bg-[#161b26] dark:text-slate-200">
+                          View / Download <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No resume added.</p>}
+              </section>
 
               {/* Social Links */}
-              {(githubUrl || linkedinUrl || portfolioUrl) && (
+              <section>
+              <h4 className="text-xs font-bold tracking-wide text-slate-500 uppercase dark:text-slate-400">Social Links</h4>
+              {(githubUrl || linkedinUrl || portfolioUrl) ? (
                 <div className="flex flex-wrap gap-2">
                   {githubUrl && (
                     <a
@@ -580,7 +656,8 @@ export function MemberProfileModal({
                     </a>
                   )}
                 </div>
-              )}
+              ) : <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">Not added.</p>}
+              </section>
                 </div>
               )}
 

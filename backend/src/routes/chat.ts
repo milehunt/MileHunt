@@ -439,6 +439,14 @@ export function createChatRouter() {
               currentCompany: true,
               summary: true,
               totalExperience: true,
+              currentSalary: true,
+              noticePeriod: true,
+              preferredLocations: true,
+              preferredRole: true,
+              preferredSalary: true,
+              preferredShift: true,
+              jobType: true,
+              employmentType: true,
               skills: true,
               experience: true,
               education: true,
@@ -447,6 +455,18 @@ export function createChatRouter() {
               githubUrl: true,
               linkedinUrl: true,
               portfolioUrl: true,
+              resumeUrl: true,
+              resumeName: true,
+              resumeSize: true,
+            },
+          },
+          resumes: {
+            orderBy: { createdAt: 'desc' },
+            select: {
+              id: true,
+              displayName: true,
+              fileSize: true,
+              createdAt: true,
             },
           },
         },
@@ -484,7 +504,7 @@ export function createChatRouter() {
         peerIds.length > 0
           ? await prisma.user.findMany({
               where: {
-                id: { in: peerIds.slice(0, 12) },
+                id: { in: peerIds },
                 status: 'Active',
                 emailVerified: true,
               },
@@ -514,6 +534,31 @@ export function createChatRouter() {
           summary: member.profile?.summary ?? '',
           bio: member.profile?.bio ?? '',
           totalExperience: member.profile?.totalExperience ?? '',
+          currentSalary: member.profile?.currentSalary ?? '',
+          noticePeriod: member.profile?.noticePeriod ?? '',
+          preferredLocations: member.profile?.preferredLocations ?? [],
+          preferredRole: member.profile?.preferredRole ?? '',
+          preferredSalary: member.profile?.preferredSalary ?? '',
+          preferredShift: member.profile?.preferredShift ?? '',
+          jobType: member.profile?.jobType ?? '',
+          employmentType: member.profile?.employmentType ?? '',
+          resumes: member.resumes.length > 0
+            ? member.resumes.map((resume) => ({
+            id: resume.id,
+            displayName: resume.displayName,
+            fileSize: resume.fileSize,
+            createdAt: resume.createdAt.toISOString(),
+            downloadUrl: `/api/profile/resumes/${member.id}/${resume.id}`,
+          }))
+            : member.profile?.resumeUrl
+              ? [{
+                  id: 'primary',
+                  displayName: member.profile.resumeName || 'Resume',
+                  fileSize: member.profile.resumeSize || '',
+                  createdAt: '',
+                  downloadUrl: `/api/profile/resumes/${member.id}`,
+                }]
+              : [],
           skills: safeStringArray(member.profile?.skills),
           experience: safeObjectArray(member.profile?.experience),
           education: safeObjectArray(member.profile?.education),

@@ -448,6 +448,15 @@ export interface MemberPublicProfile {
   summary: string;
   bio: string;
   totalExperience: string;
+  currentSalary: string;
+  noticePeriod: string;
+  preferredLocations: string[];
+  preferredRole: string;
+  preferredSalary: string;
+  preferredShift: string;
+  jobType: string;
+  employmentType: string;
+  resumes: ResumeItem[];
   skills: string[];
   experience: Array<{
     id?: string;

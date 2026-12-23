@@ -738,26 +738,8 @@ export function createProfileRouter() {
     try {
       const { userId: targetUserId } = userIdParamSchema.parse(req.params);
       const isOwner = req.user!.id === targetUserId;
-
-      let allowed = isOwner;
-      if (!allowed && req.user!.role === 'recruiter') {
-        const application = await prisma.application.findFirst({
-          where: {
-            userId: targetUserId,
-            job: { recruiterId: req.user!.id },
-          },
-          select: { id: true },
-        });
-        allowed = Boolean(application);
-      }
-
-      if (!allowed) {
-        throw new AppError(
-          403,
-          'FORBIDDEN',
-          'You do not have permission to access this resume'
-        );
-      }
+      // Resume links appear on authenticated member profiles. Profile
+      // mutations below still use the session user's ID and remain owner-only.
 
       let storedFilename = '';
       let displayFilename = '';
@@ -831,7 +813,7 @@ export function createProfileRouter() {
     }
   };
 
-  // Download specific resume: owner OR recruiter who received an application from that seeker
+  // Download a resume shown on an authenticated member profile
   router.get('/resumes/:userId/:resumeId', requireAuth, (req, res, next) => {
     void handleResumeDownload(
       req,
@@ -841,7 +823,7 @@ export function createProfileRouter() {
     );
   });
 
-  // Download primary/latest resume: owner OR recruiter who received an application from that seeker
+  // Download the primary/legacy resume shown on an authenticated member profile
   router.get('/resumes/:userId', requireAuth, (req, res, next) => {
     void handleResumeDownload(req, res, next);
   });
