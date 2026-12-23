@@ -536,7 +536,7 @@ export function MessagesPage() {
                     : 'bg-[#F8FAFC] text-slate-600 hover:bg-[#E2E8F0]/60 dark:bg-[#0f141c] dark:text-slate-300'
                 }`}
               >
-                All ({chatPeople.length})
+                Your connection All ({chatPeople.length})
               </button>
               <button
                 type="button"
