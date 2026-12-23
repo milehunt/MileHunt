@@ -192,9 +192,8 @@ export function createRecruiterRouter() {
       const application = await prisma.application.findUnique({
         where: { id: applicationId },
         include: {
-          job: {
-            select: { recruiterId: true },
-          },
+          job: { select: { recruiterId: true, title: true, company: true } },
+          user: { select: { name: true, email: true } },
         },
       });
 
@@ -226,6 +225,35 @@ export function createRecruiterRouter() {
           ...(preservedNote !== undefined ? { note: preservedNote } : {}),
         },
       });
+
+      if (application.status !== updated.status && ['Shortlisted', 'Interview Scheduled', 'Hired', 'Rejected'].includes(updated.status)) {
+        const statusCopy: Record<string, { subject: string; message: string }> = {
+          Shortlisted: {
+            subject: `You have been shortlisted for ${application.job.title}`,
+            message: `Good news — the recruiter has shortlisted your application for ${application.job.title} at ${application.job.company}.`,
+          },
+          'Interview Scheduled': {
+            subject: `Interview stage update for ${application.job.title}`,
+            message: `The recruiter has moved your application for ${application.job.title} at ${application.job.company} to the interview stage. Open My Applications for the interview details and room link.`,
+          },
+          Hired: {
+            subject: `Congratulations — you were hired for ${application.job.title}`,
+            message: `Congratulations! The recruiter marked your application for ${application.job.title} at ${application.job.company} as hired.`,
+          },
+          Rejected: {
+            subject: `Application update for ${application.job.title}`,
+            message: `The recruiter has updated your application for ${application.job.title} at ${application.job.company}. Sign in to MileHunt to review the status.`,
+          },
+        };
+        const notification = statusCopy[updated.status];
+        const applicationsUrl = `${getEnv().FRONTEND_ORIGIN}/applications`;
+        void sendEmail({
+          to: application.user.email,
+          subject: notification.subject,
+          text: `Hi ${application.user.name},\n\n${notification.message}\n\nView your applications: ${applicationsUrl}`,
+          template: `application_status_${updated.status.toLowerCase().replaceAll(' ', '_')}`,
+        }).catch((error) => console.error('Failed to send application status email:', error));
+      }
 
       res.json({
         application: {
