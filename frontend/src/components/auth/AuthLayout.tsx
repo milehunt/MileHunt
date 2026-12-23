@@ -100,7 +100,7 @@ export function AuthLayout({
                   Real-Time Match &amp; Salary Insights
                 </p>
                 <p className="mt-0.5 text-xs text-[#DCE8F2]/75">
-                  See skill overlap and estimated monthly in-hand pay before you apply.
+                  Review role details and estimated monthly in-hand pay before you apply.
                 </p>
               </div>
             </div>

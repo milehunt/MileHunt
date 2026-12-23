@@ -6,7 +6,6 @@ import {
   Check,
   Share2,
   ShieldCheck,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
@@ -33,7 +32,6 @@ function JobDrawerContent({ job }: { job: Job }) {
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
   const userRole = useMileHuntStore((s) => s.user?.role);
   const isSeeker = isAuthenticated && userRole === 'seeker';
-  const userSkills = useMileHuntStore((s) => s.profile.skills);
   const savedJobIds = useMileHuntStore((s) => s.savedJobIds);
   const applications = useMileHuntStore((s) => s.applications);
   const closeJobDrawer = useMileHuntStore((s) => s.closeJobDrawer);
@@ -51,13 +49,6 @@ function JobDrawerContent({ job }: { job: Job }) {
 
   const applied = isSeeker && applications.some((a) => a.jobId === job.id);
   const saved = isSeeker && savedJobIds.includes(job.id);
-
-  const matchedSkills = job.skills.filter((s) =>
-    userSkills.some((u) => u.toLowerCase() === s.toLowerCase())
-  );
-  const missingSkills = job.skills.filter(
-    (s) => !userSkills.some((u) => u.toLowerCase() === s.toLowerCase())
-  );
 
   const handleSave = () => {
     if (!isAuthenticated) {
@@ -189,38 +180,6 @@ function JobDrawerContent({ job }: { job: Job }) {
             <p className="mt-2 text-sm leading-relaxed text-slate-600">
               {job.description}
             </p>
-          </div>
-
-          {/* Skill Match Breakdown */}
-          <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-nav text-xs font-bold tracking-wider text-[#0E2239] uppercase">
-                Skill Match Breakdown
-              </h3>
-              <span className="font-display text-xs font-extrabold text-emerald-700">
-                {matchedSkills.length}/{job.skills.length} Skills Matched
-              </span>
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {matchedSkills.map((s) => (
-                <span
-                  key={s}
-                  className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700"
-                >
-                  <Check className="h-3 w-3" />
-                  {s}
-                </span>
-              ))}
-              {missingSkills.map((s) => (
-                <span
-                  key={s}
-                  className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-xs font-semibold text-amber-800"
-                >
-                  <Sparkles className="h-3 w-3" />
-                  Pick up: {s}
-                </span>
-              ))}
-            </div>
           </div>
 
           {/* Live Monthly In-Hand Salary Estimator */}

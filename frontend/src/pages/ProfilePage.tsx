@@ -1810,7 +1810,7 @@ export function ProfilePage() {
       <ProfileEditModal
         open={activeModal === 'skills'}
         title="Edit skills"
-        subtitle="Add technical or domain skills to boost match accuracy"
+        subtitle="Add technical or domain skills to show recruiters your expertise"
         saving={saving}
         onClose={() => setActiveModal(null)}
         onSubmit={handleSaveSkills}

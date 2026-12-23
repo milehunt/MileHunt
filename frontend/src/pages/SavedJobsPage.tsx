@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { MatchRing } from '../components/common/MatchRing';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 
 export function SavedJobsPage() {
@@ -85,17 +84,12 @@ export function SavedJobsPage() {
                 className="mh-card mh-hover flex flex-col justify-between rounded-3xl p-5"
               >
                 <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h3 className="font-display text-base font-bold text-[#0E2239]">
-                        {job.title}
-                      </h3>
-                      <p className="mt-0.5 text-xs font-semibold text-slate-500">
-                        {job.company} · {job.location}
-                      </p>
-                    </div>
-                    <MatchRing score={job.match} />
-                  </div>
+                  <h3 className="font-display text-base font-bold text-[#0E2239]">
+                    {job.title}
+                  </h3>
+                  <p className="mt-0.5 text-xs font-semibold text-slate-500">
+                    {job.company} · {job.location}
+                  </p>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <p className="font-display text-sm font-extrabold text-[#F25C19]">
                       {job.salary}

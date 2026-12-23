@@ -12,9 +12,6 @@ export function HomePage() {
   const setLocation = useMileHuntStore((s) => s.setLocation);
   const setActiveFilter = useMileHuntStore((s) => s.setActiveFilter);
   const jobs = useMileHuntStore((s) => s.jobs);
-  const user = useMileHuntStore((s) => s.user);
-  const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
-  const jobsPersonalized = useMileHuntStore((s) => s.jobsPersonalized);
   const savedOnly = useMileHuntStore((s) => s.savedOnly);
   const toggleSavedOnly = useMileHuntStore((s) => s.toggleSavedOnly);
 
@@ -47,12 +44,10 @@ export function HomePage() {
         {/* Pill-Shaped Command Search Bar */}
         <HomeSearchBar />
 
-        {/* Top 3 Recommendations */}
+        {/* Latest Jobs */}
         <div className="mt-5 sm:mt-6">
           <p className="font-nav text-xs font-semibold tracking-widest text-slate-400 uppercase">
-            {isAuthenticated && user?.role === 'seeker' && jobsPersonalized
-              ? 'Top matches for you'
-              : 'Latest job suggestions'}
+            Latest Jobs
           </p>
           <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5">
             {jobs.length > 0 ? (
@@ -101,21 +96,6 @@ export function HomePage() {
               </>
             )}
           </div>
-          {(!isAuthenticated || user?.role === 'seeker') &&
-            !jobsPersonalized && (
-              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-xs text-slate-500">
-                <span>
-                  Complete your profile to get personalized job matches.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => navigate(isAuthenticated ? '/profile' : '/login')}
-                  className="cursor-pointer font-bold text-[#F25C19] hover:underline"
-                >
-                  {isAuthenticated ? 'Complete profile' : 'Log in'}
-                </button>
-              </div>
-            )}
         </div>
 
         {/* 4 Animated Count-Up Platform Stats KPI Cards */}

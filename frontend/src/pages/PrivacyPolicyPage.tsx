@@ -33,9 +33,9 @@ export function PrivacyPolicyPage() {
             2. How We Use Your Data
           </h2>
           <p className="text-sm leading-relaxed text-slate-600">
-            Your data is used to calculate role match scores, display your
-            profile to verified hiring groups when you apply or enable Open to
-            Work, send application status updates, and improve search relevance.
+            Your data is used to display your profile to verified hiring groups
+            when you apply or enable Open to Work, send application status
+            updates, and improve search relevance.
             We never sell your personal contact details to third-party data
             brokers.
           </p>

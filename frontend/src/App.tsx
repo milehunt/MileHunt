@@ -133,7 +133,6 @@ function AppShell() {
   const setNotificationsOpen = useMileHuntStore((s) => s.setNotificationsOpen);
   const platformSettings = useMileHuntStore((s) => s.platformSettings);
   const user = useMileHuntStore((s) => s.user);
-  const authInitialized = useMileHuntStore((s) => s.authInitialized);
   const theme = useMileHuntStore((s) => s.theme);
   const restoreSession = useMileHuntStore((s) => s.restoreSession);
   const fetchPublicConfig = useMileHuntStore((s) => s.fetchPublicConfig);
@@ -153,12 +152,6 @@ function AppShell() {
       void fetchJobs();
     }
   }, [restoreSession, fetchPublicConfig, fetchLiveStats, fetchJobs]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    if (pathname !== '/jobs' && authInitialized) {
-      void fetchJobs();
-    }
-  }, [pathname, user?.id, authInitialized, fetchJobs]);
 
   useEffect(() => {
     try {

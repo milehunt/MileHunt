@@ -6,7 +6,7 @@ export type RecruiterApprovalStatus =
   | 'rejected'
   | 'suspended';
 export type AppMode = 'seeker' | 'recruiter';
-export type SortOption = 'newest' | 'salary-desc' | 'match-desc';
+export type SortOption = 'newest' | 'salary-desc';
 export type WorkMode = 'Remote' | 'Hybrid' | 'On-site';
 export type JobModerationStatus = 'Pending' | 'Live' | 'Paused' | 'Rejected';
 
@@ -133,9 +133,6 @@ export interface Job {
   maxSalary: number;
   experience: string;
   match: number;
-  matchScore?: number;
-  matchedSkills?: string[];
-  isRecommended?: boolean;
   category?: string;
   skills: string[];
   postedAgo: string;

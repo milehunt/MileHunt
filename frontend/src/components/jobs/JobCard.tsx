@@ -9,7 +9,6 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { Job } from '../../types';
-import { MatchRing } from '../common/MatchRing';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import { resolveApiUrl } from '../../lib/api';
 
@@ -28,9 +27,6 @@ export function JobCard({ job, index }: JobCardProps) {
   );
   const saved = useMileHuntStore((s) => s.savedJobIds.includes(job.id));
   const compared = useMileHuntStore((s) => s.compareJobIds.includes(job.id));
-  const matchedSkillKeys = new Set(
-    job.matchedSkills?.map((skill) => skill.trim().toLowerCase()) ?? []
-  );
 
   const openJobDrawer = useMileHuntStore((s) => s.openJobDrawer);
   const applyToJob = useMileHuntStore((s) => s.applyToJob);
@@ -91,7 +87,7 @@ export function JobCard({ job, index }: JobCardProps) {
       className="mh-card tilt-card card-stagger flex h-full flex-col justify-between rounded-3xl p-5"
     >
       <div>
-        {/* Top Row: Deep Navy Monogram + Verified Group + Match Ring */}
+        {/* Top Row: Deep Navy Monogram + Verified Group */}
         <div className="flex items-start justify-between gap-2.5">
           <div className="flex min-w-0 items-center gap-2.5">
             <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#0E2239] font-display text-xs font-extrabold text-white">
@@ -108,19 +104,12 @@ export function JobCard({ job, index }: JobCardProps) {
               </p>
             </div>
           </div>
-          <MatchRing score={job.matchScore ?? job.match} />
         </div>
 
         {/* Title */}
         <h3 className="mt-3.5 font-display text-base leading-snug font-bold text-[#0E2239]">
           {job.title}
         </h3>
-        {job.isRecommended && (
-          <span className="mt-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
-            Recommended for you
-          </span>
-        )}
-
         {/* Meta + Compare Toggle */}
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600">
           <span className="inline-flex items-center gap-1">
@@ -166,11 +155,7 @@ export function JobCard({ job, index }: JobCardProps) {
           {job.skills.slice(0, 4).map((skill) => (
             <span
               key={skill}
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                matchedSkillKeys.has(skill.trim().toLowerCase())
-                  ? 'border-[#F25C19]/30 bg-[#FFF2EA] text-[#C2410C]'
-                  : 'border-[#E2E8F0] bg-[#F8FAFC] text-slate-700'
-              }`}
+              className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-medium text-slate-700"
             >
               {skill}
             </span>

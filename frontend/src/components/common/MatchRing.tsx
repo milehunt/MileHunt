@@ -11,7 +11,7 @@ export function MatchRing({ score }: MatchRingProps) {
   return (
     <div
       className="relative flex h-11 w-11 shrink-0 items-center justify-center"
-      title={`${score}% Profile Match`}
+      title={`${score}% Profile Complete`}
     >
       <svg className="h-11 w-11 -rotate-90" viewBox="0 0 42 42" aria-hidden="true">
         <circle
