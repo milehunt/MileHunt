@@ -194,6 +194,8 @@ model Job {
   description      String
   moderationStatus JobModerationStatus @default(Live)
   featured         Boolean             @default(false)
+  hrEmail          String?             @map("hr_email")
+  slug             String?             @unique @map("slug")
   recruiterId      String?
   recruiter        User?               @relation("RecruiterJobs", fields: [recruiterId], references: [id], onDelete: Cascade)
   createdAt        DateTime            @default(now())

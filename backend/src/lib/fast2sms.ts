@@ -57,12 +57,16 @@ export async function sendFast2SmsOtp(
   if (!res.ok || data?.return === false) {
     const providerMsg = Array.isArray(data?.message)
       ? data.message.join(', ')
-      : data?.message ?? `HTTP ${res.status}`;
+      : (data?.message ?? `HTTP ${res.status}`);
     console.error(`Fast2SMS API error (${res.status}):`, providerMsg);
-    throw new AppError(
-      502,
-      'SMS_SEND_FAILED',
-      'Could not send OTP right now. Please check the mobile number and try again.'
-    );
+
+    const safeDetail =
+      typeof providerMsg === 'string' &&
+      providerMsg.trim() &&
+      !providerMsg.includes(apiKey)
+        ? `Fast2SMS error: ${providerMsg.trim()}`
+        : 'Could not send OTP right now. Please check the mobile number and try again.';
+
+    throw new AppError(502, 'SMS_SEND_FAILED', safeDetail);
   }
 }

@@ -21,6 +21,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { AdminPostJobModal } from '../components/admin/AdminPostJobModal';
 import { RecruiterApprovalsPanel } from '../components/admin/RecruiterApprovalsPanel';
 import { SentEmailsPanel } from '../components/admin/SentEmailsPanel';
 import { useMileHuntStore } from '../store/useMileHuntStore';
@@ -115,6 +116,7 @@ export function AdminDashboardPage() {
 
   // Platform Settings Local State
   const [bannerDraft, setBannerDraft] = useState<string | null>(null);
+  const [postJobOpen, setPostJobOpen] = useState(false);
   const bannerValue = bannerDraft ?? platformSettings.announcementBanner;
 
   useEffect(() => {
@@ -511,9 +513,19 @@ export function AdminDashboardPage() {
           {activeTab === 'jobs' && (
             <div className="mh-card rounded-3xl p-5 sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
-                  Job Moderation ({filteredJobs.length})
-                </h2>
+                <div className="flex flex-wrap items-center gap-3">
+                  <h2 className="font-display text-lg font-extrabold text-[#0E2239]">
+                    Job Moderation ({filteredJobs.length})
+                  </h2>
+                  <button
+                    type="button"
+                    onClick={() => setPostJobOpen(true)}
+                    className="btn-orange font-nav inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold shadow-xs"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Post Curated Job</span>
+                  </button>
+                </div>
                 <div className="no-scrollbar flex items-center gap-2 overflow-x-auto pb-1">
                   {JOB_FILTERS.map((f) => (
                     <button
@@ -566,6 +578,15 @@ export function AdminDashboardPage() {
                             {job.featured && (
                               <span className="rounded-full bg-[#F25C19]/15 px-2 py-0.5 text-[10px] font-bold text-[#F25C19]">
                                 Featured
+                              </span>
+                            )}
+                            {job.hrEmail && (
+                              <span
+                                title={`Applications forward to ${job.hrEmail}`}
+                                className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-[#4F46E5]"
+                              >
+                                <Mail className="h-3 w-3" />
+                                HR Forward
                               </span>
                             )}
                           </div>
@@ -1268,6 +1289,14 @@ export function AdminDashboardPage() {
           )}
         </section>
       </div>
+
+      <AdminPostJobModal
+        open={postJobOpen}
+        onClose={() => setPostJobOpen(false)}
+        onCreated={() => {
+          void fetchAdminData();
+        }}
+      />
     </main>
   );
 }

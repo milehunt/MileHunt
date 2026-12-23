@@ -138,6 +138,8 @@ export interface Job {
   featured?: boolean;
   recruiterId?: string | null;
   applicantsCount?: number;
+  slug?: string | null;
+  hrEmail?: string | null;
 }
 
 export interface JobPagination {

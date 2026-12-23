@@ -14,7 +14,13 @@ import {
   RESUMES_DIR,
 } from '../lib/fileValidation.js';
 import { prisma } from '../lib/prisma.js';
-import { serializeJob } from '../lib/serializers.js';
+import {
+  formatSalaryRange,
+  makeMonogram,
+  serializeJob,
+  slugifyJobTitle,
+  workModeFromApi,
+} from '../lib/serializers.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 
@@ -37,6 +43,48 @@ const moderateJobSchema = z.object({
 const featureJobSchema = z.object({
   featured: z.boolean().optional(),
 });
+
+const adminSkillsSchema = z
+  .union([
+    z.array(z.string().trim().min(1).max(40)).max(20),
+    z.string().trim().max(500),
+  ])
+  .transform((val) => {
+    const raw = Array.isArray(val) ? val : val.split(',');
+    return raw
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .slice(0, 20);
+  });
+
+const adminCreateJobSchema = z
+  .object({
+    title: z.string().trim().min(3, 'Title must be at least 3 characters').max(120),
+    company: z.string().trim().min(2, 'Company is required').max(120),
+    location: z.string().trim().min(2, 'Location is required').max(120),
+    workMode: z.enum(['Remote', 'Hybrid', 'On-site']).default('Hybrid'),
+    minSalary: z.coerce.number().positive().max(500).default(6),
+    maxSalary: z.coerce.number().positive().max(500).default(12),
+    experience: z.string().trim().min(1).max(40).default('0–3 yrs'),
+    category: z.string().trim().max(80).optional(),
+    skills: adminSkillsSchema.default([]),
+    hiringGroup: z.string().trim().min(2).max(100).default('MileHunt Curated Job'),
+    description: z.string().trim().min(10, 'Description must be at least 10 characters').max(4000),
+    hr_email: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .optional()
+      .default('')
+      .refine((v) => !v || z.string().email().safeParse(v).success, {
+        message: 'Please enter a valid official HR email address',
+      }),
+    slug: z.string().trim().max(100).optional().default(''),
+  })
+  .refine((d) => d.maxSalary >= d.minSalary, {
+    message: 'Max salary must be greater than or equal to min salary',
+    path: ['maxSalary'],
+  });
 
 const verifyUserSchema = z.object({
   verified: z.boolean().optional(),
@@ -132,7 +180,60 @@ export function createAdminRouter() {
       const jobs = await prisma.job.findMany({
         orderBy: { createdAt: 'desc' },
       });
-      res.json({ items: jobs.map(serializeJob) });
+      res.json({ items: jobs.map((j) => serializeJob(j, { includeHrEmail: true })) });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Admin: post an external / curated job with optional official HR email & slug
+  router.post('/jobs', async (req, res, next) => {
+    try {
+      const data = adminCreateJobSchema.parse(req.body);
+      const baseSlug = slugifyJobTitle(data.slug || data.title, data.slug ? undefined : data.company) || `job-${Date.now()}`;
+      let uniqueSlug = baseSlug;
+      const existingSlug = await prisma.job.findUnique({
+        where: { slug: uniqueSlug },
+        select: { id: true },
+      });
+      if (existingSlug) {
+        uniqueSlug = `${baseSlug}-${crypto.randomBytes(2).toString('hex')}`;
+      }
+
+      const job = await prisma.job.create({
+        data: {
+          title: data.title,
+          company: data.company,
+          monogram: makeMonogram(data.company),
+          location: data.location,
+          workMode: workModeFromApi(data.workMode),
+          salary: formatSalaryRange(data.minSalary, data.maxSalary),
+          minSalary: data.minSalary,
+          maxSalary: data.maxSalary,
+          experience: data.experience,
+          match: 92,
+          category: data.category || null,
+          skills: data.skills,
+          postedAgo: 'Just now',
+          hiringGroup: data.hiringGroup,
+          description: data.description,
+          hrEmail: data.hr_email || null,
+          slug: uniqueSlug,
+          moderationStatus: 'Live',
+          featured: false,
+          recruiterId: req.user!.id,
+        },
+      });
+
+      await logAdminAction(
+        req.user!,
+        'JOB_CREATE',
+        'Job',
+        String(job.id),
+        `Posted curated job "${job.title}" (${job.company})${job.hrEmail ? ` [HR forwarding enabled]` : ''}`
+      );
+
+      res.status(201).json({ job: serializeJob(job, { includeHrEmail: true }) });
     } catch (err) {
       next(err);
     }

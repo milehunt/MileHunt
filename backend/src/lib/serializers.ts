@@ -30,9 +30,23 @@ export interface SerializedJob {
   moderationStatus: Job['moderationStatus'];
   featured: boolean;
   recruiterId: string | null;
+  slug?: string | null;
+  hrEmail?: string | null;
 }
 
-export function serializeJob(job: Job): SerializedJob {
+export function slugifyJobTitle(title: string, company?: string): string {
+  const combined = company ? `${title}-${company}` : title;
+  return combined
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 90);
+}
+
+export function serializeJob(
+  job: Job,
+  options?: { includeHrEmail?: boolean }
+): SerializedJob {
   return {
     id: job.id,
     title: job.title,
@@ -53,6 +67,8 @@ export function serializeJob(job: Job): SerializedJob {
     moderationStatus: job.moderationStatus,
     featured: job.featured,
     recruiterId: job.recruiterId,
+    ...(job.slug ? { slug: job.slug } : {}),
+    ...(options?.includeHrEmail ? { hrEmail: job.hrEmail ?? null } : {}),
   };
 }
 

@@ -3,6 +3,12 @@ import { Resend } from 'resend';
 import { getEnv } from './env.js';
 import { prisma } from './prisma.js';
 
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer | string;
+  contentType?: string;
+}
+
 export interface EmailPayload {
   to: string;
   subject: string;
@@ -10,6 +16,7 @@ export interface EmailPayload {
   html?: string;
   replyTo?: string;
   template?: string;
+  attachments?: EmailAttachment[];
 }
 
 function getResendApiKey(env: ReturnType<typeof getEnv>): string {
@@ -63,6 +70,16 @@ export async function sendEmail(payload: EmailPayload): Promise<void> {
         text: payload.text,
         ...(payload.html ? { html: payload.html } : {}),
         ...(payload.replyTo ? { replyTo: payload.replyTo } : {}),
+        ...(payload.attachments?.length
+          ? {
+              attachments: payload.attachments.map((att) => ({
+                filename: att.filename,
+                content: Buffer.isBuffer(att.content)
+                  ? att.content.toString('base64')
+                  : att.content,
+              })),
+            }
+          : {}),
       });
 
       if (error) {
@@ -111,6 +128,17 @@ export async function sendEmail(payload: EmailPayload): Promise<void> {
       text: payload.text,
       ...(payload.html ? { html: payload.html } : {}),
       ...(payload.replyTo ? { replyTo: payload.replyTo } : {}),
+      ...(payload.attachments?.length
+        ? {
+            attachments: payload.attachments.map((att) => ({
+              filename: att.filename,
+              content: Buffer.isBuffer(att.content)
+                ? att.content
+                : Buffer.from(att.content, 'base64'),
+              ...(att.contentType ? { contentType: att.contentType } : {}),
+            })),
+          }
+        : {}),
     });
 
     await recordEmailLog({

@@ -178,7 +178,7 @@ export function createJobsRouter() {
       ]);
 
       res.json({
-        items: jobs.map(serializeJob),
+        items: jobs.map((j) => serializeJob(j)),
         pagination: {
           page: query.page,
           limit: query.limit,
