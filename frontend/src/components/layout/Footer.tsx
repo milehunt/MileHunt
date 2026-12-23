@@ -7,7 +7,6 @@ export function Footer() {
   const navigate = useNavigate();
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
   const user = useMileHuntStore((s) => s.user);
-  const setPlansModalOpen = useMileHuntStore((s) => s.setPlansModalOpen);
   const setPostJobModalOpen = useMileHuntStore((s) => s.setPostJobModalOpen);
   const showToast = useMileHuntStore((s) => s.showToast);
 
@@ -151,15 +150,6 @@ export function Footer() {
                   className="cursor-pointer transition hover:text-[#F25C19]"
                 >
                   Post a Job
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => setPlansModalOpen(true)}
-                  className="cursor-pointer transition hover:text-[#F25C19]"
-                >
-                  Pricing Plans
                 </button>
               </li>
             </ul>

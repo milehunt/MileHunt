@@ -11,9 +11,7 @@ import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { Navbar } from './components/layout/Navbar';
 import { NotificationsSheet } from './components/layout/NotificationsPopover';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
-import { ChatPaywallModal } from './components/modals/ChatPaywallModal';
 import { CommandPaletteModal } from './components/modals/CommandPaletteModal';
-import { PlansModal } from './components/modals/PlansModal';
 import { PostJobModal } from './components/modals/PostJobModal';
 import { StatsModal } from './components/modals/StatsModal';
 import { useMileHuntStore } from './store/useMileHuntStore';
@@ -109,8 +107,6 @@ function AppShell() {
 
   const closeJobDrawer = useMileHuntStore((s) => s.closeJobDrawer);
   const closeStatsModal = useMileHuntStore((s) => s.closeStatsModal);
-  const setPlansModalOpen = useMileHuntStore((s) => s.setPlansModalOpen);
-  const closeChatPaywall = useMileHuntStore((s) => s.closeChatPaywall);
   const setCompareModalOpen = useMileHuntStore((s) => s.setCompareModalOpen);
   const setCommandPaletteOpen = useMileHuntStore((s) => s.setCommandPaletteOpen);
   const setPostJobModalOpen = useMileHuntStore((s) => s.setPostJobModalOpen);
@@ -154,8 +150,6 @@ function AppShell() {
       if (e.key === 'Escape') {
         closeJobDrawer();
         closeStatsModal();
-        setPlansModalOpen(false);
-        closeChatPaywall();
         setCompareModalOpen(false);
         setCommandPaletteOpen(false);
         setPostJobModalOpen(false);
@@ -168,8 +162,6 @@ function AppShell() {
   }, [
     closeJobDrawer,
     closeStatsModal,
-    setPlansModalOpen,
-    closeChatPaywall,
     setCompareModalOpen,
     setCommandPaletteOpen,
     setPostJobModalOpen,
@@ -289,8 +281,6 @@ function AppShell() {
       <PostJobModal />
       <JobDrawer />
       <StatsModal />
-      <PlansModal />
-      <ChatPaywallModal />
       <ToastContainer />
     </div>
   );

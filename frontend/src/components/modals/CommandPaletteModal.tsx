@@ -7,7 +7,6 @@ import {
   Search,
   Send,
   ShieldCheck,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
@@ -28,7 +27,6 @@ function CommandPaletteContent() {
   const jobs = useMileHuntStore((s) => s.jobs);
   const user = useMileHuntStore((s) => s.user);
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
-  const setPlansModalOpen = useMileHuntStore((s) => s.setPlansModalOpen);
   const toggleOpenToWork = useMileHuntStore((s) => s.toggleOpenToWork);
   const openJobDrawer = useMileHuntStore((s) => s.openJobDrawer);
   const showToast = useMileHuntStore((s) => s.showToast);
@@ -97,11 +95,6 @@ function CommandPaletteContent() {
           },
         ]
       : []),
-    {
-      label: 'Open Plans & Pricing',
-      icon: Sparkles,
-      run: () => setPlansModalOpen(true),
-    },
   ].filter((a) => !q || a.label.toLowerCase().includes(q));
 
   const matchingJobs = jobs

@@ -5,7 +5,6 @@ import {
   Bookmark,
   Briefcase,
   ChevronRight,
-  CreditCard,
   Home,
   Info,
   LogOut,
@@ -70,7 +69,6 @@ export function MobileBottomNav() {
   const isNotificationsOpen = useMileHuntStore((s) => s.isNotificationsOpen);
   const toggleNotifications = useMileHuntStore((s) => s.toggleNotifications);
   const setNotificationsOpen = useMileHuntStore((s) => s.setNotificationsOpen);
-  const setPlansModalOpen = useMileHuntStore((s) => s.setPlansModalOpen);
   const logout = useMileHuntStore((s) => s.logout);
   const showToast = useMileHuntStore((s) => s.showToast);
   const liveStats = useMileHuntStore((s) => s.liveStats);
@@ -270,20 +268,6 @@ export function MobileBottomNav() {
                   <span className="flex items-center gap-3">
                     <Briefcase className="h-4 w-4 text-[#F25C19]" />
                     <span>Browse Jobs</span>
-                  </span>
-                  <ChevronRight className="h-4 w-4 text-slate-400" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    setPlansModalOpen(true);
-                  }}
-                  className="flex min-h-[44px] w-full cursor-pointer items-center justify-between rounded-2xl px-3.5 py-2.5 text-sm font-medium text-[#0E2239] transition hover:bg-[#F8FAFC] dark:text-slate-100 dark:hover:bg-[#1f2736]"
-                >
-                  <span className="flex items-center gap-3">
-                    <CreditCard className="h-4 w-4 text-[#F25C19]" />
-                    <span>Plans</span>
                   </span>
                   <ChevronRight className="h-4 w-4 text-slate-400" />
                 </button>

@@ -6,7 +6,6 @@ import {
   Check,
   Clock,
   Loader2,
-  Lock,
   MessageCircle,
   RefreshCw,
   Search,
@@ -18,7 +17,7 @@ import {
 } from 'lucide-react';
 import { MemberProfileModal } from '../components/modals/MemberProfileModal';
 import { api, ApiError, resolveApiUrl } from '../lib/api';
-import { canUseChat, useMileHuntStore } from '../store/useMileHuntStore';
+import { useMileHuntStore } from '../store/useMileHuntStore';
 import {
   getContactWarningMessage,
   stripContactInfo,
@@ -123,10 +122,6 @@ function PersonAvatar({ person, size = 'md' }: PersonAvatarProps) {
 export function MessagesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const user = useMileHuntStore((s) => s.user);
-  const selectedPlan = useMileHuntStore((s) => s.selectedPlan);
-  const currentPlan = useMileHuntStore((s) => s.currentPlan);
-  const openChatPaywall = useMileHuntStore((s) => s.openChatPaywall);
-  const canChat = canUseChat(user, selectedPlan, currentPlan);
   const showToast = useMileHuntStore((s) => s.showToast);
   const chatPeople = useMileHuntStore((s) => s.chatPeople);
   const chatLiveCount = useMileHuntStore((s) => s.chatLiveCount);
@@ -411,10 +406,6 @@ export function MessagesPage() {
 
   const handleSend = async (e?: React.FormEvent) => {
     e?.preventDefault();
-    if (!canChat) {
-      openChatPaywall();
-      return;
-    }
     if (!selectedPeerId || sending) return;
     const filtered = stripContactInfo(draft);
     if (filtered.changed) {
@@ -840,23 +831,6 @@ export function MessagesPage() {
                 </button>
               </div>
 
-              {/* Read-only banner for unpaid accounts */}
-              {!canChat && (
-                <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/15 dark:text-amber-300">
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <Lock className="h-3.5 w-3.5 shrink-0" />
-                    Read-only mode — Upgrade your plan to send messages.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={openChatPaywall}
-                    className="cursor-pointer rounded-full bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-500 px-3 py-1 text-[11px] font-bold text-slate-950 shadow-xs transition hover:brightness-105"
-                  >
-                    Subscribe Now
-                  </button>
-                </div>
-              )}
-
               {/* Messages List */}
               <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto overscroll-contain bg-[#F8FAFC]/60 px-4 py-4 dark:bg-[#0f141c]/60">
                 {convLoading ? (
@@ -1005,21 +979,6 @@ export function MessagesPage() {
                       </>
                     )}
                   </div>
-                ) : !canChat ? (
-                  <button
-                    type="button"
-                    onClick={openChatPaywall}
-                    aria-label="Subscribe to send a message"
-                    className="flex w-full cursor-pointer items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50/60 px-3.5 py-2.5 text-left transition hover:border-amber-400 dark:border-amber-500/30 dark:bg-[#0f141c]"
-                  >
-                    <Lock className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                    <span className="flex-1 truncate text-sm text-slate-500 dark:text-slate-400">
-                      Subscribe to send a message...
-                    </span>
-                    <span className="inline-flex h-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-r from-amber-400 via-yellow-500 to-amber-500 px-3 text-xs font-bold text-slate-950">
-                      Subscribe
-                    </span>
-                  </button>
                 ) : (
                   <>
                     {contactWarning && (

@@ -1,7 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
-import { FREE_RECRUITER_JOB_LIMIT, hasActivePaidPlan } from '../lib/plans.js';
 import { prisma } from '../lib/prisma.js';
 import {
   formatSalaryRange,
@@ -227,34 +226,10 @@ export function createJobsRouter() {
     async (req, res, next) => {
       try {
         const data = createJobSchema.parse(req.body);
-        const [recruiter, activeJobsCount, settings] = await Promise.all([
-          prisma.user.findUnique({
-            where: { id: req.user!.id },
-            select: { plan: true, planExpiresAt: true },
-          }),
-          prisma.job.count({
-            where: {
-              recruiterId: req.user!.id,
-              moderationStatus: { in: ['Live', 'Pending'] },
-            },
-          }),
-          prisma.platformSetting.findUnique({
-            where: { id: 1 },
-            select: { autoApproveJobs: true },
-          }),
-        ]);
-
-        const isPaidRecruiter =
-          recruiter?.plan === 'recruiter_pass' &&
-          hasActivePaidPlan(recruiter.plan, recruiter.planExpiresAt);
-
-        if (!isPaidRecruiter && activeJobsCount >= FREE_RECRUITER_JOB_LIMIT) {
-          throw new AppError(
-            403,
-            'PLAN_LIMIT_REACHED',
-            `Free plan allows up to ${FREE_RECRUITER_JOB_LIMIT} active job posts. Upgrade to Recruiter Pass for unlimited posts.`
-          );
-        }
+        const settings = await prisma.platformSetting.findUnique({
+          where: { id: 1 },
+          select: { autoApproveJobs: true },
+        });
 
         const autoApprove = settings?.autoApproveJobs ?? true;
 

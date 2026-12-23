@@ -73,86 +73,6 @@ const EMPTY_PROFILE: UserProfile = {
   },
 };
 
-export interface SelectedPlanState {
-  id: string;
-  name: string;
-  audience: 'employers' | 'seekers';
-  billingCycle: 'monthly' | 'annual';
-}
-
-function readStoredSelectedPlan(userId: string | null): SelectedPlanState | null {
-  if (!userId) return null;
-  try {
-    const raw = localStorage.getItem(`milehunt-selected-plan:${userId}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<SelectedPlanState>;
-    if (
-      typeof parsed.id === 'string' &&
-      typeof parsed.name === 'string' &&
-      (parsed.audience === 'employers' || parsed.audience === 'seekers') &&
-      (parsed.billingCycle === 'monthly' || parsed.billingCycle === 'annual')
-    ) {
-      return parsed as SelectedPlanState;
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredSelectedPlan(
-  userId: string | null,
-  plan: SelectedPlanState | null
-) {
-  if (!userId) return;
-  try {
-    if (!plan) {
-      localStorage.removeItem(`milehunt-selected-plan:${userId}`);
-    } else {
-      localStorage.setItem(
-        `milehunt-selected-plan:${userId}`,
-        JSON.stringify(plan)
-      );
-    }
-  } catch {
-    // Ignore storage quota errors
-  }
-}
-
-export const PAID_EMPLOYER_PLAN_IDS = new Set([
-  'employer-growth',
-  'employer-pro',
-  'employer-enterprise',
-]);
-
-export const PAID_SEEKER_PLAN_IDS = new Set([
-  'seeker-career-boost',
-  'seeker-premium-elite',
-  'seeker-placement-plus',
-]);
-
-export function canUseChat(
-  user: AuthUser | null,
-  selectedPlan: SelectedPlanState | null,
-  currentPlan?: PlanCode
-): boolean {
-  if (!user) return false;
-  if (user.role === 'admin') return true;
-  if (user.role === 'recruiter') {
-    return (
-      currentPlan === 'recruiter_pass' ||
-      Boolean(selectedPlan && PAID_EMPLOYER_PLAN_IDS.has(selectedPlan.id))
-    );
-  }
-  if (user.role === 'seeker') {
-    return (
-      currentPlan === 'seeker_pass' ||
-      Boolean(selectedPlan && PAID_SEEKER_PLAN_IDS.has(selectedPlan.id))
-    );
-  }
-  return false;
-}
-
 const DEFAULT_PLATFORM_SETTINGS: PlatformSettings = {
   autoApproveJobs: true,
   maintenanceMode: false,
@@ -274,8 +194,6 @@ interface MileHuntState {
   razorpayKeyId: string | null;
   currentPlan: PlanCode;
   currentPlanExpiresAt: string | null;
-  selectedPlan: SelectedPlanState | null;
-  selectSubscriptionPlan: (plan: SelectedPlanState) => void;
 
   liveStats: LivePlatformStats | null;
   liveStatsLoading: boolean;
@@ -290,8 +208,6 @@ interface MileHuntState {
 
   drawerJobId: number | null;
   statsModalKey: StatsModalKey | null;
-  plansModalOpen: boolean;
-  isChatPaywallOpen: boolean;
   compareModalOpen: boolean;
   commandPaletteOpen: boolean;
   postJobModalOpen: boolean;
@@ -416,9 +332,6 @@ interface MileHuntState {
   closeJobDrawer: () => void;
   openStatsModal: (key: StatsModalKey) => void;
   closeStatsModal: () => void;
-  setPlansModalOpen: (open: boolean) => void;
-  openChatPaywall: () => void;
-  closeChatPaywall: () => void;
   setCompareModalOpen: (open: boolean) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   setPostJobModalOpen: (open: boolean) => void;
@@ -431,7 +344,6 @@ interface MileHuntState {
 
   showToast: (message: string, type?: 'success' | 'error') => void;
   hideToast: () => void;
-  markPhoneVerified: (phoneNumber: string) => void;
 }
 
 function getErrorMessage(err: unknown, fallback: string): string {
@@ -480,12 +392,10 @@ const USER_SCOPED_RESET = {
   adminError: null,
   currentPlan: 'free' as PlanCode,
   currentPlanExpiresAt: null,
-  selectedPlan: null as SelectedPlanState | null,
   compareJobIds: [] as number[],
   compareModalOpen: false,
   drawerJobId: null,
   postJobModalOpen: false,
-  isChatPaywallOpen: false,
   isMobileMenuOpen: false,
   isNotificationsOpen: false,
   seenNotificationIds: [] as string[],
@@ -610,7 +520,6 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   razorpayKeyId: null,
   currentPlan: 'free',
   currentPlanExpiresAt: null,
-  selectedPlan: null,
 
   liveStats: null,
   liveStatsLoading: false,
@@ -625,8 +534,6 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
 
   drawerJobId: null,
   statsModalKey: null,
-  plansModalOpen: false,
-  isChatPaywallOpen: false,
   compareModalOpen: false,
   commandPaletteOpen: false,
   postJobModalOpen: false,
@@ -663,7 +570,6 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         authLoading: false,
         mode: user.role === 'recruiter' ? 'recruiter' : 'seeker',
         seenNotificationIds: readSeenNotifications(user.id),
-        selectedPlan: readStoredSelectedPlan(user.id),
       });
 
       const tasks: Promise<void>[] = [
@@ -701,7 +607,6 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       authLoading: false,
       mode: user.role === 'recruiter' ? 'recruiter' : 'seeker',
       seenNotificationIds: readSeenNotifications(user.id),
-      selectedPlan: readStoredSelectedPlan(user.id),
     });
 
     const tasks: Promise<void>[] = [
@@ -920,14 +825,6 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         oauthProvidersLoaded: true,
       });
     }
-  },
-
-  selectSubscriptionPlan: (plan) => {
-    const userId = get().user?.id ?? null;
-    writeStoredSelectedPlan(userId, plan);
-    set({ selectedPlan: plan });
-    const cycleLabel = plan.billingCycle === 'annual' ? 'Annual' : 'Monthly';
-    get().showToast(`${plan.name} (${cycleLabel}) selected!`);
   },
 
   fetchPlans: async () => {
@@ -1841,9 +1738,6 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   closeJobDrawer: () => set({ drawerJobId: null }),
   openStatsModal: (key) => set({ statsModalKey: key }),
   closeStatsModal: () => set({ statsModalKey: null }),
-  setPlansModalOpen: (plansModalOpen) => set({ plansModalOpen }),
-  openChatPaywall: () => set({ isChatPaywallOpen: true }),
-  closeChatPaywall: () => set({ isChatPaywallOpen: false }),
   setCompareModalOpen: (compareModalOpen) => set({ compareModalOpen }),
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
   setPostJobModalOpen: (postJobModalOpen) => set({ postJobModalOpen }),
@@ -1890,16 +1784,6 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   showToast: (message, type = 'success') =>
     set({ toast: { id: Date.now(), message, type } }),
   hideToast: () => set({ toast: null }),
-  markPhoneVerified: (phoneNumber) =>
-    set((s) => ({
-      user: s.user
-        ? {
-            ...s.user,
-            phone_number: phoneNumber,
-            is_phone_verified: true,
-          }
-        : null,
-    })),
 }));
 
 // Global 401 handler: clear expired/invalid sessions immediately
