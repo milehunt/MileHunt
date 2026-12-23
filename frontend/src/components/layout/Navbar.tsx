@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
@@ -37,6 +38,7 @@ function getRolePillClasses(role: UserRole) {
 }
 
 export function Navbar() {
+  const [showVerificationInfo, setShowVerificationInfo] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -65,6 +67,23 @@ export function Navbar() {
   const appsBadgePopKey = useMileHuntStore((s) => s.appsBadgePopKey);
   const setCommandPaletteOpen = useMileHuntStore((s) => s.setCommandPaletteOpen);
   const isVerified = Boolean(user?.verified);
+  const profile = useMileHuntStore((s) => s.profile);
+  const profileCompletion = useMemo(() => {
+    const checks = [
+      Boolean((profile.name || user?.name || '').trim()),
+      Boolean(profile.currentRole || profile.headline),
+      Boolean(profile.summary || profile.bio),
+      Boolean(profile.location),
+      Boolean(profile.phone),
+      profile.skills.length >= 3,
+      profile.experience.length >= 1,
+      profile.education.length >= 1,
+      Boolean(profile.preferredRole || profile.preferredLocations.length > 0),
+      Boolean(profile.resumes?.length || profile.resumeName),
+      Boolean(profile.links.linkedin || profile.links.github || profile.links.portfolio),
+    ];
+    return Math.round((checks.filter(Boolean).length / checks.length) * 100);
+  }, [profile, user?.name]);
 
   const isSeeker = !isAuthenticated || user?.role === 'seeker';
   const isRecruiter = isAuthenticated && user?.role === 'recruiter';
@@ -222,7 +241,7 @@ export function Navbar() {
               <button
                 type="button"
                 disabled={isVerified}
-                onClick={() => navigate('/profile')}
+                onClick={() => setShowVerificationInfo(true)}
                 className={`hidden shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-semibold shadow-sm transition md:inline-flex ${
                   isVerified
                     ? 'cursor-default bg-green-600 text-white'
@@ -244,7 +263,7 @@ export function Navbar() {
                 type="button"
                 disabled={isVerified}
                 onClick={() => {
-                  navigate('/profile');
+                  setShowVerificationInfo(true);
                   setMobileMenuOpen(false);
                 }}
                 aria-label={isVerified ? 'Profile verified' : 'Complete profile to verify'}
@@ -588,6 +607,79 @@ export function Navbar() {
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {showVerificationInfo && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-[#0E2239]/45 px-4 py-6 backdrop-blur-sm"
+          onClick={() => setShowVerificationInfo(false)}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="verification-info-title"
+            className="w-full max-w-md rounded-3xl border border-[#E2E8F0] bg-white p-6 shadow-2xl sm:p-7"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+                <h2 id="verification-info-title" className="text-xl font-bold text-[#0E2239]">
+                  Get your profile verified
+                </h2>
+                <p className="mt-2 text-sm leading-6 text-slate-600">
+                  Complete at least 95% of your profile and verification will happen automatically.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close verification details"
+                onClick={() => setShowVerificationInfo(false)}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-6 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+              <div className="flex items-center justify-between text-sm font-semibold text-[#0E2239]">
+                <span>Profile completion</span>
+                <span>{profileCompletion}%</span>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Profile completion"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={profileCompletion}
+                className="mt-3 h-2.5 overflow-hidden rounded-full bg-slate-200"
+              >
+                <div
+                  className="h-full rounded-full bg-[#F25C19] transition-all"
+                  style={{ width: `${profileCompletion}%` }}
+                />
+              </div>
+              <p className="mt-2 text-xs text-slate-500">
+                {profileCompletion >= 95
+                  ? 'You have reached the 95% requirement. Your verification will update automatically.'
+                  : `${95 - profileCompletion}% more to reach the verification requirement.`}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowVerificationInfo(false);
+                navigate('/profile');
+              }}
+              className="mt-5 inline-flex w-full items-center justify-center rounded-full bg-[#F25C19] px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#E84F12]"
+            >
+              Complete profile to reach 95%
+            </button>
+          </section>
         </div>
       )}
 
