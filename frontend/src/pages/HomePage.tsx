@@ -43,8 +43,7 @@ export function HomePage() {
             <span className="h-1 w-10 rounded-full bg-[#F25C19]" />
           </div>
           <p className="mx-auto mt-2.5 max-w-xl text-sm font-medium text-slate-600 sm:mt-3 sm:text-base">
-            Same Team. Bigger Vision. Direct access to verified hiring groups
-            &amp; curated tech roles across India.
+            Connect • Apply • Thrive
           </p>
         </div>
 
