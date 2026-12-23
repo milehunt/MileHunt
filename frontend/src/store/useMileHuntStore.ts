@@ -10,6 +10,7 @@ import type {
   Candidate,
   ChatPeopleResponse,
   ChatPerson,
+  ConnectionPostAlert,
   EmailLogItem,
   Job,
   JobModerationStatus,
@@ -281,6 +282,7 @@ interface MileHuntState {
   liveStatsError: string | null;
 
   chatPeople: ChatPerson[];
+  connectionAlerts: ConnectionPostAlert[];
   chatLiveCount: number | null;
   chatUnreadCount: number;
   chatPeopleLoading: boolean;
@@ -487,6 +489,7 @@ const USER_SCOPED_RESET = {
   isNotificationsOpen: false,
   seenNotificationIds: [] as string[],
   chatPeople: [] as ChatPerson[],
+  connectionAlerts: [] as ConnectionPostAlert[],
   chatLiveCount: null as number | null,
   chatUnreadCount: 0,
   chatPeopleLoading: false,
@@ -613,6 +616,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   liveStatsError: null,
 
   chatPeople: [],
+  connectionAlerts: [],
   chatLiveCount: null,
   chatUnreadCount: 0,
   chatPeopleLoading: false,
@@ -886,6 +890,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       const data = await api.get<ChatPeopleResponse>('/api/chat/people');
       set({
         chatPeople: data.people,
+        connectionAlerts: data.connectionAlerts ?? [],
         chatLiveCount: data.liveCount,
         chatUnreadCount: data.totalUnread,
         chatPeopleLoading: false,

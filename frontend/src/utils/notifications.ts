@@ -2,6 +2,8 @@ import type {
   AdminAuditLogItem,
   ApplicationItem,
   AuthUser,
+  ChatPerson,
+  ConnectionPostAlert,
   Job,
   PlatformSettings,
   ReportItem,
@@ -27,6 +29,8 @@ export interface NotificationSource {
   reports: ReportItem[];
   auditLogs: AdminAuditLogItem[];
   platformSettings: PlatformSettings;
+  chatPeople?: ChatPerson[];
+  connectionAlerts?: ConnectionPostAlert[];
 }
 
 export function buildNotifications(src: NotificationSource): NotificationItem[] {
@@ -60,6 +64,38 @@ export function buildNotifications(src: NotificationSource): NotificationItem[] 
 
   if (!src.isAuthenticated || !src.user) {
     return items;
+  }
+
+  // Incoming connection requests from other members
+  for (const person of (src.chatPeople ?? []).filter(
+    (p) => p.connectionStatus === 'pending_received'
+  )) {
+    const roleText =
+      person.role === 'recruiter'
+        ? 'Recruiter'
+        : person.role === 'admin'
+          ? 'Admin'
+          : 'Job Seeker';
+    items.push({
+      id: `conn-req:${person.connectionId ?? person.id}`,
+      title: `Connection request from ${person.name}`,
+      description: `${roleText}${person.city ? ` · ${person.city}` : ''} wants to connect with you. Accept to start chatting.`,
+      meta: 'Request',
+      tone: 'info',
+      path: '/messages',
+    });
+  }
+
+  // New posts (jobs) from connected people
+  for (const alert of (src.connectionAlerts ?? []).slice(0, 10)) {
+    items.push({
+      id: alert.id,
+      title: `${alert.authorName} posted: ${alert.title}`,
+      description: `${alert.company} · ${alert.location} (${alert.workMode})${alert.salary ? ` · ${alert.salary}` : ''}`,
+      meta: 'Connection Post',
+      tone: 'success',
+      path: '/jobs',
+    });
   }
 
   // Seeker real application status updates

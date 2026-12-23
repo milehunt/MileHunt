@@ -11,6 +11,8 @@ export function useNotificationsData() {
   const reports = useMileHuntStore((s) => s.reports);
   const auditLogs = useMileHuntStore((s) => s.auditLogs);
   const platformSettings = useMileHuntStore((s) => s.platformSettings);
+  const chatPeople = useMileHuntStore((s) => s.chatPeople);
+  const connectionAlerts = useMileHuntStore((s) => s.connectionAlerts);
   const seenNotificationIds = useMileHuntStore((s) => s.seenNotificationIds);
 
   const items = useMemo(
@@ -24,6 +26,8 @@ export function useNotificationsData() {
         reports,
         auditLogs,
         platformSettings,
+        chatPeople,
+        connectionAlerts,
       }),
     [
       isAuthenticated,
@@ -34,6 +38,8 @@ export function useNotificationsData() {
       reports,
       auditLogs,
       platformSettings,
+      chatPeople,
+      connectionAlerts,
     ]
   );
 

@@ -15,7 +15,6 @@ import {
   Calendar,
   Camera,
   CheckCircle2,
-  Crown,
   Download,
   ExternalLink,
   FileText,
@@ -32,9 +31,11 @@ import {
   Send,
   Trash2,
   UploadCloud,
+  Users,
   X,
 } from 'lucide-react';
 import { MatchRing } from '../components/common/MatchRing';
+import { MemberProfileModal } from '../components/modals/MemberProfileModal';
 import { ProfileEditModal } from '../components/profile/ProfileEditModal';
 import { resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
@@ -92,10 +93,14 @@ export function ProfilePage() {
   const uploadPhoto = useMileHuntStore((s) => s.uploadPhoto);
   const uploadResume = useMileHuntStore((s) => s.uploadResume);
   const removeResume = useMileHuntStore((s) => s.removeResume);
-  const setPlansModalOpen = useMileHuntStore((s) => s.setPlansModalOpen);
+  const chatPeople = useMileHuntStore((s) => s.chatPeople);
+  const fetchChatPeople = useMileHuntStore((s) => s.fetchChatPeople);
   const showToast = useMileHuntStore((s) => s.showToast);
 
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
+  const [profileModalMemberId, setProfileModalMemberId] = useState<string | null>(
+    null
+  );
   const [saving, setSaving] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadingResume, setUploadingResume] = useState(false);
@@ -153,7 +158,24 @@ export function ProfilePage() {
 
   useEffect(() => {
     void fetchProfile();
-  }, [fetchProfile]);
+    void fetchChatPeople({ silent: true });
+  }, [fetchProfile, fetchChatPeople]);
+
+  const myConnections = useMemo(
+    () =>
+      chatPeople.filter(
+        (p) => !p.isSelf && p.connectionStatus === 'accepted'
+      ),
+    [chatPeople]
+  );
+
+  const pendingIncomingRequests = useMemo(
+    () =>
+      chatPeople.filter(
+        (p) => !p.isSelf && p.connectionStatus === 'pending_received'
+      ),
+    [chatPeople]
+  );
 
   const displayName = profile.name || user?.name || 'Your Profile';
   const resolvedPhoto = profile.photoUrl ? resolveApiUrl(profile.photoUrl) : '';
@@ -669,30 +691,117 @@ export function ProfilePage() {
           <p className="mt-1.5 line-clamp-2 max-w-xl text-xs leading-relaxed text-slate-500 sm:text-sm dark:text-slate-400">
             {summaryLine}
           </p>
-        </div>
 
-        {/* Pro Upgrade Banner */}
-        <div className="mt-5 flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-gradient-to-r from-amber-50 via-amber-50/70 to-orange-50/60 px-4 py-3.5 sm:mt-6 sm:flex-row sm:items-center sm:justify-between sm:px-5 dark:border-amber-500/30 dark:from-amber-500/15 dark:via-amber-500/10 dark:to-orange-500/10">
-          <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-400/25 text-amber-600 dark:bg-amber-400/20 dark:text-amber-300">
-              <Crown className="h-5 w-5" />
-            </span>
-            <p className="text-sm font-semibold text-[#0E2239] dark:text-amber-100">
-              Power up with AI enhanced profile
-            </p>
-          </div>
           <button
             type="button"
-            onClick={() => setPlansModalOpen(true)}
-            className="font-nav inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-gradient-to-r from-amber-500 to-orange-500 px-5 text-xs font-bold text-white shadow-sm transition hover:from-amber-600 hover:to-orange-600 active:scale-[0.98]"
+            onClick={() => {
+              document
+                .getElementById('profile-connections-card')
+                ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }}
+            className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-bold text-[#0E2239] transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
           >
-            Become a Pro
+            <Users className="h-3.5 w-3.5 text-[#F25C19]" />
+            <span>
+              {myConnections.length}{' '}
+              {myConnections.length === 1 ? 'connection' : 'connections'}
+            </span>
+            {pendingIncomingRequests.length > 0 && (
+              <span className="ml-0.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#F25C19] px-1 text-[10px] font-bold text-white">
+                {pendingIncomingRequests.length}
+              </span>
+            )}
           </button>
         </div>
       </section>
 
       {/* Main Cards Grid: Exact mobile sequence (Performance → Preferences → Basic details), balanced PC layout */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-12 md:gap-5">
+        {/* Connections Card */}
+        <section
+          id="profile-connections-card"
+          className={`${CARD_CLASS} order-1 md:col-span-12`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-[#F25C19]" />
+              <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
+                Your connections
+              </h2>
+              <span className="rounded-full bg-[#DCE8F2]/70 px-2 py-0.5 text-[11px] font-bold text-[#0E2239] dark:bg-slate-800 dark:text-slate-200">
+                {myConnections.length}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/messages')}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
+            >
+              <MessageCircle className="h-3.5 w-3.5 text-[#F25C19]" />
+              <span>
+                {pendingIncomingRequests.length > 0
+                  ? `${pendingIncomingRequests.length} ${pendingIncomingRequests.length === 1 ? 'request' : 'requests'}`
+                  : 'Find people'}
+              </span>
+            </button>
+          </div>
+
+          {myConnections.length === 0 ? (
+            <p className="mt-3 text-xs leading-relaxed text-slate-500 sm:text-sm dark:text-slate-400">
+              You have no connections yet. Send a connection request in{' '}
+              <button
+                type="button"
+                onClick={() => navigate('/messages')}
+                className="cursor-pointer font-semibold text-[#F25C19] hover:underline"
+              >
+                Chat
+              </button>{' '}
+              to message members and get notified when they post.
+            </p>
+          ) : (
+            <ul className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {myConnections.map((person) => {
+                const avatarUrl = person.photoUrl
+                  ? resolveApiUrl(person.photoUrl)
+                  : '';
+                return (
+                  <li key={person.id}>
+                    <button
+                      type="button"
+                      onClick={() => setProfileModalMemberId(person.id)}
+                      className="flex w-full cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 p-3 text-left transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c]"
+                    >
+                      {avatarUrl ? (
+                        <img
+                          src={avatarUrl}
+                          alt={person.name}
+                          className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-slate-200 dark:ring-[#262e3d]"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#0E2239] font-display text-xs font-extrabold text-white dark:bg-[#F25C19]">
+                          {getInitials(person.name)}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm font-bold text-[#0E2239] dark:text-slate-100">
+                          {person.name}
+                        </p>
+                        <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                          {person.role === 'recruiter'
+                            ? 'Recruiter'
+                            : person.role === 'admin'
+                              ? 'Admin'
+                              : 'Seeker'}
+                          {person.city ? ` · ${person.city}` : ''}
+                        </p>
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
         {/* B. Card 1 — Here's how your profile is performing */}
         <section className={`${CARD_CLASS} order-1 md:col-span-5`}>
           <h2 className="font-display text-base font-extrabold text-[#0E2239] sm:text-lg dark:text-white">
@@ -1918,6 +2027,18 @@ export function ProfilePage() {
           </div>
         </div>
       </ProfileEditModal>
+
+      <MemberProfileModal
+        memberId={profileModalMemberId}
+        onClose={() => setProfileModalMemberId(null)}
+        onSelectMember={(id) => setProfileModalMemberId(id)}
+        onStartChat={(id) => {
+          navigate(`/messages?peer=${encodeURIComponent(id)}`);
+        }}
+        onConnectionChanged={() => {
+          void fetchChatPeople({ silent: true });
+        }}
+      />
     </main>
   );
 }

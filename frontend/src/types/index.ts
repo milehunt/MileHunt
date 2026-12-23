@@ -377,11 +377,27 @@ export interface ChatMessage {
   createdAt: string;
 }
 
+export interface ConnectionPostAlert {
+  id: string;
+  jobId: number;
+  authorId: string;
+  authorName: string;
+  authorRole: UserRole;
+  title: string;
+  company: string;
+  location: string;
+  workMode: WorkMode;
+  salary: string;
+  postedAgo: string;
+  createdAt: string;
+}
+
 export interface ChatPeopleResponse {
   liveCount: number;
   totalUnread: number;
   pendingIncomingCount?: number;
   people: ChatPerson[];
+  connectionAlerts?: ConnectionPostAlert[];
 }
 
 export interface ChatConversationResponse {

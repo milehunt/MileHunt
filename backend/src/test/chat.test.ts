@@ -36,9 +36,23 @@ interface MockConnection {
   updatedAt: Date;
 }
 
+interface MockJob {
+  id: number;
+  title: string;
+  company: string;
+  location: string;
+  workMode: 'Remote' | 'Hybrid' | 'OnSite';
+  salary: string;
+  postedAgo: string;
+  moderationStatus: 'Pending' | 'Live' | 'Paused' | 'Rejected';
+  recruiterId: string | null;
+  createdAt: Date;
+}
+
 const mockUsers = new Map<string, MockUser>();
 let mockMessages: MockMessage[] = [];
 let mockConnections: MockConnection[] = [];
+let mockJobs: MockJob[] = [];
 let msgCounter = 1;
 let connCounter = 1;
 
@@ -218,6 +232,26 @@ vi.mock('../lib/prisma.js', () => ({
         return { id: where.id };
       }),
     },
+    job: {
+      findMany: vi.fn(async ({ where }: {
+        where?: {
+          recruiterId?: { in: string[] };
+          moderationStatus?: string;
+        };
+      }) => {
+        return mockJobs.filter((j) => {
+          if (where?.moderationStatus && j.moderationStatus !== where.moderationStatus) {
+            return false;
+          }
+          if (where?.recruiterId?.in) {
+            if (!j.recruiterId || !where.recruiterId.in.includes(j.recruiterId)) {
+              return false;
+            }
+          }
+          return true;
+        });
+      }),
+    },
   },
 }));
 
@@ -243,6 +277,7 @@ describe('Direct Chat API (/api/chat)', () => {
     mockUsers.clear();
     mockMessages = [];
     mockConnections = [];
+    mockJobs = [];
     msgCounter = 1;
     connCounter = 1;
 
@@ -634,5 +669,40 @@ describe('Direct Chat API (/api/chat)', () => {
     expect(serialized).not.toContain('vikram@example.com');
     expect(serialized).not.toContain('arth@example.com');
     expect(serialized).not.toContain('passwordHash');
+  });
+
+  it('returns connectionAlerts only for Live jobs posted by accepted connections', async () => {
+    const app = createApp();
+    const seeker = mockUsers.get('u-seeker')!;
+    mockJobs.push({
+      id: 101,
+      title: 'Frontend Engineer',
+      company: 'Acme Corp',
+      location: 'Bengaluru',
+      workMode: 'OnSite',
+      salary: '₹12L – ₹18L',
+      postedAgo: 'Just now',
+      moderationStatus: 'Live',
+      recruiterId: 'u-recruiter',
+      createdAt: new Date('2026-12-23T04:00:00Z'),
+    });
+
+    // Not connected yet -> no alert
+    const before = await request(app)
+      .get('/api/chat/people')
+      .set('Cookie', authCookie(seeker));
+    expect(before.status).toBe(200);
+    expect(before.body.connectionAlerts).toHaveLength(0);
+
+    // Connected -> sees the job post notification
+    seedConnection('u-seeker', 'u-recruiter', 'accepted');
+    const after = await request(app)
+      .get('/api/chat/people')
+      .set('Cookie', authCookie(seeker));
+    expect(after.status).toBe(200);
+    expect(after.body.connectionAlerts).toHaveLength(1);
+    expect(after.body.connectionAlerts[0].title).toBe('Frontend Engineer');
+    expect(after.body.connectionAlerts[0].authorName).toBe('Vikram Mehta');
+    expect(after.body.connectionAlerts[0].workMode).toBe('On-site');
   });
 });

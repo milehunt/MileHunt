@@ -344,16 +344,63 @@ export function createChatRouter() {
 
       let totalUnread = 0;
       let pendingIncomingCount = 0;
+      const acceptedPeerIds: string[] = [];
       for (const p of people) {
         totalUnread += p.unreadCount;
         if (p.connectionStatus === 'pending_received') pendingIncomingCount += 1;
+        if (p.connectionStatus === 'accepted') acceptedPeerIds.push(p.id);
       }
+
+      const connectionAlertsRaw =
+        acceptedPeerIds.length > 0
+          ? await prisma.job.findMany({
+              where: {
+                recruiterId: { in: acceptedPeerIds },
+                moderationStatus: 'Live',
+              },
+              orderBy: { createdAt: 'desc' },
+              take: 15,
+              select: {
+                id: true,
+                title: true,
+                company: true,
+                location: true,
+                workMode: true,
+                salary: true,
+                postedAgo: true,
+                recruiterId: true,
+                createdAt: true,
+              },
+            })
+          : [];
+
+      const peopleById = new Map(people.map((p) => [p.id, p]));
+      const connectionAlerts = connectionAlertsRaw
+        .filter((j) => Boolean(j.recruiterId && peopleById.has(j.recruiterId)))
+        .map((j) => {
+          const author = peopleById.get(j.recruiterId!)!;
+          return {
+            id: `conn-job:${j.id}`,
+            jobId: j.id,
+            authorId: author.id,
+            authorName: author.name,
+            authorRole: author.role,
+            title: j.title,
+            company: j.company,
+            location: j.location,
+            workMode: j.workMode === 'OnSite' ? 'On-site' : j.workMode,
+            salary: j.salary,
+            postedAgo: j.postedAgo,
+            createdAt: j.createdAt.toISOString(),
+          };
+        });
 
       res.json({
         liveCount: liveUsers.length,
         totalUnread,
         pendingIncomingCount,
         people,
+        connectionAlerts,
       });
     } catch (err) {
       next(err);
