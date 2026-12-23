@@ -85,6 +85,7 @@ export function MemberProfileModal({
   }>({ memberId: null, profile: null, error: null });
   const [busy, setBusy] = useState(false);
   const [failedPhotoUrl, setFailedPhotoUrl] = useState<string | null>(null);
+  const [showFullProfile, setShowFullProfile] = useState(false);
 
   const profile = fetchState.memberId === memberId ? fetchState.profile : null;
   const error = fetchState.memberId === memberId ? fetchState.error : null;
@@ -92,6 +93,7 @@ export function MemberProfileModal({
 
   useEffect(() => {
     if (!memberId) return;
+    setShowFullProfile(false);
     let active = true;
 
     api
@@ -429,24 +431,36 @@ export function MemberProfileModal({
                         </button>
                       </>
                     ) : (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => void handleSendRequest()}
-                        className="btn-orange font-nav inline-flex cursor-pointer items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold shadow-xs disabled:opacity-60"
-                      >
-                        {busy ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <UserPlus className="h-3.5 w-3.5" />
-                        )}
-                        Send Connection Request
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleSendRequest()}
+                          className="btn-orange font-nav inline-flex cursor-pointer items-center gap-1.5 rounded-full px-5 py-2 text-xs font-bold shadow-xs disabled:opacity-60"
+                        >
+                          {busy ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <UserPlus className="h-3.5 w-3.5" />
+                          )}
+                          Send Connection Request
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowFullProfile((shown) => !shown)}
+                          aria-expanded={showFullProfile}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] hover:text-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200"
+                        >
+                          {showFullProfile ? 'Hide Profile' : 'View Profile'}
+                        </button>
+                      </>
                     )}
                   </div>
                 )}
               </div>
 
+              {showFullProfile && (
+                <div className="space-y-5 border-t border-[#E2E8F0] pt-5 dark:border-[#262e3d]">
               {/* About */}
               {(profile.summary || profile.bio) && (
                 <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 dark:border-[#262e3d] dark:bg-[#0f141c]">
@@ -485,7 +499,7 @@ export function MemberProfileModal({
                     Experience
                   </h4>
                   <ul className="mt-2 space-y-2">
-                    {profile.experience.slice(0, 4).map((exp, idx) => (
+                    {profile.experience.map((exp, idx) => (
                       <li
                         key={exp.id ?? idx}
                         className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 dark:border-[#262e3d] dark:bg-[#0f141c]"
@@ -496,6 +510,11 @@ export function MemberProfileModal({
                         <p className="text-xs text-slate-500 dark:text-slate-400">
                           {[exp.company, exp.duration].filter(Boolean).join(' · ')}
                         </p>
+                        {exp.summary && (
+                          <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                            {exp.summary}
+                          </p>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -510,7 +529,7 @@ export function MemberProfileModal({
                     Education
                   </h4>
                   <ul className="mt-2 space-y-2">
-                    {profile.education.slice(0, 3).map((edu, idx) => (
+                    {profile.education.map((edu, idx) => (
                       <li
                         key={edu.id ?? idx}
                         className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3 dark:border-[#262e3d] dark:bg-[#0f141c]"
@@ -560,6 +579,8 @@ export function MemberProfileModal({
                       Portfolio <ExternalLink className="h-3 w-3" />
                     </a>
                   )}
+                </div>
+              )}
                 </div>
               )}
 
