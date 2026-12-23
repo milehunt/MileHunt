@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
+  Bug,
   LogOut,
   Menu,
   MessageCircle,
@@ -34,7 +35,11 @@ function getRolePillClasses(role: UserRole) {
   return 'bg-[#0E2239] text-white';
 }
 
-export function Navbar() {
+interface NavbarProps {
+  onReportBug?: () => void;
+}
+
+export function Navbar({ onReportBug }: NavbarProps) {
   const [showVerificationInfo, setShowVerificationInfo] = useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const location = useLocation();
@@ -466,6 +471,17 @@ export function Navbar() {
                           }`}
                         />
                       </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        onReportBug?.();
+                      }}
+                      className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-[#0E2239] transition hover:bg-[#F8FAFC] dark:text-slate-100 dark:hover:bg-[#1f2736]"
+                    >
+                      <Bug className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                      <span>Report a bug</span>
                     </button>
                     <button
                       type="button"

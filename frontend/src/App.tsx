@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { ConfettiCanvas } from './components/common/ConfettiCanvas';
@@ -11,9 +11,11 @@ import { Footer } from './components/layout/Footer';
 import { MobileBottomNav } from './components/layout/MobileBottomNav';
 import { Navbar } from './components/layout/Navbar';
 import { NotificationsSheet } from './components/layout/NotificationsPopover';
+import { ReportBugFab } from './components/layout/ReportBugFab';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
 import { CommandPaletteModal } from './components/modals/CommandPaletteModal';
 import { PostJobModal } from './components/modals/PostJobModal';
+import { ReportBugModal } from './components/modals/ReportBugModal';
 import { StatsModal } from './components/modals/StatsModal';
 import { useMileHuntStore } from './store/useMileHuntStore';
 
@@ -117,6 +119,10 @@ function AppShell() {
   const isAuthPage = AUTH_ROUTES.includes(pathname);
   const isMessagesPage = pathname === '/messages';
   const isInterviewPage = pathname.startsWith('/interview/');
+  const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/');
+  const [reportBugOpen, setReportBugOpen] = useState(false);
+  const openReportBug = useCallback(() => setReportBugOpen(true), []);
+  const closeReportBug = useCallback(() => setReportBugOpen(false), []);
 
   const closeJobDrawer = useMileHuntStore((s) => s.closeJobDrawer);
   const closeStatsModal = useMileHuntStore((s) => s.closeStatsModal);
@@ -223,7 +229,9 @@ function AppShell() {
             : 'Scheduled maintenance is underway — some actions may be temporarily unavailable.'}
         </div>
       )}
-      {!isAuthPage && !isInterviewPage && <Navbar />}
+      {!isAuthPage && !isInterviewPage && (
+        <Navbar onReportBug={openReportBug} />
+      )}
 
       <Suspense fallback={<RouteLoadingFallback />}>
         <Routes>
@@ -323,6 +331,10 @@ function AppShell() {
       )}
       {!isAuthPage && !isInterviewPage && <NotificationsSheet />}
       {!isAuthPage && !isInterviewPage && <MobileBottomNav />}
+      {!isAdminRoute && (
+        <ReportBugFab isOpen={reportBugOpen} onOpen={openReportBug} />
+      )}
+      {reportBugOpen && <ReportBugModal onClose={closeReportBug} />}
       {(pathname === '/jobs' || pathname === '/saved') && <CompareDock />}
       <CompareModal />
       <CommandPaletteModal />
