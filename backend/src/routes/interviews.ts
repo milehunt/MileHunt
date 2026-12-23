@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
+import { sendEmail } from '../lib/email.js';
+import { getEnv } from '../lib/env.js';
 import { requireAuth } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 
@@ -88,6 +90,30 @@ export function createInterviewsRouter() {
         data: { applicationId, senderId: req.user!.id, kind: event.kind, payload: event.payload },
         select: { id: true, senderId: true, kind: true, payload: true, createdAt: true },
       });
+
+      const recruiterId = application.job.recruiterId;
+      if (recruiterId && req.user!.role === 'seeker' && (event.kind === 'chat' || (event.kind === 'fullscreen' && event.payload === 'false'))) {
+        const recruiter = await prisma.user.findUnique({
+          where: { id: recruiterId },
+          select: { email: true, name: true },
+        });
+        if (recruiter?.email) {
+          const meetingUrl = `${getEnv().FRONTEND_ORIGIN}/interview/${encodeURIComponent(applicationId)}`;
+          const isFullscreenWarning = event.kind === 'fullscreen';
+          const subject = isFullscreenWarning
+            ? `Fullscreen warning: ${application.user.name} left the interview fullscreen`
+            : `New interview message from ${application.user.name}`;
+          const text = isFullscreenWarning
+            ? `Hi ${recruiter.name},\n\n${application.user.name} exited fullscreen during the ${application.job.title} interview.\n\nOpen the interview room: ${meetingUrl}`
+            : `Hi ${recruiter.name},\n\n${application.user.name} sent a message in the ${application.job.title} interview:\n\n${event.payload}\n\nOpen the interview room: ${meetingUrl}`;
+          void sendEmail({
+            to: recruiter.email,
+            subject,
+            text,
+            template: isFullscreenWarning ? 'interview_fullscreen_warning' : 'interview_candidate_message',
+          }).catch((error) => console.error('Failed to notify recruiter about interview activity:', error));
+        }
+      }
       res.status(201).json({ event: created });
     } catch (error) { next(error); }
   });
