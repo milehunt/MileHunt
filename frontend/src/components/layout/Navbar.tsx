@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -10,6 +10,7 @@ import {
   Search,
   ShieldCheck,
   Sun,
+  User,
   X,
 } from 'lucide-react';
 import { Logo } from '../common/Logo';
@@ -35,8 +36,10 @@ function getRolePillClasses(role: UserRole) {
 
 export function Navbar() {
   const [showVerificationInfo, setShowVerificationInfo] = useState(false);
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
+  const profileMenuRef = useRef<HTMLDivElement>(null);
 
   const user = useMileHuntStore((s) => s.user);
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
@@ -115,10 +118,34 @@ export function Navbar() {
 
   const handleLogout = async () => {
     const wasProtected = PROTECTED_PATHS.includes(location.pathname);
+    setProfileMenuOpen(false);
     await logout();
     setMobileMenuOpen(false);
     navigate(wasProtected ? '/login' : '/');
   };
+
+  useEffect(() => {
+    if (!profileMenuOpen) return;
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (
+        event.target instanceof Node &&
+        !profileMenuRef.current?.contains(event.target)
+      ) {
+        setProfileMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setProfileMenuOpen(false);
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [profileMenuOpen]);
 
   const navLinkClass = (path: string) =>
     `font-nav cursor-pointer text-[15px] transition hover:text-[#F25C19] ${
@@ -295,22 +322,6 @@ export function Navbar() {
             </kbd>
           </button>
 
-          {/* Dark / Light Mode Toggle (PC/tablet — phone uses the Menu sheet) */}
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            aria-pressed={isDark}
-            title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-            className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-white md:flex dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-amber-400 dark:hover:border-amber-400/50"
-          >
-            {isDark ? (
-              <Sun className="h-4 w-4 text-amber-400" />
-            ) : (
-              <Moon className="h-4 w-4" />
-            )}
-          </button>
-
           {/* Chat Button with Live Count Badge (PC/tablet — phone uses the bottom bar Chat tab) */}
           <button
             type="button"
@@ -381,41 +392,89 @@ export function Navbar() {
                 {getRoleLabel(user.role)}
               </span>
 
-              <button
-                type="button"
-                onClick={() => navigate('/profile')}
-                title="Edit your profile"
-                className="flex cursor-pointer items-center gap-2 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] py-1 pr-2.5 pl-1 transition hover:border-[#F25C19]"
-              >
-                <UserAvatar
-                  user={{ id: user.id, name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
-                  size="sm"
-                  className="ring-1 ring-slate-200"
-                  alt={user.name}
-                />
-                <div className="hidden text-left md:block">
-                  <p className="max-w-[110px] truncate text-xs font-bold text-[#0E2239]">
-                    {user.name}
-                  </p>
-                </div>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-bold xl:hidden ${getRolePillClasses(
-                    user.role
-                  )}`}
+              <div className="relative" ref={profileMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setProfileMenuOpen((open) => !open)}
+                  aria-label={profileMenuOpen ? 'Close profile menu' : 'Open profile menu'}
+                  aria-expanded={profileMenuOpen}
+                  aria-controls="profile-menu"
+                  title="Profile options"
+                  className="flex cursor-pointer items-center gap-2 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] py-1 pr-2.5 pl-1 transition hover:border-[#F25C19]"
                 >
-                  {getRoleLabel(user.role)}
-                </span>
-              </button>
+                  <UserAvatar
+                    user={{ id: user.id, name: user.name, avatarUrl: user.avatarUrl || profile.avatarUrl || profile.photoUrl }}
+                    size="sm"
+                    className="ring-1 ring-slate-200"
+                    alt={user.name}
+                  />
+                  <div className="hidden text-left md:block">
+                    <p className="max-w-[110px] truncate text-xs font-bold text-[#0E2239]">
+                      {user.name}
+                    </p>
+                  </div>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold xl:hidden ${getRolePillClasses(
+                      user.role
+                    )}`}
+                  >
+                    {getRoleLabel(user.role)}
+                  </span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => void handleLogout()}
-                title="Log out"
-                className="font-nav inline-flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span className="hidden md:inline">Log out</span>
-              </button>
+                {profileMenuOpen && (
+                  <div
+                    id="profile-menu"
+                    role="group"
+                    aria-label="Profile options"
+                    className="absolute right-0 top-full z-[60] mt-2 w-56 rounded-2xl border border-[#E2E8F0] bg-white p-2 shadow-xl dark:border-[#262e3d] dark:bg-[#161b26]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileMenuOpen(false);
+                        navigate('/profile');
+                      }}
+                      className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-[#0E2239] transition hover:bg-[#F8FAFC] dark:text-slate-100 dark:hover:bg-[#1f2736]"
+                    >
+                      <User className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                      <span>View profile</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={toggleTheme}
+                      aria-pressed={isDark}
+                      className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-[#0E2239] transition hover:bg-[#F8FAFC] dark:text-slate-100 dark:hover:bg-[#1f2736]"
+                    >
+                      {isDark ? (
+                        <Sun className="h-4 w-4 text-amber-400" />
+                      ) : (
+                        <Moon className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                      )}
+                      <span>Dark mode</span>
+                      <span
+                        className={`ml-auto inline-flex h-5 w-9 items-center rounded-full p-0.5 transition-colors ${
+                          isDark ? 'bg-[#F25C19]' : 'bg-slate-200 dark:bg-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`h-4 w-4 rounded-full bg-white shadow transition-transform ${
+                            isDark ? 'translate-x-4' : ''
+                          }`}
+                        />
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleLogout()}
+                      className="flex min-h-11 w-full cursor-pointer items-center gap-3 rounded-xl px-3 text-left text-sm font-medium text-rose-700 transition hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-500/10"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      <span>Log out</span>
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           ) : (
             <div className="hidden items-center gap-2 md:flex">
