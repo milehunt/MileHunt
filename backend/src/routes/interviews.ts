@@ -148,5 +148,20 @@ export function createInterviewsRouter() {
     } catch (error) { next(error); }
   });
 
+  router.post('/:applicationId/session/end', async (req, res, next) => {
+    try {
+      const { applicationId } = paramsSchema.parse(req.params);
+      const application = await getParticipantApplication(applicationId, req.user!.id, req.user!.role);
+      if (req.user!.role !== 'recruiter' || application.job.recruiterId !== req.user!.id) {
+        throw new AppError(403, 'FORBIDDEN', 'Only the job recruiter can end the interview');
+      }
+      const { sessionId } = z.object({ sessionId: z.string().trim().min(1).max(120) }).parse(req.body);
+      if (application.interviewSessionId === sessionId) {
+        await prisma.application.update({ where: { id: applicationId }, data: { interviewSessionId: null } });
+      }
+      res.json({ ended: true });
+    } catch (error) { next(error); }
+  });
+
   return router;
 }

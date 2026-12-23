@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, CalendarClock, Camera, CameraOff, Loader2, MessageCircle, Mic, MicOff, MonitorUp, PhoneOff, Send, Video } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Camera, CameraOff, Loader2, MessageCircle, Mic, MicOff, MonitorUp, MoreVertical, PhoneOff, Send, Users, Video } from 'lucide-react';
 import { api } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 
@@ -24,6 +24,7 @@ export function InterviewRoomPage() {
   const { applicationId = '' } = useParams();
   const navigate = useNavigate();
   const user = useMileHuntStore((s) => s.user);
+  const showToast = useMileHuntStore((s) => s.showToast);
   const [room, setRoom] = useState<InterviewRoom | null>(null);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
@@ -35,6 +36,8 @@ export function InterviewRoomPage() {
   const [entered, setEntered] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [activePanel, setActivePanel] = useState<'chat' | 'participants'>('chat');
+  const [menuOpen, setMenuOpen] = useState(false);
   const [messages, setMessages] = useState<InterviewEvent[]>([]);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -77,6 +80,16 @@ export function InterviewRoomPage() {
     await api.post(`/api/interviews/${encodeURIComponent(applicationId)}/events`, { sessionId, kind, payload });
   }, [applicationId, sessionId]);
 
+  const endLocally = useCallback(() => {
+    localStream?.getTracks().forEach((track) => track.stop());
+    displayStreamRef.current?.getTracks().forEach((track) => track.stop());
+    displayStreamRef.current = null;
+    peerRef.current?.close();
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    showToast('The recruiter ended this interview.', 'error');
+    navigate('/applications', { replace: true });
+  }, [localStream, navigate, showToast]);
+
   useEffect(() => {
     if (!entered || !room || sessionId) return;
     let active = true;
@@ -100,6 +113,26 @@ export function InterviewRoomPage() {
     const timer = room.isRecruiter ? null : window.setInterval(() => { void syncSession(); }, 1500);
     return () => { active = false; if (timer !== null) window.clearInterval(timer); };
   }, [applicationId, entered, room, sessionId]);
+
+  useEffect(() => {
+    if (!entered || !room || room.isRecruiter || !sessionId) return;
+    let active = true;
+    let pending = false;
+    const checkSession = async () => {
+      if (!active || pending) return;
+      pending = true;
+      try {
+        const data = await api.get<{ sessionId: string | null }>(`/api/interviews/${encodeURIComponent(applicationId)}/session`);
+        if (active && data.sessionId !== sessionId) {
+          active = false;
+          endLocally();
+        }
+      } catch { /* The event poll handles transient connectivity loss. */ }
+      finally { pending = false; }
+    };
+    const timer = window.setInterval(() => { void checkSession(); }, 1200);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [applicationId, endLocally, entered, room, sessionId]);
 
   useEffect(() => {
     if (!room || !localStream || !user || !sessionId) return;
@@ -232,7 +265,12 @@ export function InterviewRoomPage() {
     setMessage('');
     try { await postEvent('chat', text); } catch { setMessage(text); }
   };
-  const leave = () => {
+  const leave = async () => {
+    if (room?.isRecruiter && sessionId) {
+      try {
+        await api.post(`/api/interviews/${encodeURIComponent(applicationId)}/session/end`, { sessionId });
+      } catch { /* Leave the local call even if the server cannot be reached. */ }
+    }
     localStream?.getTracks().forEach((track) => track.stop());
     displayStreamRef.current?.getTracks().forEach((track) => track.stop());
     peerRef.current?.close();
@@ -257,9 +295,9 @@ export function InterviewRoomPage() {
         <button type="button" onClick={() => void enterInterview()} className="mt-5 inline-flex items-center justify-center gap-2 rounded-xl bg-[#F97316] px-6 py-3 text-sm font-bold text-white hover:bg-orange-600"><Video className="h-4 w-4" />Join in fullscreen</button>
       </div>
     </div> : <>
-    <header className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3">
-      <div className="flex items-center gap-3"><button aria-label="Leave interview" onClick={leave} className="rounded-full p-2 text-slate-500 hover:bg-slate-100"><ArrowLeft className="h-5 w-5" /></button><div><h1 className="font-display text-base font-extrabold text-[#0F172A]">{room.jobTitle} interview</h1><p className="text-xs text-slate-500">with {room.peer.name} · {new Date(room.scheduledAt).toLocaleString()}</p></div></div>
-      <div className="flex flex-wrap items-center gap-2">{!isFullscreen && <button type="button" onClick={() => void roomElementRef.current?.requestFullscreen().catch(() => setError('Please allow fullscreen to continue.'))} className="rounded-full border border-orange-200 bg-white px-3 py-1.5 text-xs font-bold text-orange-700">Return to fullscreen</button>}{room.isRecruiter && <button type="button" onClick={() => { const allowed = !shareAllowed; setShareAllowed(allowed); void postEvent('share_permission', allowed ? 'allow' : 'revoke').catch(() => setShareAllowed(!allowed)); }} className={`rounded-full px-3 py-1.5 text-xs font-bold ${shareAllowed ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>{shareAllowed ? 'Candidate screen share allowed' : 'Allow candidate to share screen'}</button>}<span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700"><CalendarClock className="h-3.5 w-3.5" />MileHunt interview room</span></div>
+    <header className="relative mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white px-4 py-3">
+      <div className="flex items-center gap-3"><button aria-label="Leave interview" onClick={() => void leave()} className="rounded-full p-2 text-slate-500 hover:bg-slate-100"><ArrowLeft className="h-5 w-5" /></button><div><h1 className="font-display text-base font-extrabold text-[#0F172A]">{room.jobTitle} interview</h1><p className="text-xs text-slate-500">with {room.peer.name} · {new Date(room.scheduledAt).toLocaleString()}</p></div></div>
+      <div className="flex flex-wrap items-center gap-2">{!isFullscreen && <button type="button" onClick={() => void roomElementRef.current?.requestFullscreen().catch(() => setError('Please allow fullscreen to continue.'))} className="rounded-full border border-orange-200 bg-white px-3 py-1.5 text-xs font-bold text-orange-700">Return to fullscreen</button>}{room.isRecruiter && <button type="button" onClick={() => { const allowed = !shareAllowed; setShareAllowed(allowed); void postEvent('share_permission', allowed ? 'allow' : 'revoke').catch(() => setShareAllowed(!allowed)); }} className={`rounded-full px-3 py-1.5 text-xs font-bold ${shareAllowed ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-700'}`}>{shareAllowed ? 'Candidate screen share allowed' : 'Allow candidate to share screen'}</button>}<span className="inline-flex items-center gap-1.5 rounded-full bg-orange-50 px-3 py-1.5 text-xs font-semibold text-orange-700"><CalendarClock className="h-3.5 w-3.5" />MileHunt interview room</span><button type="button" aria-label="Open meeting menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)} className="rounded-full border border-[#E2E8F0] p-2 text-slate-600 hover:bg-slate-50"><MoreVertical className="h-4 w-4" /></button>{menuOpen && <div className="absolute right-3 top-full z-20 mt-2 w-48 rounded-xl border border-[#E2E8F0] bg-white p-1.5 shadow-xl"><button type="button" onClick={() => { setActivePanel('chat'); setMenuOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[#0F172A] hover:bg-slate-50"><MessageCircle className="h-4 w-4 text-[#F97316]" />Chat</button><button type="button" onClick={() => { setActivePanel('participants'); setMenuOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-semibold text-[#0F172A] hover:bg-slate-50"><Users className="h-4 w-4 text-[#F97316]" />Participants (2)</button></div>}</div>
     </header>
     {room.isRecruiter && candidateFullscreen === false && <p role="alert" className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm font-semibold text-amber-900">The candidate left fullscreen mode.</p>}
     {room.isRecruiter && candidateFullscreen === true && <p className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs font-semibold text-emerald-800">Candidate is in fullscreen mode.</p>}
@@ -276,13 +314,15 @@ export function InterviewRoomPage() {
           <button onClick={toggleMic} className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold ${micOn ? 'bg-slate-100 text-[#0F172A]' : 'bg-orange-100 text-orange-700'}`}>{micOn ? <Mic className="h-4 w-4" /> : <MicOff className="h-4 w-4" />}{micOn ? 'Mute' : 'Unmute'}</button>
           <button onClick={toggleCamera} className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold ${cameraOn ? 'bg-slate-100 text-[#0F172A]' : 'bg-orange-100 text-orange-700'}`}>{cameraOn ? <Camera className="h-4 w-4" /> : <CameraOff className="h-4 w-4" />}{cameraOn ? 'Camera off' : 'Camera on'}</button>
           <button onClick={() => void shareScreen()} disabled={!room.isRecruiter && !shareAllowed} title={!room.isRecruiter && !shareAllowed ? 'Wait for the recruiter to allow screen sharing' : undefined} className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${sharing ? 'bg-orange-100 text-orange-700' : 'bg-slate-100 text-[#0F172A]'}`}><MonitorUp className="h-4 w-4" />{sharing ? 'Sharing screen' : 'Share screen'}</button>
-          <button onClick={leave} className="inline-flex items-center gap-2 rounded-full bg-rose-600 px-4 py-2.5 text-sm font-bold text-white"><PhoneOff className="h-4 w-4" />Leave</button>
+          <button onClick={() => void leave()} className="inline-flex items-center gap-2 rounded-full bg-rose-600 px-4 py-2.5 text-sm font-bold text-white"><PhoneOff className="h-4 w-4" />Leave</button>
         </div>
       </section>
       <aside className="interview-chat-panel flex min-h-[350px] flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white">
+        {activePanel === 'chat' ? <>
         <h2 className="flex items-center gap-2 border-b border-[#E2E8F0] px-4 py-3 text-sm font-bold text-[#0F172A]"><MessageCircle className="h-4 w-4 text-[#F97316]" />Interview chat</h2>
         <div className="flex-1 space-y-2 overflow-y-auto p-3" aria-live="polite">{messages.map((item) => <div key={item.id} className={`max-w-[90%] rounded-xl px-3 py-2 text-sm ${item.senderId === user?.id ? 'ml-auto bg-[#FFF3EB] text-[#0F172A]' : 'bg-slate-100 text-[#0F172A]'}`}><p className="mb-0.5 text-[10px] font-bold text-slate-500">{item.senderId === user?.id ? 'You' : room.peer.name}</p><p className="whitespace-pre-wrap break-words">{item.payload}</p></div>)}</div>
         <form onSubmit={(event) => void sendMessage(event)} className="flex gap-2 border-t border-[#E2E8F0] p-3"><input value={message} onChange={(event) => setMessage(event.target.value)} maxLength={2000} placeholder="Write a message…" className="min-w-0 flex-1 rounded-xl border border-[#E2E8F0] px-3 py-2 text-sm outline-none focus:border-[#F97316]" /><button aria-label="Send message" className="rounded-xl bg-[#F97316] p-2.5 text-white"><Send className="h-4 w-4" /></button></form>
+        </> : <><h2 className="flex items-center gap-2 border-b border-[#E2E8F0] px-4 py-3 text-sm font-bold text-[#0F172A]"><Users className="h-4 w-4 text-[#F97316]" />Participants (2)</h2><div className="space-y-2 p-3"><div className="flex items-center justify-between rounded-xl bg-slate-50 p-3"><div><p className="text-sm font-bold text-[#0F172A]">{user?.name ?? 'You'} (You)</p><p className="text-xs text-slate-500">{room.isRecruiter ? 'Recruiter' : 'Candidate'}</p></div><span className="rounded-full bg-emerald-50 px-2 py-1 text-[10px] font-bold text-emerald-700">In meeting</span></div><div className="flex items-center justify-between rounded-xl bg-slate-50 p-3"><div><p className="text-sm font-bold text-[#0F172A]">{room.peer.name}</p><p className="text-xs capitalize text-slate-500">{room.peer.role}</p></div><span className={`rounded-full px-2 py-1 text-[10px] font-bold ${remoteStream ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'}`}>{remoteStream ? 'Connected' : 'Waiting'}</span></div></div></>}
       </aside>
     </div>
     </>}
