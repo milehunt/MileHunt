@@ -693,6 +693,28 @@ export function AdminDashboardPage() {
                           <p className="mt-0.5 text-xs text-slate-500">
                             {job.company} · {job.location} · {job.salary}
                           </p>
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                (job.applicantsCount ?? 0) > 0
+                                  ? 'bg-[#F25C19]/10 text-[#F25C19]'
+                                  : 'bg-slate-200/70 text-slate-600'
+                              }`}
+                            >
+                              <Users className="h-3 w-3" />
+                              {job.applicantsCount ?? 0} Applied
+                            </span>
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                (job.hiredCount ?? 0) > 0
+                                  ? 'bg-emerald-50 text-emerald-700'
+                                  : 'bg-slate-200/70 text-slate-600'
+                              }`}
+                            >
+                              <UserCheck className="h-3 w-3" />
+                              {job.hiredCount ?? 0} Hired
+                            </span>
+                          </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">

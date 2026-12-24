@@ -630,8 +630,21 @@ export function createAdminRouter() {
     try {
       const jobs = await prisma.job.findMany({
         orderBy: { createdAt: 'desc' },
+        include: {
+          _count: { select: { applications: true } },
+          applications: {
+            where: { status: 'Hired' },
+            select: { id: true },
+          },
+        },
       });
-      res.json({ items: jobs.map((j) => serializeJob(j, { includeHrEmail: true })) });
+      res.json({
+        items: jobs.map((j) => ({
+          ...serializeJob(j, { includeHrEmail: true }),
+          applicantsCount: j._count.applications,
+          hiredCount: j.applications.length,
+        })),
+      });
     } catch (err) {
       next(err);
     }

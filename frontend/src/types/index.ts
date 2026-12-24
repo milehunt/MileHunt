@@ -157,6 +157,7 @@ export interface Job {
   featured?: boolean;
   recruiterId?: string | null;
   applicantsCount?: number;
+  hiredCount?: number;
   slug?: string | null;
   hrEmail?: string | null;
 }
