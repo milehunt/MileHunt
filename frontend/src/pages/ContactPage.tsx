@@ -70,10 +70,10 @@ export function ContactPage() {
               <div>
                 <p className="text-xs font-bold text-[#0E2239]">Email</p>
                 <a
-                  href="mailto:support@milehunt.in"
+                  href="mailto:milehunt.india@gmail.com"
                   className="text-xs font-medium text-slate-600 hover:text-[#F25C19]"
                 >
-                  support@milehunt.in
+                  milehunt.india@gmail.com
                 </a>
               </div>
             </div>

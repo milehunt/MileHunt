@@ -55,10 +55,10 @@ export function Footer() {
             <div className="mt-4 flex items-center gap-2 text-xs font-medium text-[#0E2239]">
               <Mail className="h-4 w-4 text-[#F25C19]" />
               <a
-                href="mailto:support@milehunt.in"
+                href="mailto:milehunt.india@gmail.com"
                 className="hover:text-[#F25C19] hover:underline"
               >
-                support@milehunt.in
+                milehunt.india@gmail.com
               </a>
             </div>
 

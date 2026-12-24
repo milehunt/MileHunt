@@ -56,10 +56,10 @@ export function RefundPolicyPage() {
           <p className="text-sm leading-relaxed text-slate-600">
             Email your registered email address and transaction reference to{' '}
             <a
-              href="mailto:support@milehunt.in"
+              href="mailto:milehunt.india@gmail.com"
               className="font-semibold text-[#F25C19] hover:underline"
             >
-              support@milehunt.in
+              milehunt.india@gmail.com
             </a>
             . Approved refunds are processed within 5–7 business days.
           </p>

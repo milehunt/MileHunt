@@ -431,7 +431,7 @@ describe('Phase 6 - Password Reset & Contact Emails', () => {
     expect(db.contacts[0].email).toBe('priya@example.com');
 
     expect(sentEmails).toHaveLength(1);
-    expect(sentEmails[0].to).toBe('support@milehunt.in');
+    expect(sentEmails[0].to).toBe('milehunt.india@gmail.com');
     expect(sentEmails[0].replyTo).toBe('priya@example.com');
     expect(sentEmails[0].subject).toContain('Question about hiring groups');
   });
