@@ -134,6 +134,59 @@ function assertLinkedInUserAllowed(user: OAuthSessionUser): void {
   }
 }
 
+function getLinkedInProfileName(profile: LinkedInProfile): string {
+  return (
+    profile.name?.trim().slice(0, 100) ||
+    [profile.given_name, profile.family_name]
+      .filter(Boolean)
+      .join(' ')
+      .trim()
+      .slice(0, 100)
+  );
+}
+
+function getLinkedInProfileUpdates(
+  user: OAuthSessionUser,
+  profile: LinkedInProfile,
+  email: string,
+  emailVerified: boolean
+): {
+  name?: string;
+  email?: string;
+  avatarUrl?: string;
+  emailVerified?: boolean;
+} {
+  const storedEmail = user.email.trim();
+  const profileUpdates: {
+    name?: string;
+    email?: string;
+    avatarUrl?: string;
+    emailVerified?: boolean;
+  } = {};
+  const profileName = getLinkedInProfileName(profile);
+  const profilePicture = profile.picture?.trim();
+
+  if (!user.name.trim() && profileName) {
+    profileUpdates.name = profileName;
+  }
+  if (!user.avatarUrl?.trim() && profilePicture) {
+    profileUpdates.avatarUrl = profilePicture;
+  }
+  if (!storedEmail && email && emailVerified) {
+    profileUpdates.email = email;
+  }
+  if (
+    !user.emailVerified &&
+    email &&
+    emailVerified &&
+    (!storedEmail || storedEmail.toLowerCase() === email)
+  ) {
+    profileUpdates.emailVerified = true;
+  }
+
+  return profileUpdates;
+}
+
 function parseRequestedRole(raw: unknown): 'seeker' | 'recruiter' | null {
   if (raw === undefined || raw === '') return 'seeker';
   if (raw === 'seeker' || raw === 'recruiter') return raw;
@@ -533,12 +586,18 @@ async function findOrCreateLinkedInUser(
   });
   if (existingByLinkedInId) {
     assertLinkedInUserAllowed(existingByLinkedInId);
-    if (existingByLinkedInId.emailVerified) {
+    const profileUpdates = getLinkedInProfileUpdates(
+      existingByLinkedInId,
+      profile,
+      email,
+      emailVerified
+    );
+    if (Object.keys(profileUpdates).length === 0) {
       return { user: existingByLinkedInId, created: false };
     }
     const updated = await prisma.user.update({
       where: { id: existingByLinkedInId.id },
-      data: { emailVerified },
+      data: profileUpdates,
       select,
     });
     return { user: updated, created: false };
@@ -559,11 +618,17 @@ async function findOrCreateLinkedInUser(
     if (user.linkedinId && user.linkedinId !== profile.sub) {
       throw new Error('LinkedIn identity is already linked to another account');
     }
+    const profileUpdates = getLinkedInProfileUpdates(
+      user,
+      profile,
+      email,
+      emailVerified
+    );
     const updated = await prisma.user.update({
       where: { id: user.id },
       data: {
         linkedinId: profile.sub,
-        ...(!user.avatarUrl && profile.picture ? { avatarUrl: profile.picture } : {}),
+        ...profileUpdates,
       },
       select,
     });
@@ -584,6 +649,12 @@ async function findOrCreateLinkedInUser(
       throw new Error('LinkedIn identity is already linked to another account');
     }
     const reclaimUnverifiedAccount = !existingByEmail.emailVerified;
+    const profileUpdates = getLinkedInProfileUpdates(
+      existingByEmail,
+      profile,
+      email,
+      emailVerified
+    );
     const updated = await prisma.user.update({
       where: { id: existingByEmail.id },
       data: {
@@ -592,7 +663,7 @@ async function findOrCreateLinkedInUser(
         ...(reclaimUnverifiedAccount
           ? { passwordHash: null, tokenVersion: { increment: 1 } }
           : {}),
-        ...(!existingByEmail.avatarUrl && profile.picture ? { avatarUrl: profile.picture } : {}),
+        ...profileUpdates,
         ...(profileState && !existingByEmail.state ? { state: profileState } : {}),
       },
       select,
@@ -614,12 +685,7 @@ async function findOrCreateLinkedInUser(
   }
 
   const displayName =
-    profile.name?.trim().slice(0, 100) ||
-    [profile.given_name, profile.family_name]
-      .filter(Boolean)
-      .join(' ')
-      .trim()
-      .slice(0, 100) ||
+    getLinkedInProfileName(profile) ||
     email.split('@')[0] ||
     'MileHunt User';
   const created = await prisma.user.create({

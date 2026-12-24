@@ -617,7 +617,15 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
 
     const app = createApp();
     const agent = request.agent(app);
-    const mockLinkedInProfile = () =>
+    const mockLinkedInProfile = (
+      profile = {
+        sub: 'linkedin-existing-sub',
+        email: 'existing.member@example.com',
+        email_verified: true,
+        name: 'LinkedIn Imported Name',
+        picture: 'https://media.linkedin.com/existing-profile.jpg',
+      }
+    ) =>
       vi.spyOn(globalThis, 'fetch')
         .mockResolvedValueOnce(
           new Response(JSON.stringify({ access_token: 'linkedin-access-token' }), {
@@ -627,12 +635,7 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
         )
         .mockResolvedValueOnce(
           new Response(
-            JSON.stringify({
-              sub: 'linkedin-existing-sub',
-              email: 'existing.member@example.com',
-              email_verified: true,
-              name: 'Existing Member',
-            }),
+            JSON.stringify(profile),
             { status: 200, headers: { 'Content-Type': 'application/json' } }
           )
         );
@@ -646,24 +649,104 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
     expect(callback.headers.location).toBe('https://milehunt.in/');
     expect(db.users.get('existing-user')).toMatchObject({
       email: 'Existing.Member@example.com',
+      name: 'Existing Member',
       passwordHash: null,
       linkedinId: 'linkedin-existing-sub',
       authProvider: 'local',
       emailVerified: true,
       tokenVersion: 1,
+      avatarUrl: 'https://media.linkedin.com/existing-profile.jpg',
     });
 
     const returningStart = await agent.get('/api/auth/linkedin?mode=login');
     const returningState = new URL(returningStart.headers.location).searchParams.get(
       'state'
     )!;
-    mockLinkedInProfile();
+    mockLinkedInProfile({
+      sub: 'linkedin-existing-sub',
+      email: 'changed@example.com',
+      email_verified: true,
+      name: 'Changed LinkedIn Name',
+      picture: 'https://media.linkedin.com/changed-profile.jpg',
+    });
     const returningCallback = await agent.get(
       `/api/auth/linkedin/callback?code=return-code&state=${returningState}`
     );
     expect(returningCallback.headers.location).toBe('https://milehunt.in/');
     expect(db.users.size).toBe(1);
+    expect(db.users.get('existing-user')).toMatchObject({
+      name: 'Existing Member',
+      email: 'Existing.Member@example.com',
+      avatarUrl: 'https://media.linkedin.com/existing-profile.jpg',
+    });
     expect((await agent.get('/api/auth/me')).body.user.id).toBe('existing-user');
+  });
+
+  it('fills only empty identity fields for a returning LinkedIn user', async () => {
+    process.env.FRONTEND_URL = 'https://milehunt.in';
+    process.env.LINKEDIN_CLIENT_ID = 'test-linkedin-id';
+    process.env.LINKEDIN_CLIENT_SECRET = 'test-linkedin-secret';
+    process.env.LINKEDIN_REDIRECT_URI =
+      'http://localhost:4000/api/auth/linkedin/callback';
+    db.users.set('incomplete-linked-user', {
+      id: 'incomplete-linked-user',
+      name: '',
+      email: '',
+      passwordHash: null,
+      role: 'seeker',
+      status: 'Active',
+      verified: false,
+      emailVerified: false,
+      joinedAt: '22 Dec 2026',
+      tokenVersion: 0,
+      plan: 'free',
+      planExpiresAt: null,
+      linkedinId: 'linkedin-incomplete-sub',
+      authProvider: 'linkedin',
+      avatarUrl: null,
+      state: '',
+    });
+
+    const app = createApp();
+    const agent = request.agent(app);
+    const start = await agent.get('/api/auth/linkedin?mode=login');
+    const state = new URL(start.headers.location).searchParams.get('state')!;
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access_token: 'linkedin-access-token' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            sub: 'linkedin-incomplete-sub',
+            email: 'completed.profile@example.com',
+            email_verified: true,
+            name: 'Completed Profile',
+            picture: 'https://media.linkedin.com/completed-profile.jpg',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    await agent.get(
+      `/api/auth/linkedin/callback?code=return-code&state=${state}`
+    );
+
+    expect(db.users.get('incomplete-linked-user')).toMatchObject({
+      name: 'Completed Profile',
+      email: 'completed.profile@example.com',
+      emailVerified: true,
+      linkedinId: 'linkedin-incomplete-sub',
+      avatarUrl: 'https://media.linkedin.com/completed-profile.jpg',
+    });
+    expect((await agent.get('/api/auth/me')).body.user).toMatchObject({
+      name: 'Completed Profile',
+      email: 'completed.profile@example.com',
+      avatarUrl: 'https://media.linkedin.com/completed-profile.jpg',
+    });
   });
 
   it('redirects LinkedIn authorization cancellation to the stable error code', async () => {
