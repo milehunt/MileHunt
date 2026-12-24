@@ -12,6 +12,7 @@ export function HomePage() {
   const setLocation = useMileHuntStore((s) => s.setLocation);
   const setActiveFilter = useMileHuntStore((s) => s.setActiveFilter);
   const jobs = useMileHuntStore((s) => s.jobs);
+  const openJobDrawer = useMileHuntStore((s) => s.openJobDrawer);
   const savedOnly = useMileHuntStore((s) => s.savedOnly);
   const toggleSavedOnly = useMileHuntStore((s) => s.toggleSavedOnly);
 
@@ -55,7 +56,7 @@ export function HomePage() {
                 <button
                   key={job.id}
                   type="button"
-                  onClick={() => quickPickRole(job.title)}
+                  onClick={() => openJobDrawer(job.id)}
                   className="mh-hover font-nav flex max-w-full cursor-pointer items-center gap-2 rounded-full border border-[#E2E8F0] bg-white px-4 py-2 text-left text-sm font-medium text-[#0E2239] hover:border-[#F25C19]"
                 >
                   <Briefcase className="h-4 w-4 shrink-0 text-[#F25C19]" />
