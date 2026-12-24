@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { Briefcase, Loader2, Mail, X } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
@@ -55,17 +55,6 @@ function AdminPostJobModalContent({
   const [slugTouched, setSlugTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [onClose]);
 
   const effectiveSlug = slugTouched ? slug : makeSlug(title, company);
 
@@ -133,11 +122,9 @@ function AdminPostJobModalContent({
       role="dialog"
       aria-modal="true"
       aria-label="Post curated job"
-      onClick={onClose}
       className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
     >
       <div
-        onClick={(e) => e.stopPropagation()}
         className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-[#E2E8F0] bg-white shadow-2xl dark:border-[#262e3d] dark:bg-[#161b26]"
       >
         {/* Header */}
@@ -363,13 +350,6 @@ function AdminPostJobModalContent({
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-300"
-            >
-              Cancel
-            </button>
             <button
               type="submit"
               disabled={submitting}
