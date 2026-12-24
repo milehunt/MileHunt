@@ -3,14 +3,19 @@ import { useLocation } from 'react-router-dom';
 
 interface ReportBugFabProps {
   isOpen: boolean;
+  isAuthenticated: boolean;
   onOpen: () => void;
 }
 
-export function ReportBugFab({ isOpen, onOpen }: ReportBugFabProps) {
+export function ReportBugFab({
+  isOpen,
+  isAuthenticated,
+  onOpen,
+}: ReportBugFabProps) {
   const { pathname } = useLocation();
   const isAdminRoute = pathname === '/admin' || pathname.startsWith('/admin/');
 
-  if (isOpen || isAdminRoute) return null;
+  if (!isAuthenticated || isOpen || isAdminRoute) return null;
 
   return (
     <button

@@ -325,9 +325,15 @@ function AppShell() {
       {!isAuthPage && !isInterviewPage && <NotificationsSheet />}
       {!isAuthPage && !isInterviewPage && <MobileBottomNav />}
       {!isAdminRoute && (
-        <ReportBugFab isOpen={reportBugOpen} onOpen={openReportBug} />
+        <ReportBugFab
+          isOpen={reportBugOpen}
+          isAuthenticated={Boolean(user)}
+          onOpen={openReportBug}
+        />
       )}
-      {reportBugOpen && <ReportBugModal onClose={closeReportBug} />}
+      {reportBugOpen && user && (
+        <ReportBugModal onClose={closeReportBug} />
+      )}
       {(pathname === '/jobs' || pathname === '/saved') && <CompareDock />}
       <CompareModal />
       <CommandPaletteModal />
