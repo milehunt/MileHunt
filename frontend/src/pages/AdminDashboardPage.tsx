@@ -5,6 +5,7 @@ import {
   BadgeCheck,
   Briefcase,
   Check,
+  ClipboardList,
   CreditCard,
   Eye,
   History,
@@ -33,6 +34,7 @@ import { EmployeesPanel } from '../components/admin/EmployeesPanel';
 import { EditJobModal } from '../components/modals/EditJobModal';
 import { RecruiterApprovalsPanel } from '../components/admin/RecruiterApprovalsPanel';
 import { SentEmailsPanel } from '../components/admin/SentEmailsPanel';
+import { CandidateApplicationsPanel } from '../components/admin/CandidateApplicationsPanel';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type {
   AdBanner,
@@ -50,6 +52,7 @@ type AdminTab =
   | 'emails'
   | 'jobs'
   | 'users'
+  | 'applications'
   | 'social-users'
   | 'employees'
   | 'reports'
@@ -70,6 +73,7 @@ const ADMIN_TABS: {
     { id: 'approvals', label: 'Recruiter Approvals', icon: UserCheck, permission: 'recruiter_approvals', path: 'recruiter-approvals' },
     { id: 'jobs', label: 'Job Moderation', icon: Briefcase, permission: 'job_moderation', path: 'job-moderation' },
     { id: 'users', label: 'Users', icon: Users, permission: 'users', path: 'users' },
+    { id: 'applications', label: 'Candidate Activity', icon: ClipboardList, permission: 'users', path: 'candidate-activity' },
     { id: 'social-users', label: 'Social Users', icon: Users, permission: 'social_users', path: 'social-users' },
     { id: 'employees', label: 'Employees', icon: ShieldCheck, permission: 'employees', path: 'employees' },
     { id: 'reports', label: 'Reports', icon: ShieldAlert, permission: 'reports', path: 'reports' },
@@ -381,6 +385,7 @@ export function AdminDashboardPage() {
         {/* Tab Content */}
         <section className="min-w-0 space-y-6">
           {activeTab === 'approvals' && <RecruiterApprovalsPanel />}
+          {activeTab === 'applications' && <CandidateApplicationsPanel />}
           {activeTab === 'emails' && <SentEmailsPanel />}
           {activeTab === 'social-users' && <SocialUsersPanel />}
           {activeTab === 'employees' && (
