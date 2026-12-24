@@ -101,7 +101,9 @@ export function serializeJob(
     monogram: job.monogram,
     location: job.location,
     workMode: workModeToApi(job.workMode),
-    salary: job.salary,
+    salary: job.salaryNegotiable
+      ? job.salary
+      : formatSalaryRange(job.minSalary, job.maxSalary),
     salaryNegotiable: job.salaryNegotiable,
     minSalary: job.minSalary,
     maxSalary: job.maxSalary,
@@ -131,6 +133,7 @@ export function makeMonogram(company: string): string {
 
 export function formatSalaryRange(minSalary: number, maxSalary: number): string {
   const fmt = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(1));
+  if (minSalary === maxSalary) return `₹${fmt(minSalary)} LPA`;
   return `₹${fmt(minSalary)}–${fmt(maxSalary)} LPA`;
 }
 

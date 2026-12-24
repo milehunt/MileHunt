@@ -946,6 +946,12 @@ describe('Phase 3 - Jobs, Saved Jobs, Applications, Profile & Uploads', () => {
     expect(editRes.body.job.title).toBe('Updated Legit Role');
     expect(editRes.body.job.salary).toBe('₹10–20 LPA');
 
+    const fixedSalaryRes = await rec1
+      .patch(`/api/jobs/${jobId}`)
+      .send({ minSalary: 15, maxSalary: 15 });
+    expect(fixedSalaryRes.status).toBe(200);
+    expect(fixedSalaryRes.body.job.salary).toBe('₹15 LPA');
+
     // Invalid salary range rejected
     const badRange = await rec1.patch(`/api/jobs/${jobId}`).send({ minSalary: 50 });
     expect(badRange.status).toBe(400);

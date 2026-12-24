@@ -46,6 +46,7 @@ function JobDrawerContent({ job }: { job: Job }) {
   const [estimatedLpa, setEstimatedLpa] = useState<number>(() =>
     Number(((job.minSalary + job.maxSalary) / 2).toFixed(1))
   );
+  const hasSalaryRange = job.maxSalary > job.minSalary;
 
   const applied = isSeeker && applications.some((a) => a.jobId === job.id);
   const saved = isSeeker && savedJobIds.includes(job.id);
@@ -190,7 +191,9 @@ function JobDrawerContent({ job }: { job: Job }) {
                   Estimated Monthly In-Hand
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Slide between min &amp; max offer
+                  {hasSalaryRange
+                    ? 'Slide between min & max offer'
+                    : 'Based on the listed salary'}
                 </p>
               </div>
               <div className="text-right">
@@ -202,19 +205,23 @@ function JobDrawerContent({ job }: { job: Job }) {
                 </p>
               </div>
             </div>
-            <input
-              type="range"
-              min={job.minSalary}
-              max={job.maxSalary}
-              step={0.5}
-              value={estimatedLpa}
-              onChange={(e) => setEstimatedLpa(parseFloat(e.target.value))}
-              className="mt-3 w-full cursor-pointer accent-[#F25C19]"
-            />
-            <div className="mt-1 flex justify-between text-[11px] font-semibold text-slate-500">
-              <span>₹{job.minSalary} LPA</span>
-              <span>₹{job.maxSalary} LPA</span>
-            </div>
+            {hasSalaryRange && (
+              <>
+                <input
+                  type="range"
+                  min={job.minSalary}
+                  max={job.maxSalary}
+                  step={0.5}
+                  value={estimatedLpa}
+                  onChange={(e) => setEstimatedLpa(parseFloat(e.target.value))}
+                  className="mt-3 w-full cursor-pointer accent-[#F25C19]"
+                />
+                <div className="mt-1 flex justify-between text-[11px] font-semibold text-slate-500">
+                  <span>₹{job.minSalary} LPA</span>
+                  <span>₹{job.maxSalary} LPA</span>
+                </div>
+              </>
+            )}
           </div>}
         </div>
 
