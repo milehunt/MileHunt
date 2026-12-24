@@ -8,6 +8,7 @@ import {
   buildRecruiterRejectedEmail,
 } from '../lib/emailTemplates.js';
 import { getEnv } from '../lib/env.js';
+import { hashPassword } from '../lib/auth.js';
 import {
   deleteUploadedFile,
   PHOTOS_DIR,
@@ -23,6 +24,11 @@ import {
   workModeFromApi,
 } from '../lib/serializers.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
+import {
+  ADMIN_PERMISSION_KEYS,
+  normalizeAdminPermissions,
+  requireAdminPermission,
+} from '../middleware/adminRbac.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const jobIdParamSchema = z.object({
@@ -129,6 +135,35 @@ const listUsersQuerySchema = z.object({
   status: z.enum(['Active', 'Suspended']).optional(),
 });
 
+const createEmployeeSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  email: z.string().trim().toLowerCase().email().max(254),
+  password: z.string().min(8).max(128),
+  permissions: z
+    .array(z.enum(ADMIN_PERMISSION_KEYS))
+    .max(ADMIN_PERMISSION_KEYS.length)
+    .default([])
+    .transform((permissions) => [...new Set(permissions)]),
+  isActive: z.boolean().default(true),
+});
+
+const updateEmployeeSchema = z
+  .object({
+    name: z.string().trim().min(2).max(100).optional(),
+    email: z.string().trim().toLowerCase().email().max(254).optional(),
+    password: z.string().min(8).max(128).optional(),
+    permissions: z
+      .array(z.enum(ADMIN_PERMISSION_KEYS))
+      .max(ADMIN_PERMISSION_KEYS.length)
+      .transform((permissions) => [...new Set(permissions)])
+      .optional(),
+    isActive: z.boolean().optional(),
+  })
+  .strict()
+  .refine((data) => Object.values(data).some((value) => value !== undefined), {
+    message: 'At least one field must be provided',
+  });
+
 const socialUsersQuerySchema = z.object({
   provider: z.enum(['all', 'google', 'linkedin']).default('all'),
   search: z.string().trim().max(120).default(''),
@@ -231,7 +266,6 @@ function isSocialUser(user: {
     user.linkedinId !== null
   );
 }
-
 function isPrismaUniqueConstraintError(err: unknown): boolean {
   return (
     typeof err === 'object' &&
@@ -301,8 +335,216 @@ function serializeSocialUser(user: {
 export function createAdminRouter() {
   const router = Router();
 
-  // Protect EVERY admin route with authentication + admin role
-  router.use(requireAuth, requireRole('admin'));
+  router.use(requireAuth);
+  router.use('/overview', requireAdminPermission('overview'));
+  router.use('/jobs', requireAdminPermission('job_moderation'));
+  router.use('/users', requireAdminPermission('users'));
+  router.use('/social-users', requireAdminPermission('social_users'));
+  router.use('/reports', requireAdminPermission('reports'));
+  router.use('/ads', requireAdminPermission('ads_manager'));
+  router.use('/settings', requireAdminPermission('settings'));
+  router.use('/transactions', requireAdminPermission('plans_revenue'));
+  router.use('/recruiter-approvals', requireAdminPermission('recruiter_approvals'));
+  router.use('/email-logs', requireAdminPermission('sent_emails'));
+  router.use('/audit-logs', requireAdminPermission('audit_log'));
+  router.use('/employees', requireAdminPermission('employees'));
+
+  router.get('/overview', async (_req, res, next) => {
+    try {
+      const [totalUsers, liveJobs, pendingJobs, pendingRecruiters, openReports] =
+        await Promise.all([
+          prisma.user.count(),
+          prisma.job.count({ where: { moderationStatus: 'Live' } }),
+          prisma.job.count({ where: { moderationStatus: 'Pending' } }),
+          prisma.user.count({ where: { role: 'recruiter', approvalStatus: 'pending_approval' } }),
+          prisma.report.count({ where: { status: { in: ['Open', 'Reviewing'] } } }),
+        ]);
+      res.json({ totalUsers, liveJobs, pendingJobs, pendingRecruiters, openReports });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get('/employees', async (_req, res, next) => {
+    try {
+      const items = await prisma.user.findMany({
+        where: { role: 'employee' },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          permissions: true,
+          isActive: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+      res.json({
+        items: items.map((item) => ({
+          ...item,
+          permissions: normalizeAdminPermissions(item.permissions),
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/employees', requireRole('admin'), async (req, res, next) => {
+    try {
+      const data = createEmployeeSchema.parse(req.body);
+      if (await prisma.user.findUnique({ where: { email: data.email }, select: { id: true } })) {
+        throw new AppError(409, 'EMAIL_TAKEN', 'An account with this email already exists');
+      }
+      const item = await prisma.user.create({
+        data: {
+          name: data.name,
+          email: data.email,
+          passwordHash: await hashPassword(data.password),
+          role: 'employee',
+          permissions: data.permissions,
+          isActive: data.isActive,
+          verified: true,
+          emailVerified: true,
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          permissions: true,
+          isActive: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+      await logAdminAction(req.user!, 'EMPLOYEE_CREATE', 'User', item.id, `Created employee ${item.email}`);
+      res.status(201).json({
+        employee: {
+          ...item,
+          permissions: normalizeAdminPermissions(item.permissions),
+        },
+      });
+    } catch (err) {
+      if (isPrismaUniqueConstraintError(err)) {
+        next(new AppError(409, 'EMAIL_TAKEN', 'An account with this email already exists'));
+        return;
+      }
+      next(err);
+    }
+  });
+
+  router.patch('/employees/:id', requireRole('admin'), async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const data = updateEmployeeSchema.parse(req.body);
+      const existing = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, name: true, email: true, role: true, permissions: true, isActive: true },
+      });
+      if (!existing || existing.role !== 'employee') {
+        throw new AppError(404, 'EMPLOYEE_NOT_FOUND', 'Employee not found');
+      }
+      if (data.email && data.email !== existing.email) {
+        const duplicate = await prisma.user.findUnique({
+          where: { email: data.email },
+          select: { id: true },
+        });
+        if (duplicate) {
+          throw new AppError(409, 'EMAIL_TAKEN', 'An account with this email already exists');
+        }
+      }
+      const updated = await prisma.user.update({
+        where: { id },
+        data: {
+          ...(data.name !== undefined ? { name: data.name } : {}),
+          ...(data.email !== undefined ? { email: data.email } : {}),
+          ...(data.permissions !== undefined ? { permissions: data.permissions } : {}),
+          ...(data.isActive !== undefined ? { isActive: data.isActive } : {}),
+          ...(data.password !== undefined ? { passwordHash: await hashPassword(data.password) } : {}),
+          ...(data.isActive !== undefined && data.isActive !== existing.isActive
+            ? { tokenVersion: { increment: 1 } }
+            : {}),
+          ...(data.password !== undefined ? { tokenVersion: { increment: 1 } } : {}),
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          permissions: true,
+          isActive: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+      const logEntries: { action: string; details: string }[] = [];
+      if (
+        data.permissions !== undefined &&
+        JSON.stringify(existing.permissions) !== JSON.stringify(data.permissions)
+      ) {
+        logEntries.push({
+          action: 'EMPLOYEE_PERMISSION_UPDATE',
+          details: `${existing.email}: updated section permissions`,
+        });
+      }
+      if (data.isActive !== undefined && data.isActive !== existing.isActive) {
+        logEntries.push({
+          action: data.isActive ? 'EMPLOYEE_ENABLE' : 'EMPLOYEE_DISABLE',
+          details: `${existing.email}: ${existing.isActive ? 'active' : 'disabled'} -> ${data.isActive ? 'active' : 'disabled'}`,
+        });
+      }
+      if (data.password !== undefined) {
+        logEntries.push({
+          action: 'EMPLOYEE_PASSWORD_RESET',
+          details: `${existing.email}: temporary password reset`,
+        });
+      }
+      const otherChanges = Object.keys(data).filter(
+        (key) => !['permissions', 'isActive', 'password'].includes(key)
+      );
+      if (otherChanges.length > 0) {
+        logEntries.push({
+          action: 'EMPLOYEE_UPDATE',
+          details: `${existing.email}: updated ${otherChanges.join(', ')}`,
+        });
+      }
+      await Promise.all(
+        logEntries.map(({ action, details }) =>
+          logAdminAction(req.user!, action, 'User', id, details)
+        )
+      );
+      res.json({
+        employee: {
+          ...updated,
+          permissions: normalizeAdminPermissions(updated.permissions),
+        },
+      });
+    } catch (err) {
+      if (isPrismaUniqueConstraintError(err)) {
+        next(new AppError(409, 'EMAIL_TAKEN', 'An account with this email already exists'));
+        return;
+      }
+      next(err);
+    }
+  });
+
+  router.delete('/employees/:id', requireRole('admin'), async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const existing = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, name: true, email: true, role: true },
+      });
+      if (!existing || existing.role !== 'employee') {
+        throw new AppError(404, 'EMPLOYEE_NOT_FOUND', 'Employee not found');
+      }
+      await hardDeleteUserAccount(id);
+      await logAdminAction(req.user!, 'EMPLOYEE_DELETE', 'User', id, `Deleted employee ${existing.email}`);
+      res.json({ deleted: true, id });
+    } catch (err) {
+      next(err);
+    }
+  });
 
   const loadAdminUserProfile = async (id: string) => {
     const user = await prisma.user.findUnique({
@@ -529,6 +771,7 @@ export function createAdminRouter() {
       const query = listUsersQuerySchema.parse(req.query);
       const where: Prisma.UserWhereInput = {};
       if (query.role) where.role = query.role;
+      else if (req.user!.role === 'employee') where.role = { not: 'employee' };
       if (query.status) where.status = query.status;
       if (query.q) {
         where.OR = [
@@ -693,6 +936,16 @@ export function createAdminRouter() {
       });
       if (!existing || !isSocialUser(existing)) {
         throw new AppError(404, 'SOCIAL_USER_NOT_FOUND', 'Social user not found');
+      }
+      if (
+        req.user!.role !== 'admin' &&
+        (existing.role === 'admin' || data.role === 'admin')
+      ) {
+        throw new AppError(
+          403,
+          'FORBIDDEN',
+          'Only admins can change admin account records'
+        );
       }
 
       if (data.email && data.email !== existing.email) {
@@ -890,6 +1143,13 @@ export function createAdminRouter() {
           400,
           'CANNOT_MODIFY_ADMIN',
           'Admin accounts cannot be deleted from this panel'
+        );
+      }
+      if (existing.role === 'employee' && req.user!.role !== 'admin') {
+        throw new AppError(
+          403,
+          'FORBIDDEN',
+          'Employee accounts can only be deleted by an admin'
         );
       }
 

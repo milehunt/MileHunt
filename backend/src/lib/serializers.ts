@@ -1,11 +1,16 @@
 import type { Job, User, WorkMode } from '@prisma/client';
+import { normalizeAdminPermissions } from '../middleware/adminRbac.js';
 
 export type ApiWorkMode = 'Remote' | 'Hybrid' | 'On-site';
 
-export type SerializedUser = Pick<User, 'id' | 'name' | 'email' | 'role' | 'verified' | 'avatarUrl'>;
+export type SerializedUser = Pick<
+  User,
+  'id' | 'name' | 'email' | 'role' | 'verified' | 'avatarUrl'
+> &
+  Partial<Pick<User, 'permissions' | 'isActive'>>;
 
-export function serializeUser(user: SerializedUser): SerializedUser {
-  return {
+export function serializeUser(user: SerializedUser) {
+  const safeUser = {
     id: user.id,
     name: user.name,
     email: user.email,
@@ -13,6 +18,13 @@ export function serializeUser(user: SerializedUser): SerializedUser {
     verified: user.verified,
     avatarUrl: user.avatarUrl,
   };
+  return user.role === 'employee'
+    ? {
+        ...safeUser,
+        permissions: normalizeAdminPermissions(user.permissions),
+        isActive: user.isActive ?? true,
+      }
+    : safeUser;
 }
 
 export function workModeToApi(mode: WorkMode): ApiWorkMode {

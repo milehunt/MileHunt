@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
   BadgeCheck,
@@ -18,6 +19,7 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
   UserCheck,
   Users,
@@ -26,6 +28,7 @@ import {
 import { AdminPostJobModal } from '../components/admin/AdminPostJobModal';
 import { AdminUserProfileModal } from '../components/admin/AdminUserProfileModal';
 import { SocialUsersPanel } from '../components/admin/SocialUsersPanel';
+import { EmployeesPanel } from '../components/admin/EmployeesPanel';
 import { EditJobModal } from '../components/modals/EditJobModal';
 import { RecruiterApprovalsPanel } from '../components/admin/RecruiterApprovalsPanel';
 import { SentEmailsPanel } from '../components/admin/SentEmailsPanel';
@@ -36,6 +39,7 @@ import type {
   JobModerationStatus,
   ReportStatus,
   AdminUserRecord,
+  AdminPermission,
 } from '../types';
 
 type AdminTab =
@@ -45,25 +49,33 @@ type AdminTab =
   | 'jobs'
   | 'users'
   | 'social-users'
+  | 'employees'
   | 'reports'
   | 'ads'
   | 'revenue'
   | 'audit'
   | 'settings';
 
-const ADMIN_TABS: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] =
+const ADMIN_TABS: {
+  id: AdminTab;
+  label: string;
+  icon: typeof LayoutDashboard;
+  permission: AdminPermission;
+  path: string;
+}[] =
   [
-    { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-    { id: 'approvals', label: 'Recruiter Approvals', icon: UserCheck },
-    { id: 'jobs', label: 'Job Moderation', icon: Briefcase },
-    { id: 'users', label: 'Users', icon: Users },
-    { id: 'social-users', label: 'Social Users', icon: Users },
-    { id: 'reports', label: 'Reports', icon: ShieldAlert },
-    { id: 'emails', label: 'Sent Emails', icon: Mail },
-    { id: 'ads', label: 'Ads Manager', icon: Megaphone },
-    { id: 'revenue', label: 'Plans & Revenue', icon: CreditCard },
-    { id: 'audit', label: 'Audit Log', icon: History },
-    { id: 'settings', label: 'Settings', icon: Settings },
+    { id: 'overview', label: 'Overview', icon: LayoutDashboard, permission: 'overview', path: 'overview' },
+    { id: 'approvals', label: 'Recruiter Approvals', icon: UserCheck, permission: 'recruiter_approvals', path: 'recruiter-approvals' },
+    { id: 'jobs', label: 'Job Moderation', icon: Briefcase, permission: 'job_moderation', path: 'job-moderation' },
+    { id: 'users', label: 'Users', icon: Users, permission: 'users', path: 'users' },
+    { id: 'social-users', label: 'Social Users', icon: Users, permission: 'social_users', path: 'social-users' },
+    { id: 'employees', label: 'Employees', icon: ShieldCheck, permission: 'employees', path: 'employees' },
+    { id: 'reports', label: 'Reports', icon: ShieldAlert, permission: 'reports', path: 'reports' },
+    { id: 'emails', label: 'Sent Emails', icon: Mail, permission: 'sent_emails', path: 'sent-emails' },
+    { id: 'ads', label: 'Ads Manager', icon: Megaphone, permission: 'ads_manager', path: 'ads-manager' },
+    { id: 'revenue', label: 'Plans & Revenue', icon: CreditCard, permission: 'plans_revenue', path: 'plans-revenue' },
+    { id: 'audit', label: 'Audit Log', icon: History, permission: 'audit_log', path: 'audit-log' },
+    { id: 'settings', label: 'Settings', icon: Settings, permission: 'settings', path: 'settings' },
   ];
 
 const JOB_FILTERS: ('All' | JobModerationStatus)[] = [
@@ -75,7 +87,8 @@ const JOB_FILTERS: ('All' | JobModerationStatus)[] = [
 ];
 
 export function AdminDashboardPage() {
-  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const location = useLocation();
+  const navigate = useNavigate();
   const [jobFilter, setJobFilter] = useState<'All' | JobModerationStatus>('All');
   const [userQuery, setUserQuery] = useState('');
   const [userRoleFilter, setUserRoleFilter] = useState<
@@ -91,6 +104,20 @@ export function AdminDashboardPage() {
   const [profileUser, setProfileUser] = useState<AdminUserRecord | null>(null);
 
   const currentUser = useMileHuntStore((s) => s.user);
+  const isEmployee = currentUser?.role === 'employee';
+  const visibleTabs = ADMIN_TABS.filter(
+    (tab) =>
+      currentUser?.role === 'admin' ||
+      (isEmployee && currentUser.permissions?.includes(tab.permission))
+  );
+  const requestedPath = location.pathname.replace(/^\/admin\/?/, '').split('/')[0];
+  const requestedTab = ADMIN_TABS.find((tab) => tab.path === requestedPath);
+  const firstAllowedTab = visibleTabs[0];
+  const activeTab = requestedTab?.id ?? firstAllowedTab?.id ?? 'overview';
+  const goToTab = (tab: AdminTab) => {
+    const target = ADMIN_TABS.find((item) => item.id === tab);
+    if (target) navigate(`/admin/${target.path}`);
+  };
   const jobs = useMileHuntStore((s) => s.adminJobs);
   const adminUsers = useMileHuntStore((s) => s.adminUsers);
   const pendingRecruiterCount = useMileHuntStore(
@@ -103,6 +130,7 @@ export function AdminDashboardPage() {
   const activePaidPasses = useMileHuntStore((s) => s.activePaidPasses);
   const auditLogs = useMileHuntStore((s) => s.auditLogs);
   const platformSettings = useMileHuntStore((s) => s.platformSettings);
+  const adminOverview = useMileHuntStore((s) => s.adminOverview);
   const adminLoading = useMileHuntStore((s) => s.adminLoading);
   const adminError = useMileHuntStore((s) => s.adminError);
   const fetchAdminData = useMileHuntStore((s) => s.fetchAdminData);
@@ -153,6 +181,22 @@ export function AdminDashboardPage() {
   const openReportsCount = reports.filter(
     (r) => r.status === 'Open' || r.status === 'Reviewing'
   ).length;
+
+  if (isEmployee && visibleTabs.length === 0) {
+    return (
+      <main className="mx-auto flex w-full max-w-3xl flex-1 items-center px-4 py-16">
+        <section className="mh-card w-full rounded-3xl p-8 text-center">
+          <ShieldAlert className="mx-auto h-10 w-10 text-rose-500" />
+          <h1 className="mt-4 font-display text-2xl font-extrabold text-[#0E2239]">Access Denied</h1>
+          <p className="mt-2 text-sm text-slate-600">No admin dashboard sections have been assigned to your account. Contact an administrator.</p>
+        </section>
+      </main>
+    );
+  }
+
+  if (!requestedTab || !visibleTabs.some((tab) => tab.id === requestedTab.id)) {
+    return <Navigate to={`/admin/${(firstAllowedTab ?? ADMIN_TABS[0]).path}`} replace />;
+  }
 
   const filteredJobs = jobs.filter((j) => {
     const status = j.moderationStatus ?? 'Live';
@@ -216,7 +260,7 @@ export function AdminDashboardPage() {
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white">
             <span className="h-2 w-2 rounded-full bg-white" />
-            Admin Control Center
+            {isEmployee ? 'Employee Control Center' : 'Admin Control Center'}
           </span>
           <h1 className="mt-2 font-display text-2xl font-extrabold text-[#0E2239] sm:text-3xl">
             MileHunt Admin Dashboard
@@ -250,14 +294,14 @@ export function AdminDashboardPage() {
 
       {/* Mobile Scrollable Tabs */}
       <div className="no-scrollbar mb-6 flex items-center gap-2 overflow-x-auto pb-1 lg:hidden">
-        {ADMIN_TABS.map((tab) => {
+        {visibleTabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() => goToTab(tab.id)}
               className={`font-nav inline-flex min-h-[40px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition ${
                 active
                   ? 'bg-[#0E2239] text-white shadow-xs'
@@ -280,14 +324,14 @@ export function AdminDashboardPage() {
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[240px_1fr]">
         <aside className="mh-card sticky top-24 hidden rounded-3xl p-3 lg:block">
           <nav aria-label="Admin Sections" className="space-y-1">
-            {ADMIN_TABS.map((tab) => {
+            {visibleTabs.map((tab) => {
               const Icon = tab.icon;
               const active = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => goToTab(tab.id)}
                   className={`font-nav flex min-h-[42px] w-full cursor-pointer items-center justify-between rounded-2xl px-3.5 py-2.5 text-left text-sm font-medium transition ${
                     active
                       ? 'bg-[#0E2239] font-semibold text-white'
@@ -324,9 +368,27 @@ export function AdminDashboardPage() {
           {activeTab === 'approvals' && <RecruiterApprovalsPanel />}
           {activeTab === 'emails' && <SentEmailsPanel />}
           {activeTab === 'social-users' && <SocialUsersPanel />}
+          {activeTab === 'employees' && (
+            <EmployeesPanel canManage={currentUser?.role === 'admin'} />
+          )}
 
           {/* 1. OVERVIEW TAB */}
-          {activeTab === 'overview' && (
+          {activeTab === 'overview' && isEmployee && adminOverview && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                ['Total Users', adminOverview.totalUsers],
+                ['Live Jobs', adminOverview.liveJobs],
+                ['Pending Approvals', adminOverview.pendingJobs + adminOverview.pendingRecruiters],
+                ['Open Reports', adminOverview.openReports],
+              ].map(([label, value]) => (
+                <div key={label} className="mh-card rounded-2xl p-5">
+                  <p className="text-xs font-semibold text-slate-500">{label}</p>
+                  <p className="mt-1 font-display text-2xl font-extrabold text-[#0E2239]">{value}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          {activeTab === 'overview' && !isEmployee && (
             <>
               <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
                 <div className="mh-card rounded-2xl p-4 sm:p-5">
@@ -355,7 +417,7 @@ export function AdminDashboardPage() {
 
                 <button
                   type="button"
-                  onClick={() => setActiveTab('approvals')}
+                  onClick={() => goToTab('approvals')}
                   className="mh-card cursor-pointer rounded-2xl p-4 text-left transition hover:border-[#F25C19] sm:p-5"
                 >
                   <p className="text-xs font-semibold text-slate-500">
@@ -513,7 +575,7 @@ export function AdminDashboardPage() {
                           </div>
                           <button
                             type="button"
-                            onClick={() => setActiveTab('reports')}
+                            onClick={() => goToTab('reports')}
                             className="cursor-pointer rounded-full bg-[#F25C19] px-3 py-1 text-[11px] font-semibold text-white"
                           >
                             Review
@@ -755,6 +817,8 @@ export function AdminDashboardPage() {
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                             u.role === 'admin'
                               ? 'bg-emerald-100 text-emerald-800'
+                              : u.role === 'employee'
+                                ? 'bg-sky-100 text-sky-800'
                               : u.role === 'recruiter'
                                 ? 'bg-[#F25C19]/15 text-[#F25C19]'
                                 : 'bg-[#DCE8F2] text-[#0E2239]'
@@ -762,6 +826,8 @@ export function AdminDashboardPage() {
                         >
                           {u.role === 'admin'
                             ? 'Admin'
+                            : u.role === 'employee'
+                              ? 'Employee'
                             : u.role === 'recruiter'
                               ? 'Recruiter'
                               : 'Seeker'}

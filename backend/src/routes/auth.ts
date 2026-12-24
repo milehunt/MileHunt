@@ -560,6 +560,8 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           rejectionReason: true,
           passwordHash: true,
           tokenVersion: true,
+          permissions: true,
+          isActive: true,
         },
       });
 
@@ -582,6 +584,10 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           'ACCOUNT_SUSPENDED',
           'Your account has been suspended'
         );
+      }
+
+      if (user.role === 'employee' && !user.isActive) {
+        throw new AppError(403, 'ACCOUNT_DISABLED', 'Your employee account is disabled');
       }
 
       if (user.emailVerified === false) {

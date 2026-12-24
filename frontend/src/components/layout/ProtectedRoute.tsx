@@ -31,7 +31,7 @@ export function ProtectedRoute({
   );
 
   const roleErrorMessage =
-    roles?.length === 1 && roles[0] === 'admin'
+    roles?.includes('admin')
       ? 'Admin access required'
       : roles?.length === 1 && roles[0] === 'seeker'
         ? 'Job seeker access required'

@@ -4,6 +4,7 @@ import { clearSessionCookie, verifySessionToken } from '../lib/auth.js';
 import { getEnv } from '../lib/env.js';
 import { prisma } from '../lib/prisma.js';
 import { AppError } from './errorHandler.js';
+import { normalizeAdminPermissions } from './adminRbac.js';
 
 export async function requireAuth(
   req: Request,
@@ -40,6 +41,8 @@ export async function requireAuth(
         emailVerified: true,
         approvalStatus: true,
         tokenVersion: true,
+        permissions: true,
+        isActive: true,
       },
     });
 
@@ -58,6 +61,12 @@ export async function requireAuth(
           'Your account has been suspended'
         )
       );
+      return;
+    }
+
+    if (user.role === 'employee' && !user.isActive) {
+      clearSessionCookie(res);
+      next(new AppError(403, 'ACCOUNT_DISABLED', 'Your employee account is disabled'));
       return;
     }
 
@@ -106,6 +115,12 @@ export async function requireAuth(
       role: user.role,
       verified: user.verified,
       avatarUrl: user.avatarUrl,
+      ...(user.role === 'employee'
+        ? {
+            permissions: normalizeAdminPermissions(user.permissions),
+            isActive: user.isActive,
+          }
+        : {}),
     };
     next();
   } catch (err) {
@@ -145,11 +160,14 @@ export async function optionalAuth(
         emailVerified: true,
         approvalStatus: true,
         tokenVersion: true,
+        permissions: true,
+        isActive: true,
       },
     });
     if (
       user &&
       user.status !== 'Suspended' &&
+      (user.role !== 'employee' || user.isActive) &&
       user.emailVerified !== false &&
       (user.role !== 'recruiter' ||
         !user.approvalStatus ||
@@ -163,6 +181,12 @@ export async function optionalAuth(
         role: user.role,
         verified: user.verified,
         avatarUrl: user.avatarUrl,
+        ...(user.role === 'employee'
+          ? {
+              permissions: normalizeAdminPermissions(user.permissions),
+              isActive: user.isActive,
+            }
+          : {}),
       };
     }
     next();

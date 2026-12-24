@@ -25,7 +25,13 @@ const LABEL = 'text-xs font-bold tracking-wide text-slate-500 uppercase';
 const VALUE = 'mt-1 text-sm font-medium text-[#0F172A]';
 
 function roleName(role: UserRole) {
-  return role === 'admin' ? 'Admin' : role === 'recruiter' ? 'Recruiter' : 'Seeker';
+  return role === 'admin'
+    ? 'Admin'
+    : role === 'employee'
+      ? 'Employee'
+      : role === 'recruiter'
+        ? 'Recruiter'
+        : 'Seeker';
 }
 
 function safeLink(value: string) {

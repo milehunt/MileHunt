@@ -1,3 +1,4 @@
+import type { UserRole } from '@prisma/client';
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
@@ -59,7 +60,7 @@ const PUBLIC_PERSON_SELECT = {
 interface PublicPersonRow {
   id: string;
   name: string;
-  role: 'seeker' | 'recruiter' | 'admin';
+  role: UserRole;
   city: string;
   verified: boolean;
   lastSeenAt: Date | null;

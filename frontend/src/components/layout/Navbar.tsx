@@ -25,12 +25,14 @@ const PROTECTED_PATHS = ['/recruiter', '/saved', '/applications', '/messages', '
 
 function getRoleLabel(role: UserRole) {
   if (role === 'admin') return 'Admin';
+  if (role === 'employee') return 'Employee';
   if (role === 'recruiter') return 'Recruiter';
   return 'Seeker';
 }
 
 function getRolePillClasses(role: UserRole) {
   if (role === 'admin') return 'bg-emerald-600 text-white';
+  if (role === 'employee') return 'bg-sky-700 text-white';
   if (role === 'recruiter') return 'bg-[#F25C19] text-white';
   return 'bg-[#0E2239] text-white';
 }
@@ -91,11 +93,13 @@ export function Navbar({ onReportBug }: NavbarProps) {
 
   const isSeeker = !isAuthenticated || user?.role === 'seeker';
   const isRecruiter = isAuthenticated && user?.role === 'recruiter';
-  const isAdmin = isAuthenticated && user?.role === 'admin';
+  const isAdmin = isAuthenticated && (user?.role === 'admin' || user?.role === 'employee');
   const isActive = (path: string) =>
     path === '/'
       ? location.pathname === '/' || location.pathname === '/home'
-      : location.pathname === path;
+      : path === '/admin'
+        ? location.pathname.startsWith('/admin')
+        : location.pathname === path;
 
   const handleProtectedNav = (path: '/saved' | '/applications', message: string) => {
     setMobileMenuOpen(false);
@@ -122,7 +126,9 @@ export function Navbar({ onReportBug }: NavbarProps) {
   };
 
   const handleLogout = async () => {
-    const wasProtected = PROTECTED_PATHS.includes(location.pathname);
+    const wasProtected =
+      PROTECTED_PATHS.includes(location.pathname) ||
+      location.pathname.startsWith('/admin/');
     setProfileMenuOpen(false);
     await logout();
     setMobileMenuOpen(false);

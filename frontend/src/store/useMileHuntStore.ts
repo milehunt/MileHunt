@@ -6,6 +6,7 @@ import type {
   AdminUserProfile,
   AdminUserProfileUpdate,
   AdminUserRecord,
+  AdminPermission,
   AppMode,
   ApplicationItem,
   AuthUser,
@@ -186,6 +187,13 @@ interface MileHuntState {
   monthlyRevenuePaise: number;
   activePaidPasses: number;
   auditLogs: AdminAuditLogItem[];
+  adminOverview: {
+    totalUsers: number;
+    liveJobs: number;
+    pendingJobs: number;
+    pendingRecruiters: number;
+    openReports: number;
+  } | null;
   platformSettings: PlatformSettings;
   adminLoading: boolean;
   adminError: string | null;
@@ -408,6 +416,7 @@ const USER_SCOPED_RESET = {
   monthlyRevenuePaise: 0,
   activePaidPasses: 0,
   auditLogs: [] as AdminAuditLogItem[],
+  adminOverview: null,
   adminLoading: false,
   adminError: null,
   currentPlan: 'free' as PlanCode,
@@ -527,6 +536,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   monthlyRevenuePaise: 0,
   activePaidPasses: 0,
   auditLogs: [],
+  adminOverview: null,
   platformSettings: DEFAULT_PLATFORM_SETTINGS,
   adminLoading: false,
   adminError: null,
@@ -1458,6 +1468,13 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   fetchAdminData: async () => {
     set({ adminLoading: true, adminError: null });
     try {
+      const currentUser = get().user;
+      const canAccess = (permission: AdminPermission) =>
+        currentUser?.role === 'admin' ||
+        (currentUser?.role === 'employee' &&
+          currentUser.isActive !== false &&
+          currentUser.permissions?.includes(permission) === true);
+      const emptyItems = <T,>() => ({ items: [] as T[] });
       const [
         jobsRes,
         usersRes,
@@ -1468,22 +1485,57 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         logsRes,
         approvalsRes,
         emailLogsRes,
+        overviewRes,
       ] = await Promise.all([
-        api.get<{ items: Job[] }>('/api/admin/jobs'),
-        api.get<{ items: AdminUserRecord[] }>('/api/admin/users'),
-        api.get<{ items: ReportItem[] }>('/api/admin/reports'),
-        api.get<{ items: AdBanner[] }>('/api/admin/ads'),
-        api.get<{ settings: PlatformSettings }>('/api/admin/settings'),
-        api.get<{
+        canAccess('job_moderation')
+          ? api.get<{ items: Job[] }>('/api/admin/jobs')
+          : Promise.resolve(emptyItems<Job>()),
+        canAccess('users')
+          ? api.get<{ items: AdminUserRecord[] }>('/api/admin/users')
+          : Promise.resolve(emptyItems<AdminUserRecord>()),
+        canAccess('reports')
+          ? api.get<{ items: ReportItem[] }>('/api/admin/reports')
+          : Promise.resolve(emptyItems<ReportItem>()),
+        canAccess('ads_manager')
+          ? api.get<{ items: AdBanner[] }>('/api/admin/ads')
+          : Promise.resolve(emptyItems<AdBanner>()),
+        canAccess('settings')
+          ? api.get<{ settings: PlatformSettings }>('/api/admin/settings')
+          : Promise.resolve({ settings: DEFAULT_PLATFORM_SETTINGS }),
+        canAccess('plans_revenue')
+          ? api.get<{
           items: TransactionItem[];
           monthlyRevenuePaise: number;
           activePaidPasses: number;
-        }>('/api/admin/transactions'),
-        api.get<{ items: AdminAuditLogItem[] }>('/api/admin/audit-logs'),
-        api.get<{ items: RecruiterApprovalItem[]; pendingCount: number }>(
-          '/api/admin/recruiter-approvals'
-        ),
-        api.get<{ items: EmailLogItem[] }>('/api/admin/email-logs'),
+          }>('/api/admin/transactions')
+          : Promise.resolve({
+              items: [] as TransactionItem[],
+              monthlyRevenuePaise: 0,
+              activePaidPasses: 0,
+            }),
+        canAccess('audit_log')
+          ? api.get<{ items: AdminAuditLogItem[] }>('/api/admin/audit-logs')
+          : Promise.resolve(emptyItems<AdminAuditLogItem>()),
+        canAccess('recruiter_approvals')
+          ? api.get<{ items: RecruiterApprovalItem[]; pendingCount: number }>(
+              '/api/admin/recruiter-approvals'
+            )
+          : Promise.resolve({
+              items: [] as RecruiterApprovalItem[],
+              pendingCount: 0,
+            }),
+        canAccess('sent_emails')
+          ? api.get<{ items: EmailLogItem[] }>('/api/admin/email-logs')
+          : Promise.resolve(emptyItems<EmailLogItem>()),
+        currentUser?.role === 'employee' && canAccess('overview')
+          ? api.get<{
+              totalUsers: number;
+              liveJobs: number;
+              pendingJobs: number;
+              pendingRecruiters: number;
+              openReports: number;
+            }>('/api/admin/overview')
+          : Promise.resolve(null),
       ]);
       set({
         adminJobs: jobsRes.items,
@@ -1498,6 +1550,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         recruiterApprovals: approvalsRes.items,
         pendingRecruiterCount: approvalsRes.pendingCount ?? 0,
         emailLogs: emailLogsRes.items,
+        adminOverview: overviewRes,
         adminLoading: false,
         adminError: null,
       });

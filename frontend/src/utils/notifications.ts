@@ -77,6 +77,8 @@ export function buildNotifications(src: NotificationSource): NotificationItem[] 
         ? 'Recruiter'
         : person.role === 'admin'
           ? 'Admin'
+          : person.role === 'employee'
+            ? 'Employee'
           : 'Job Seeker';
     items.push({
       id: `conn-req:${person.connectionId ?? person.id}`,

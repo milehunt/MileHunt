@@ -349,6 +349,8 @@ export function JobsPage() {
                   ? 'Recruiter Account'
                   : user.role === 'admin'
                     ? 'Administrator'
+                  : user.role === 'employee'
+                    ? 'Employee Account'
                     : [profile.headline, profile.location].filter(Boolean).join(' · ') ||
                       'Complete your profile to stand out'}
               </p>

@@ -1563,7 +1563,7 @@ export function ProfilePage() {
                 navigate(
                   user?.role === 'recruiter'
                     ? '/recruiter'
-                    : user?.role === 'admin'
+                    : user?.role === 'admin' || user?.role === 'employee'
                       ? '/admin'
                       : '/applications'
                 );
@@ -1576,6 +1576,8 @@ export function ProfilePage() {
                   ? 'Dashboard'
                   : user?.role === 'admin'
                     ? 'Admin'
+                    : user?.role === 'employee'
+                      ? 'Employee'
                     : 'Applications'}
               </span>
             </button>

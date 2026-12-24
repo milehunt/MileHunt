@@ -1,4 +1,17 @@
-export type UserRole = 'seeker' | 'recruiter' | 'admin';
+export type UserRole = 'seeker' | 'recruiter' | 'admin' | 'employee';
+export type AdminPermission =
+  | 'overview'
+  | 'recruiter_approvals'
+  | 'job_moderation'
+  | 'users'
+  | 'social_users'
+  | 'reports'
+  | 'sent_emails'
+  | 'ads_manager'
+  | 'plans_revenue'
+  | 'audit_log'
+  | 'settings'
+  | 'employees';
 export type RecruiterApprovalStatus =
   | 'pending_email'
   | 'pending_approval'
@@ -33,6 +46,8 @@ export interface AuthUser {
   name: string;
   email: string;
   role: UserRole;
+  permissions?: AdminPermission[];
+  isActive?: boolean;
   verified?: boolean;
   avatarUrl?: string | null;
   approvalStatus?: RecruiterApprovalStatus;

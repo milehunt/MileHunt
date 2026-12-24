@@ -40,6 +40,7 @@ interface MemberProfileModalProps {
 
 function getRoleLabel(role: UserRole) {
   if (role === 'admin') return 'Admin';
+  if (role === 'employee') return 'Employee';
   if (role === 'recruiter') return 'Recruiter';
   return 'Seeker';
 }
@@ -47,6 +48,9 @@ function getRoleLabel(role: UserRole) {
 function getRoleBadgeClasses(role: UserRole) {
   if (role === 'admin') {
     return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30';
+  }
+  if (role === 'employee') {
+    return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30';
   }
   if (role === 'recruiter') {
     return 'bg-[#F25C19]/10 text-[#F25C19] border-[#F25C19]/25 dark:bg-[#F25C19]/15 dark:text-[#FF8A50] dark:border-[#F25C19]/30';

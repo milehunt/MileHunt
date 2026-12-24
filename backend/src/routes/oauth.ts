@@ -581,10 +581,10 @@ async function handleOAuthCallback(
       }
     }
 
-    if (!user || user.role === 'admin') {
+    if (!user || user.role === 'admin' || user.role === 'employee') {
       redirectLoginError(
         res,
-        'Admin accounts cannot sign in with social login.'
+        'This account cannot sign in with social login.'
       );
       return;
     }
@@ -601,6 +601,8 @@ async function handleOAuthCallback(
         role: user.role,
         verified: user.verified,
         avatarUrl: 'avatarUrl' in user ? (user.avatarUrl as string | null) : null,
+        permissions: [],
+        isActive: true,
       },
       user.tokenVersion ?? 0
     );
@@ -866,6 +868,10 @@ async function handleLinkedInCallback(req: Request, res: Response): Promise<void
       email,
       Boolean(emailVerified)
     );
+    if (user.role === 'employee') {
+      redirectLinkedInError(res, 'linkedin_failed');
+      return;
+    }
     const token = signSessionToken(
       {
         id: user.id,
@@ -874,6 +880,8 @@ async function handleLinkedInCallback(req: Request, res: Response): Promise<void
         role: user.role,
         verified: user.verified,
         avatarUrl: user.avatarUrl,
+        permissions: [],
+        isActive: true,
       },
       user.tokenVersion
     );

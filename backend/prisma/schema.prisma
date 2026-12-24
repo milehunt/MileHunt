@@ -11,6 +11,7 @@ enum UserRole {
   seeker
   recruiter
   admin
+  employee
 }
 
 enum UserStatus {
@@ -84,6 +85,8 @@ model User {
   linkedinId    String?    @unique
   authProvider  String     @default("local")
   role          UserRole   @default(seeker)
+  permissions   Json       @default("[]")
+  isActive      Boolean    @default(true)
   status          UserStatus              @default(Active)
   verified        Boolean                 @default(false)
   emailVerified   Boolean                 @default(false)

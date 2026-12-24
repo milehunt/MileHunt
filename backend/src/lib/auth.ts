@@ -13,7 +13,7 @@ const BCRYPT_ROUNDS = 12;
 const DUMMY_PASSWORD_HASH =
   '$2b$12$CwTycUXWue0Thq9StjUM0uJ8.6E7N2M5X0p1Q2r3S4t5U6v7W8x9Y';
 
-const VALID_ROLES = new Set<string>(['seeker', 'recruiter', 'admin']);
+const VALID_ROLES = new Set<string>(['seeker', 'recruiter', 'admin', 'employee']);
 
 export function hashPassword(password: string): Promise<string> {
   return bcrypt.hash(password, BCRYPT_ROUNDS);

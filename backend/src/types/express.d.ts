@@ -1,4 +1,5 @@
 import type { UserRole } from '@prisma/client';
+import type { AdminPermission } from '../middleware/adminRbac.js';
 
 export interface SafeUser {
   id: string;
@@ -7,6 +8,8 @@ export interface SafeUser {
   role: UserRole;
   verified: boolean;
   avatarUrl?: string | null;
+  permissions?: AdminPermission[];
+  isActive?: boolean;
 }
 
 declare global {

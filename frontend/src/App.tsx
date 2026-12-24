@@ -294,10 +294,10 @@ function AppShell() {
             }
           />
           <Route
-            path="/admin"
+            path="/admin/*"
             element={
               <ProtectedRoute
-                allowedRoles={['admin']}
+                allowedRoles={['admin', 'employee']}
                 authToastMessage="Admin access required"
               >
                 <AdminDashboardPage />

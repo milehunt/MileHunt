@@ -33,6 +33,7 @@ const PROTECTED_PATHS = [
 
 function getRoleLabel(role: UserRole) {
   if (role === 'admin') return 'Admin';
+  if (role === 'employee') return 'Employee';
   if (role === 'recruiter') return 'Recruiter';
   return 'Seeker';
 }
@@ -41,6 +42,7 @@ function getRoleBadgeClasses(role: UserRole) {
   if (role === 'admin') {
     return 'bg-emerald-600 text-white';
   }
+  if (role === 'employee') return 'bg-sky-700 text-white';
   if (role === 'recruiter') {
     return 'bg-[#F25C19] text-white';
   }
@@ -75,7 +77,7 @@ export function MobileBottomNav() {
   const isDark = theme === 'dark';
   const isSeeker = isAuthenticated && user?.role === 'seeker';
   const isRecruiter = isAuthenticated && user?.role === 'recruiter';
-  const isAdmin = isAuthenticated && user?.role === 'admin';
+  const isAdmin = isAuthenticated && (user?.role === 'admin' || user?.role === 'employee');
 
   // Lock background scroll while bottom sheet is open (phone view only)
   useEffect(() => {
@@ -94,7 +96,7 @@ export function MobileBottomNav() {
   const isHomeActive = location.pathname === '/' && !anySheetOpen;
   const isApplyActive =
     ((isRecruiter && location.pathname === '/recruiter') ||
-      (isAdmin && location.pathname === '/admin') ||
+      (isAdmin && location.pathname.startsWith('/admin')) ||
       location.pathname === '/applications' ||
       location.pathname === '/jobs') &&
     !anySheetOpen;
@@ -119,7 +121,7 @@ export function MobileBottomNav() {
       navigate('/recruiter');
       return;
     }
-    if (user.role === 'admin') {
+    if (user.role === 'admin' || user.role === 'employee') {
       navigate('/admin');
       return;
     }

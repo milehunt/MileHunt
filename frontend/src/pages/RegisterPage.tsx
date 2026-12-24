@@ -479,7 +479,8 @@ export function RegisterPage() {
 
   useEffect(() => {
     if (authInitialized && isAuthenticated && currentUser) {
-      if (currentUser.role === 'admin') navigate('/admin', { replace: true });
+      if (currentUser.role === 'admin' || currentUser.role === 'employee')
+        navigate('/admin', { replace: true });
       else if (currentUser.role === 'recruiter')
         navigate('/recruiter', { replace: true });
       else navigate('/jobs', { replace: true });
@@ -528,7 +529,7 @@ export function RegisterPage() {
   const strength = getPasswordStrength(passwordValue);
 
   const redirectByRole = (role: UserRole) => {
-    if (role === 'admin') {
+    if (role === 'admin' || role === 'employee') {
       navigate('/admin');
     } else if (role === 'recruiter') {
       navigate('/recruiter');
