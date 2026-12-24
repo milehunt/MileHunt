@@ -52,6 +52,7 @@ describe('ReportBugModal', () => {
         subject: 'Bug report: Search results do not update',
         message:
           'Changing the search term leaves the same results.\n\nPage URL: http://localhost:3000/jobs?search=frontend',
+        kind: 'bug_report',
       });
       expect(onClose).toHaveBeenCalledOnce();
     });

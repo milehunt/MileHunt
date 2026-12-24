@@ -354,7 +354,7 @@ export type ReportStatus = 'Open' | 'Reviewing' | 'Resolved' | 'Dismissed';
 
 export interface ReportItem {
   id: string;
-  targetType: 'Job' | 'User';
+  targetType: 'Job' | 'User' | 'Bug';
   targetTitle: string;
   reason: string;
   reportedBy: string;

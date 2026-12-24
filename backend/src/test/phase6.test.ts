@@ -1,6 +1,11 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { UserRole, UserStatus } from '@prisma/client';
+import type {
+  ReportStatus,
+  ReportTargetType,
+  UserRole,
+  UserStatus,
+} from '@prisma/client';
 
 const sentOtps = new Map<string, string>();
 
@@ -65,11 +70,23 @@ interface MockContactMessage {
   createdAt: Date;
 }
 
+interface MockReport {
+  id: string;
+  targetType: ReportTargetType;
+  targetTitle: string;
+  reason: string;
+  reportedBy: string;
+  reporterId: string | null;
+  createdAt: string;
+  status: ReportStatus;
+}
+
 const db = {
   users: new Map<string, MockUser>(),
   otps: new Map<string, MockOtp>(),
   resetTokens: new Map<string, MockResetToken>(),
   contacts: [] as MockContactMessage[],
+  reports: [] as MockReport[],
   nextUserId: 1,
   nextOtpId: 1,
   nextTokenId: 1,
@@ -280,6 +297,12 @@ vi.mock('../lib/prisma.js', () => ({
         }
       ),
     },
+    report: {
+      create: vi.fn(async ({ data }: { data: MockReport }) => {
+        db.reports.push(data);
+        return data;
+      }),
+    },
   },
 }));
 
@@ -294,6 +317,7 @@ describe('Phase 6 - Password Reset & Contact Emails', () => {
     db.otps.clear();
     db.resetTokens.clear();
     db.contacts.length = 0;
+    db.reports.length = 0;
     db.nextUserId = 1;
     db.nextOtpId = 1;
     db.nextTokenId = 1;
@@ -434,6 +458,33 @@ describe('Phase 6 - Password Reset & Contact Emails', () => {
     expect(sentEmails[0].to).toBe('milehunt.india@gmail.com');
     expect(sentEmails[0].replyTo).toBe('priya@example.com');
     expect(sentEmails[0].subject).toContain('Question about hiring groups');
+    expect(db.reports).toHaveLength(0);
+  });
+
+  it('creates an admin-queue bug report while keeping the contact message and support email', async () => {
+    const app = createApp();
+    const res = await request(app).post('/api/contact').send({
+      name: 'Priya Nair',
+      email: 'priya@example.com',
+      subject: 'Bug report: Profile page error',
+      message: 'The profile page shows an error after saving.',
+      kind: 'bug_report',
+    });
+
+    expect(res.status).toBe(201);
+    expect(res.body.reportCreated).toBe(true);
+    expect(db.contacts).toHaveLength(1);
+    expect(db.reports).toHaveLength(1);
+    expect(db.reports[0]).toMatchObject({
+      targetType: 'Bug',
+      targetTitle: 'Profile page error',
+      reason: 'The profile page shows an error after saving.',
+      reportedBy: 'Priya Nair <priya@example.com>',
+      reporterId: null,
+      status: 'Open',
+    });
+    expect(sentEmails).toHaveLength(1);
+    expect(sentEmails[0].to).toBe('milehunt.india@gmail.com');
   });
 
   it('rate-limits forgot-password, reset-password, and contact endpoints', async () => {

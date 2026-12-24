@@ -43,6 +43,7 @@ enum JobModerationStatus {
 enum ReportTargetType {
   Job
   User
+  Bug
 }
 
 enum ReportStatus {

@@ -917,7 +917,7 @@ export function AdminDashboardPage() {
                       No reports in the queue
                     </p>
                     <p className="mt-1 text-xs text-slate-500">
-                      All reported jobs and user accounts have been handled.
+                      No job, user, or bug reports are waiting for review.
                     </p>
                   </div>
                 ) : (

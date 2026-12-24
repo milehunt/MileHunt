@@ -249,6 +249,7 @@ interface MileHuntState {
     email: string;
     subject: string;
     message: string;
+    kind?: 'contact' | 'bug_report';
   }) => Promise<string>;
 
   fetchPublicConfig: () => Promise<void>;

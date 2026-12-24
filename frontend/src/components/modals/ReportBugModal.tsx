@@ -63,6 +63,7 @@ export function ReportBugModal({ onClose }: ReportBugModalProps) {
         email: values.email,
         subject: `Bug report: ${values.title}`,
         message: `${values.description}\n\nPage URL: ${pageUrl}`,
+        kind: 'bug_report',
       });
       onClose();
     } catch (error) {

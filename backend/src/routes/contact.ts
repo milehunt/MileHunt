@@ -1,9 +1,11 @@
+import crypto from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import { Router } from 'express';
 import { z } from 'zod';
 import { sendEmail } from '../lib/email.js';
 import { getEnv } from '../lib/env.js';
 import { prisma } from '../lib/prisma.js';
+import { formatDisplayDate } from '../lib/serializers.js';
 import { type AuthRateLimitOptions } from '../middleware/rateLimit.js';
 
 const contactSchema = z.object({
@@ -32,6 +34,7 @@ const contactSchema = z.object({
     .trim()
     .min(10, 'Message must be at least 10 characters')
     .max(4000, 'Message is too long'),
+  kind: z.enum(['contact', 'bug_report']).default('contact'),
 });
 
 export function createContactRouter(rateLimitOptions?: AuthRateLimitOptions) {
@@ -56,8 +59,7 @@ export function createContactRouter(rateLimitOptions?: AuthRateLimitOptions) {
     try {
       const data = contactSchema.parse(req.body);
       const env = getEnv();
-
-      const saved = await prisma.contactMessage.create({
+      const contactMessage = prisma.contactMessage.create({
         data: {
           name: data.name,
           email: data.email,
@@ -69,6 +71,25 @@ export function createContactRouter(rateLimitOptions?: AuthRateLimitOptions) {
           createdAt: true,
         },
       });
+      const operations =
+        data.kind === 'bug_report'
+          ? await prisma.$transaction([
+              contactMessage,
+              prisma.report.create({
+                data: {
+                  id: `rep-${crypto.randomUUID()}`,
+                  targetType: 'Bug',
+                  targetTitle: data.subject.replace(/^Bug report:\s*/i, ''),
+                  reason: data.message,
+                  reportedBy: `${data.name} <${data.email}>`,
+                  reporterId: null,
+                  createdAt: formatDisplayDate(),
+                  status: 'Open',
+                },
+              }),
+            ])
+          : [await contactMessage];
+      const [saved] = operations;
 
       let emailSent = true;
       try {
@@ -91,6 +112,7 @@ export function createContactRouter(rateLimitOptions?: AuthRateLimitOptions) {
 
       res.status(201).json({
         ok: true,
+        reportCreated: data.kind === 'bug_report',
         emailSent,
         message: emailSent
           ? 'Your message has been sent. Our support team will reply soon.'
