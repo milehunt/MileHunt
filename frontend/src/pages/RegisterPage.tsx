@@ -28,6 +28,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { AuthLayout } from '../components/auth/AuthLayout';
+import { LinkedInButton } from '../components/auth/LinkedInButton';
 import { ApiError, resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type { UserRole } from '../types';
@@ -455,6 +456,13 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const verifyEmailParam = searchParams.get('verifyEmail')?.trim() ?? '';
+  const linkedInErrorParam = searchParams.get('error');
+  const linkedInError =
+    linkedInErrorParam === 'linkedin_cancelled'
+      ? 'LinkedIn sign-up was cancelled.'
+      : linkedInErrorParam === 'linkedin_failed'
+        ? 'LinkedIn sign-up failed. Please try again or use email and password.'
+        : null;
 
   const registerUser = useMileHuntStore((s) => s.register);
   const oauthProviders = useMileHuntStore((s) => s.oauthProviders);
@@ -605,6 +613,14 @@ export function RegisterPage() {
       compact
     >
       <div className="mh-card rounded-3xl p-5 sm:p-6">
+        {linkedInError && (
+          <div
+            role="alert"
+            className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
+          >
+            {linkedInError}
+          </div>
+        )}
         {pendingApprovalInfo ? (
           <PendingApprovalStep
             email={pendingApprovalInfo.email}
@@ -1039,12 +1055,12 @@ export function RegisterPage() {
                 <div className="my-4 flex items-center gap-3">
                   <div className="h-px flex-1 bg-[#E2E8F0] dark:bg-[#262e3d]" />
                   <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                    Or sign up with
+                    OR
                   </span>
                   <div className="h-px flex-1 bg-[#E2E8F0] dark:bg-[#262e3d]" />
                 </div>
 
-                <div className="flex justify-center">
+                <div className="flex flex-wrap justify-center gap-2">
                   <button
                     type="button"
                     disabled={isSubmitting}
@@ -1056,6 +1072,12 @@ export function RegisterPage() {
                     </span>
                     <span>Google</span>
                   </button>
+                  <LinkedInButton
+                    mode="signup"
+                    role="seeker"
+                    profileState={selectedState}
+                    disabled={isSubmitting}
+                  />
                 </div>
               </>
             )}

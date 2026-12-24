@@ -79,7 +79,9 @@ model User {
   name          String
   avatarUrl     String?
   email         String     @unique
-  passwordHash  String
+  passwordHash  String?
+  linkedinId    String?    @unique
+  authProvider  String     @default("local")
   role          UserRole   @default(seeker)
   status          UserStatus              @default(Active)
   verified        Boolean                 @default(false)

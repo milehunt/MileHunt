@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { ArrowRight, Clock, Eye, EyeOff, Loader2, Lock, Mail } from 'lucide-react';
 import { AuthLayout } from '../components/auth/AuthLayout';
+import { LinkedInButton } from '../components/auth/LinkedInButton';
 import { ApiError, resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 
@@ -20,6 +21,7 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const oauthErrorParam = searchParams.get('oauth_error');
+  const linkedInErrorParam = searchParams.get('error');
   const login = useMileHuntStore((s) => s.login);
   const oauthProviders = useMileHuntStore((s) => s.oauthProviders);
   const oauthProvidersLoaded = useMileHuntStore((s) => s.oauthProvidersLoaded);
@@ -34,7 +36,13 @@ export function LoginPage() {
   const [formErrorTone, setFormErrorTone] = useState<'error' | 'pending'>(
     'error'
   );
-  const displayedError = formError ?? oauthErrorParam;
+  const linkedInError =
+    linkedInErrorParam === 'linkedin_cancelled'
+      ? 'LinkedIn sign-in was cancelled.'
+      : linkedInErrorParam === 'linkedin_failed'
+        ? 'LinkedIn sign-in failed. Please try again or use your email and password.'
+        : null;
+  const displayedError = formError ?? linkedInError ?? oauthErrorParam;
 
   useEffect(() => {
     void fetchOAuthProviders();
@@ -273,13 +281,13 @@ export function LoginPage() {
         <div className="my-5 flex items-center gap-3">
           <div className="h-px flex-1 bg-[#E2E8F0]" />
           <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-            Or continue with
+            OR
           </span>
           <div className="h-px flex-1 bg-[#E2E8F0]" />
         </div>
 
         {/* Social Buttons (Real OAuth) */}
-        <div className="flex justify-center">
+        <div className="flex flex-wrap justify-center gap-2">
           <button
             type="button"
             disabled={isSubmitting}
@@ -289,6 +297,7 @@ export function LoginPage() {
             <span className="font-display font-extrabold text-[#F25C19]">G</span>
             <span>Google</span>
           </button>
+          <LinkedInButton mode="login" disabled={isSubmitting} />
         </div>
 
         <p className="mt-6 text-center text-xs text-slate-600">

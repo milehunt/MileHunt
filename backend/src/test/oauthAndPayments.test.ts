@@ -15,7 +15,7 @@ interface MockUser {
   id: string;
   name: string;
   email: string;
-  passwordHash: string;
+  passwordHash: string | null;
   role: UserRole;
   status: UserStatus;
   verified: boolean;
@@ -24,6 +24,10 @@ interface MockUser {
   tokenVersion: number;
   plan: PlanCode;
   planExpiresAt: Date | null;
+  linkedinId?: string | null;
+  authProvider?: string;
+  avatarUrl?: string | null;
+  state?: string;
 }
 
 interface MockOtp {
@@ -141,11 +145,16 @@ vi.mock('../lib/prisma.js', () => ({
           where,
           select,
         }: {
-          where: { id?: string; email?: string };
+          where: { id?: string; email?: string; linkedinId?: string };
           select?: Record<string, boolean>;
         }) => {
           let row: MockUser | undefined;
           if (where.id) row = db.users.get(where.id);
+          else if (where.linkedinId) {
+            row = Array.from(db.users.values()).find(
+              (u) => u.linkedinId === where.linkedinId
+            );
+          }
           else if (where.email) {
             for (const u of db.users.values()) {
               if (u.email === where.email) {
@@ -157,12 +166,29 @@ vi.mock('../lib/prisma.js', () => ({
           return row ? pick(row as unknown as Record<string, unknown>, select) : null;
         }
       ),
+      findFirst: vi.fn(
+        async ({
+          where,
+          select,
+        }: {
+          where: { email?: { equals: string; mode?: string } };
+          select?: Record<string, boolean>;
+        }) => {
+          const targetEmail = where.email?.equals.toLowerCase();
+          const row = Array.from(db.users.values()).find(
+            (u) => u.email.toLowerCase() === targetEmail
+          );
+          return row
+            ? pick(row as unknown as Record<string, unknown>, select)
+            : null;
+        }
+      ),
       create: vi.fn(
         async ({
           data,
           select,
         }: {
-          data: Partial<MockUser> & { name: string; email: string; passwordHash: string; role: UserRole };
+          data: Partial<MockUser> & { name: string; email: string; passwordHash: string | null; role: UserRole };
           select?: Record<string, boolean>;
         }) => {
           const row: MockUser = {
@@ -174,6 +200,10 @@ vi.mock('../lib/prisma.js', () => ({
             status: 'Active',
             verified: false,
             emailVerified: data.emailVerified ?? false,
+            linkedinId: data.linkedinId ?? null,
+            authProvider: data.authProvider ?? 'local',
+            avatarUrl: data.avatarUrl ?? null,
+            state: data.state ?? '',
             joinedAt: data.joinedAt ?? '22 Dec 2026',
             tokenVersion: 0,
             plan: 'free',
@@ -191,7 +221,20 @@ vi.mock('../lib/prisma.js', () => ({
           where: { id: string };
           data: Partial<MockUser>;
         }) => {
-          const updated = { ...db.users.get(where.id)!, ...data };
+          const existing = db.users.get(where.id)!;
+          const tokenVersionUpdate = (
+            data as { tokenVersion?: number | { increment?: number } }
+          ).tokenVersion;
+          const updated = {
+            ...existing,
+            ...data,
+            ...(tokenVersionUpdate && typeof tokenVersionUpdate === 'object'
+              ? {
+                  tokenVersion:
+                    existing.tokenVersion + (tokenVersionUpdate.increment ?? 0),
+                }
+              : {}),
+          };
           db.users.set(where.id, updated);
           return updated;
         }
@@ -336,7 +379,9 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
     delete process.env.GOOGLE_CALLBACK_URL;
     delete process.env.LINKEDIN_CLIENT_ID;
     delete process.env.LINKEDIN_CLIENT_SECRET;
+    delete process.env.LINKEDIN_REDIRECT_URI;
     delete process.env.LINKEDIN_CALLBACK_URL;
+    delete process.env.FRONTEND_URL;
     delete process.env.RAZORPAY_KEY_ID;
     delete process.env.RAZORPAY_KEY_SECRET;
     delete process.env.RAZORPAY_WEBHOOK_SECRET;
@@ -361,6 +406,13 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
 
     const conf = await request(app).get('/api/auth/oauth/providers');
     expect(conf.body).toEqual({ google: true, linkedin: false });
+
+    process.env.LINKEDIN_CLIENT_ID = 'test-linkedin-id';
+    process.env.LINKEDIN_CLIENT_SECRET = 'test-linkedin-secret';
+    process.env.LINKEDIN_REDIRECT_URI =
+      'http://localhost:4000/api/auth/linkedin/callback';
+    const linkedInConf = await request(app).get('/api/auth/oauth/providers');
+    expect(linkedInConf.body).toEqual({ google: true, linkedin: true });
 
     const adminAttempt = await request(app).get('/api/auth/google?role=admin');
     expect(adminAttempt.status).toBe(302);
@@ -461,6 +513,187 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
       `/api/auth/google/callback?code=admin-code&state=${adminState}`
     );
     expect(adminCb.headers.location).toContain('Admin%20accounts%20cannot');
+  });
+
+  it('creates a LinkedIn seeker account without a password and hydrates its session', async () => {
+    process.env.FRONTEND_URL = 'https://milehunt.in';
+    process.env.LINKEDIN_CLIENT_ID = 'test-linkedin-id';
+    process.env.LINKEDIN_CLIENT_SECRET = 'test-linkedin-secret';
+    process.env.LINKEDIN_REDIRECT_URI =
+      'http://localhost:4000/api/auth/linkedin/callback';
+
+    const app = createApp();
+    const agent = request.agent(app);
+    const start = await agent.get(
+      '/api/auth/linkedin?mode=signup&role=seeker&profileState=Maharashtra'
+    );
+    const authorizeUrl = new URL(start.headers.location);
+    expect(authorizeUrl.origin).toBe('https://www.linkedin.com');
+    expect(authorizeUrl.searchParams.get('redirect_uri')).toBe(
+      process.env.LINKEDIN_REDIRECT_URI
+    );
+    expect(authorizeUrl.searchParams.get('scope')).toBe('openid profile email');
+    const state = authorizeUrl.searchParams.get('state')!;
+    expect(start.headers['set-cookie']?.[0]).toContain('HttpOnly');
+    expect(start.headers['set-cookie']?.[0]).toContain('SameSite=Lax');
+
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access_token: 'linkedin-access-token' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            sub: 'linkedin-sub-123',
+            email: 'new.seeker@example.com',
+            given_name: 'New',
+            family_name: 'Seeker',
+            picture: 'https://media.linkedin.com/profile.jpg',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    const callback = await agent.get(
+      `/api/auth/linkedin/callback?code=linkedin-code&state=${state}`
+    );
+    expect(callback.status).toBe(302);
+    expect(callback.headers.location).toBe(
+      'https://milehunt.in/profile?onboarding=linkedin'
+    );
+
+    const created = Array.from(db.users.values()).find(
+      (user) => user.email === 'new.seeker@example.com'
+    );
+    expect(created).toMatchObject({
+      name: 'New Seeker',
+      passwordHash: null,
+      linkedinId: 'linkedin-sub-123',
+      authProvider: 'linkedin',
+      emailVerified: true,
+      avatarUrl: 'https://media.linkedin.com/profile.jpg',
+      state: 'Maharashtra',
+    });
+
+    const passwordLogin = await request(app).post('/api/auth/login').send({
+      email: 'new.seeker@example.com',
+      password: 'some-password',
+    });
+    expect(passwordLogin.status).toBe(401);
+
+    const session = await agent.get('/api/auth/me');
+    expect(session.status).toBe(200);
+    expect(session.body.user.email).toBe('new.seeker@example.com');
+    expect(session.body.user.role).toBe('seeker');
+  });
+
+  it('links LinkedIn to a case-insensitive email match and supports returning login', async () => {
+    process.env.FRONTEND_URL = 'https://milehunt.in';
+    process.env.LINKEDIN_CLIENT_ID = 'test-linkedin-id';
+    process.env.LINKEDIN_CLIENT_SECRET = 'test-linkedin-secret';
+    process.env.LINKEDIN_REDIRECT_URI =
+      'http://localhost:4000/api/auth/linkedin/callback';
+    db.users.set('existing-user', {
+      id: 'existing-user',
+      name: 'Existing Member',
+      email: 'Existing.Member@example.com',
+      passwordHash: 'local-password-hash',
+      role: 'seeker',
+      status: 'Active',
+      verified: false,
+      emailVerified: false,
+      joinedAt: '22 Dec 2026',
+      tokenVersion: 0,
+      plan: 'free',
+      planExpiresAt: null,
+      linkedinId: null,
+      authProvider: 'local',
+      avatarUrl: null,
+      state: '',
+    });
+
+    const app = createApp();
+    const agent = request.agent(app);
+    const mockLinkedInProfile = () =>
+      vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: 'linkedin-access-token' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(
+            JSON.stringify({
+              sub: 'linkedin-existing-sub',
+              email: 'existing.member@example.com',
+              email_verified: true,
+              name: 'Existing Member',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          )
+        );
+
+    const start = await agent.get('/api/auth/linkedin?mode=login');
+    const state = new URL(start.headers.location).searchParams.get('state')!;
+    mockLinkedInProfile();
+    const callback = await agent.get(
+      `/api/auth/linkedin/callback?code=link-code&state=${state}`
+    );
+    expect(callback.headers.location).toBe('https://milehunt.in/');
+    expect(db.users.get('existing-user')).toMatchObject({
+      email: 'Existing.Member@example.com',
+      passwordHash: null,
+      linkedinId: 'linkedin-existing-sub',
+      authProvider: 'local',
+      emailVerified: true,
+      tokenVersion: 1,
+    });
+
+    const returningStart = await agent.get('/api/auth/linkedin?mode=login');
+    const returningState = new URL(returningStart.headers.location).searchParams.get(
+      'state'
+    )!;
+    mockLinkedInProfile();
+    const returningCallback = await agent.get(
+      `/api/auth/linkedin/callback?code=return-code&state=${returningState}`
+    );
+    expect(returningCallback.headers.location).toBe('https://milehunt.in/');
+    expect(db.users.size).toBe(1);
+    expect((await agent.get('/api/auth/me')).body.user.id).toBe('existing-user');
+  });
+
+  it('redirects LinkedIn authorization cancellation to the stable error code', async () => {
+    process.env.FRONTEND_URL = 'https://milehunt.in';
+    const response = await request(createApp()).get(
+      '/api/auth/linkedin/callback?error=access_denied'
+    );
+    expect(response.status).toBe(302);
+    expect(response.headers.location).toBe(
+      'https://milehunt.in/login?error=linkedin_cancelled'
+    );
+    expect(response.headers['set-cookie']?.[0]).toContain('SameSite=Lax');
+  });
+
+  it('rejects a LinkedIn callback with a state value that does not match the cookie', async () => {
+    process.env.FRONTEND_URL = 'https://milehunt.in';
+    process.env.LINKEDIN_CLIENT_ID = 'test-linkedin-id';
+    process.env.LINKEDIN_CLIENT_SECRET = 'test-linkedin-secret';
+    process.env.LINKEDIN_REDIRECT_URI =
+      'http://localhost:4000/api/auth/linkedin/callback';
+
+    const agent = request.agent(createApp());
+    await agent.get('/api/auth/linkedin?mode=login');
+    const callback = await agent.get(
+      '/api/auth/linkedin/callback?code=linkedin-code&state=wrong-state'
+    );
+    expect(callback.headers.location).toBe(
+      'https://milehunt.in/login?error=linkedin_failed'
+    );
+    expect(db.users.size).toBe(0);
   });
 
   it('creates Razorpay orders, verifies HMAC signatures, handles webhooks, and unlocks recruiter unlimited jobs', async () => {

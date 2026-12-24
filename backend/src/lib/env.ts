@@ -7,6 +7,7 @@ const envSchema = z.object({
     .enum(['development', 'test', 'production'])
     .default('development'),
   FRONTEND_ORIGIN: z.string().url('FRONTEND_ORIGIN must be a valid URL'),
+  FRONTEND_URL: z.string().default(''),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
   JWT_SECRET: z
     .string()
@@ -36,6 +37,7 @@ const envSchema = z.object({
   GOOGLE_CALLBACK_URL: z.string().default(''),
   LINKEDIN_CLIENT_ID: z.string().default(''),
   LINKEDIN_CLIENT_SECRET: z.string().default(''),
+  LINKEDIN_REDIRECT_URI: z.string().default(''),
   LINKEDIN_CALLBACK_URL: z.string().default(''),
   RAZORPAY_KEY_ID: z.string().default(''),
   RAZORPAY_KEY_SECRET: z.string().default(''),

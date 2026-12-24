@@ -31,6 +31,41 @@ interface ProviderConfig {
   scope: string;
 }
 
+interface LinkedInProfile {
+  sub?: string;
+  email?: string;
+  email_verified?: boolean;
+  name?: string;
+  given_name?: string;
+  family_name?: string;
+  picture?: string;
+}
+
+interface OAuthSessionUser {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  verified: boolean;
+  avatarUrl: string | null;
+  status: 'Active' | 'Suspended';
+  tokenVersion: number;
+  emailVerified?: boolean;
+  linkedinId?: string | null;
+  state?: string;
+}
+
+function hasLinkedInSubject(
+  profile: LinkedInProfile
+): profile is LinkedInProfile & { sub: string } {
+  return typeof profile.sub === 'string' && Boolean(profile.sub.trim());
+}
+
+function frontendBaseUrl(): string {
+  const env = getEnv();
+  return (env.FRONTEND_URL || env.FRONTEND_ORIGIN).replace(/\/+$/, '');
+}
+
 function getProviderConfig(provider: OAuthProvider): ProviderConfig | null {
   const env = getEnv();
   if (provider === 'google') {
@@ -48,14 +83,15 @@ function getProviderConfig(provider: OAuthProvider): ProviderConfig | null {
       scope: 'openid email profile',
     };
   }
-  if (!env.LINKEDIN_CLIENT_ID || !env.LINKEDIN_CLIENT_SECRET || !env.LINKEDIN_CALLBACK_URL) {
+  const callbackUrl = env.LINKEDIN_REDIRECT_URI || env.LINKEDIN_CALLBACK_URL;
+  if (!env.LINKEDIN_CLIENT_ID || !env.LINKEDIN_CLIENT_SECRET || !callbackUrl) {
     return null;
   }
   return {
     provider: 'linkedin',
     clientId: env.LINKEDIN_CLIENT_ID,
     clientSecret: env.LINKEDIN_CLIENT_SECRET,
-    callbackUrl: env.LINKEDIN_CALLBACK_URL,
+    callbackUrl,
     authUrl: 'https://www.linkedin.com/oauth/v2/authorization',
     tokenUrl: 'https://www.linkedin.com/oauth/v2/accessToken',
     userInfoUrl: 'https://api.linkedin.com/v2/userinfo',
@@ -64,9 +100,14 @@ function getProviderConfig(provider: OAuthProvider): ProviderConfig | null {
 }
 
 function redirectLoginError(res: Response, message: string): void {
-  const env = getEnv();
-  const base = env.FRONTEND_ORIGIN.replace(/\/+$/, '');
-  res.redirect(`${base}/login?oauth_error=${encodeURIComponent(message)}`);
+  res.redirect(`${frontendBaseUrl()}/login?oauth_error=${encodeURIComponent(message)}`);
+}
+
+function redirectLinkedInError(
+  res: Response,
+  error: 'linkedin_cancelled' | 'linkedin_failed'
+): void {
+  res.redirect(`${frontendBaseUrl()}/login?error=${error}`);
 }
 
 function formatJoinedDate(date = new Date()): string {
@@ -84,15 +125,28 @@ function safeEqual(a: string, b: string): boolean {
   return crypto.timingSafeEqual(ba, bb);
 }
 
+function assertLinkedInUserAllowed(user: OAuthSessionUser): void {
+  if (user.role === 'admin') {
+    throw new Error('Admin accounts cannot sign in with LinkedIn');
+  }
+  if (user.status === 'Suspended') {
+    throw new Error('Suspended accounts cannot sign in with LinkedIn');
+  }
+}
+
 function parseRequestedRole(raw: unknown): 'seeker' | 'recruiter' | null {
   if (raw === undefined || raw === '') return 'seeker';
   if (raw === 'seeker' || raw === 'recruiter') return raw;
   return null;
 }
 
-function setOAuthStateCookie(res: Response, value: string): void {
+function setOAuthStateCookie(
+  res: Response,
+  value: string,
+  provider: OAuthProvider
+): void {
   const env = getEnv();
-  const sameSite = resolveCookieSameSite();
+  const sameSite = provider === 'linkedin' ? 'lax' : resolveCookieSameSite();
   res.cookie(OAUTH_STATE_COOKIE, value, {
     httpOnly: true,
     secure: env.NODE_ENV === 'production' || sameSite === 'none',
@@ -102,9 +156,9 @@ function setOAuthStateCookie(res: Response, value: string): void {
   });
 }
 
-function clearOAuthStateCookie(res: Response): void {
+function clearOAuthStateCookie(res: Response, provider: OAuthProvider): void {
   const env = getEnv();
-  const sameSite = resolveCookieSameSite();
+  const sameSite = provider === 'linkedin' ? 'lax' : resolveCookieSameSite();
   res.clearCookie(OAUTH_STATE_COOKIE, {
     httpOnly: true,
     secure: env.NODE_ENV === 'production' || sameSite === 'none',
@@ -120,6 +174,10 @@ async function handleOAuthStart(
 ): Promise<void> {
   const config = getProviderConfig(provider);
   if (!config) {
+    if (provider === 'linkedin') {
+      redirectLinkedInError(res, 'linkedin_failed');
+      return;
+    }
     redirectLoginError(
       res,
       `${provider === 'google' ? 'Google' : 'LinkedIn'} login is not configured on the server yet.`
@@ -129,15 +187,30 @@ async function handleOAuthStart(
 
   const role = parseRequestedRole(req.query.role);
   if (!role) {
+    if (provider === 'linkedin') {
+      redirectLinkedInError(res, 'linkedin_failed');
+      return;
+    }
     redirectLoginError(res, 'Social login only allows seeker or recruiter roles.');
     return;
   }
+
+  const rawMode = typeof req.query.mode === 'string' ? req.query.mode : 'login';
+  if (provider === 'linkedin' && rawMode !== 'login' && rawMode !== 'signup') {
+    redirectLinkedInError(res, 'linkedin_failed');
+    return;
+  }
+  const mode = rawMode === 'signup' ? 'signup' : 'login';
 
   const requestedState = typeof req.query.profileState === 'string' ? req.query.profileState : '';
   const profileState = INDIA_STATES.includes(requestedState) ? requestedState : '';
 
   const state = crypto.randomBytes(24).toString('hex');
-  setOAuthStateCookie(res, `${state}.${role}.${encodeURIComponent(profileState)}`);
+  setOAuthStateCookie(
+    res,
+    `${state}.${role}.${encodeURIComponent(profileState)}.${mode}`,
+    provider
+  );
 
   const params = new URLSearchParams({
     client_id: config.clientId,
@@ -165,7 +238,7 @@ async function handleOAuthCallback(
   }
 
   const stored = req.cookies?.[OAUTH_STATE_COOKIE];
-  clearOAuthStateCookie(res);
+  clearOAuthStateCookie(res, provider);
 
   if (req.query.error === 'access_denied') {
     redirectLoginError(
@@ -433,6 +506,268 @@ async function handleOAuthCallback(
   }
 }
 
+async function findOrCreateLinkedInUser(
+  profile: LinkedInProfile & { sub: string },
+  role: UserRole,
+  profileState: string,
+  email: string,
+  emailVerified: boolean
+): Promise<{ user: OAuthSessionUser; created: boolean }> {
+  const select = {
+    id: true,
+    name: true,
+    email: true,
+    role: true,
+    verified: true,
+    avatarUrl: true,
+    status: true,
+    tokenVersion: true,
+    emailVerified: true,
+    linkedinId: true,
+    state: true,
+  } as const;
+
+  const existingByLinkedInId = await prisma.user.findUnique({
+    where: { linkedinId: profile.sub },
+    select,
+  });
+  if (existingByLinkedInId) {
+    assertLinkedInUserAllowed(existingByLinkedInId);
+    if (existingByLinkedInId.emailVerified) {
+      return { user: existingByLinkedInId, created: false };
+    }
+    const updated = await prisma.user.update({
+      where: { id: existingByLinkedInId.id },
+      data: { emailVerified },
+      select,
+    });
+    return { user: updated, created: false };
+  }
+
+  const legacyLinkedInAccount = await prisma.oAuthAccount.findUnique({
+    where: {
+      provider_providerUserId: {
+        provider: 'linkedin',
+        providerUserId: profile.sub,
+      },
+    },
+    include: { user: { select } },
+  });
+  if (legacyLinkedInAccount) {
+    const user = legacyLinkedInAccount.user;
+    assertLinkedInUserAllowed(user);
+    if (user.linkedinId && user.linkedinId !== profile.sub) {
+      throw new Error('LinkedIn identity is already linked to another account');
+    }
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        linkedinId: profile.sub,
+        ...(!user.avatarUrl && profile.picture ? { avatarUrl: profile.picture } : {}),
+      },
+      select,
+    });
+    return { user: updated, created: false };
+  }
+
+  if (!email || !emailVerified) {
+    throw new Error('LinkedIn must provide a verified email for account linking');
+  }
+
+  const existingByEmail = await prisma.user.findFirst({
+    where: { email: { equals: email, mode: 'insensitive' } },
+    select,
+  });
+  if (existingByEmail) {
+    assertLinkedInUserAllowed(existingByEmail);
+    if (existingByEmail.linkedinId && existingByEmail.linkedinId !== profile.sub) {
+      throw new Error('LinkedIn identity is already linked to another account');
+    }
+    const reclaimUnverifiedAccount = !existingByEmail.emailVerified;
+    const updated = await prisma.user.update({
+      where: { id: existingByEmail.id },
+      data: {
+        linkedinId: profile.sub,
+        emailVerified,
+        ...(reclaimUnverifiedAccount
+          ? { passwordHash: null, tokenVersion: { increment: 1 } }
+          : {}),
+        ...(!existingByEmail.avatarUrl && profile.picture ? { avatarUrl: profile.picture } : {}),
+        ...(profileState && !existingByEmail.state ? { state: profileState } : {}),
+      },
+      select,
+    });
+    if (reclaimUnverifiedAccount) {
+      await prisma.emailOtp.updateMany({
+        where: { userId: existingByEmail.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+    }
+    await prisma.oAuthAccount.create({
+      data: {
+        provider: 'linkedin',
+        providerUserId: profile.sub,
+        userId: existingByEmail.id,
+      },
+    });
+    return { user: updated, created: false };
+  }
+
+  const displayName =
+    profile.name?.trim().slice(0, 100) ||
+    [profile.given_name, profile.family_name]
+      .filter(Boolean)
+      .join(' ')
+      .trim()
+      .slice(0, 100) ||
+    email.split('@')[0] ||
+    'MileHunt User';
+  const created = await prisma.user.create({
+    data: {
+      name: displayName,
+      email,
+      avatarUrl: profile.picture || null,
+      linkedinId: profile.sub,
+      authProvider: 'linkedin',
+      passwordHash: null,
+      role,
+      state: profileState,
+      status: 'Active',
+      verified: false,
+      emailVerified,
+      joinedAt: formatJoinedDate(),
+    },
+    select,
+  });
+  await prisma.oAuthAccount.create({
+    data: {
+      provider: 'linkedin',
+      providerUserId: profile.sub,
+      userId: created.id,
+    },
+  });
+  return { user: created, created: true };
+}
+
+async function handleLinkedInCallback(req: Request, res: Response): Promise<void> {
+  const stored = req.cookies?.[OAUTH_STATE_COOKIE];
+  clearOAuthStateCookie(res, 'linkedin');
+
+  if (typeof req.query.error === 'string') {
+    redirectLinkedInError(res, 'linkedin_cancelled');
+    return;
+  }
+
+  const config = getProviderConfig('linkedin');
+  if (!config) {
+    redirectLinkedInError(res, 'linkedin_failed');
+    return;
+  }
+
+  const code = typeof req.query.code === 'string' ? req.query.code : '';
+  const state = typeof req.query.state === 'string' ? req.query.state : '';
+  if (!code || !state || typeof stored !== 'string' || !stored.includes('.')) {
+    redirectLinkedInError(res, 'linkedin_failed');
+    return;
+  }
+
+  const [expectedState, rawRole, encodedProfileState = '', rawMode = 'login'] =
+    stored.split('.');
+  if (rawMode !== 'login' && rawMode !== 'signup') {
+    redirectLinkedInError(res, 'linkedin_failed');
+    return;
+  }
+  let profileState = '';
+  try {
+    const requestedState = decodeURIComponent(encodedProfileState);
+    if (INDIA_STATES.includes(requestedState)) profileState = requestedState;
+  } catch {
+    redirectLinkedInError(res, 'linkedin_failed');
+    return;
+  }
+  const role: UserRole = rawRole === 'recruiter' ? 'recruiter' : 'seeker';
+  if (!expectedState || !safeEqual(state, expectedState)) {
+    redirectLinkedInError(res, 'linkedin_failed');
+    return;
+  }
+
+  try {
+    const tokenBody = new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: config.callbackUrl,
+      client_id: config.clientId,
+      client_secret: config.clientSecret,
+    });
+    const tokenRes = await fetch(config.tokenUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: tokenBody.toString(),
+    });
+    if (!tokenRes.ok) {
+      console.error('LinkedIn OAuth token exchange failed', tokenRes.status);
+      redirectLinkedInError(res, 'linkedin_failed');
+      return;
+    }
+
+    const tokenData = (await tokenRes.json()) as { access_token?: string };
+    if (!tokenData.access_token) {
+      console.error('LinkedIn OAuth token exchange returned no access token');
+      redirectLinkedInError(res, 'linkedin_failed');
+      return;
+    }
+
+    const profileRes = await fetch(config.userInfoUrl, {
+      headers: { Authorization: `Bearer ${tokenData.access_token}` },
+    });
+    if (!profileRes.ok) {
+      console.error('LinkedIn OAuth userinfo request failed', profileRes.status);
+      redirectLinkedInError(res, 'linkedin_failed');
+      return;
+    }
+
+    const profile = (await profileRes.json()) as LinkedInProfile;
+    if (!hasLinkedInSubject(profile)) {
+      console.error('LinkedIn OAuth userinfo omitted the subject');
+      redirectLinkedInError(res, 'linkedin_failed');
+      return;
+    }
+
+    const emailVerified = Boolean(profile.email_verified ?? true);
+    const email =
+      typeof profile.email === 'string' ? profile.email.trim().toLowerCase() : '';
+    const { user, created } = await findOrCreateLinkedInUser(
+      profile,
+      role,
+      profileState,
+      email,
+      Boolean(emailVerified)
+    );
+    const token = signSessionToken(
+      {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: user.role,
+        verified: user.verified,
+        avatarUrl: user.avatarUrl,
+      },
+      user.tokenVersion
+    );
+    setSessionCookie(res, token);
+
+    if (created) {
+      res.redirect(`${frontendBaseUrl()}/profile?onboarding=linkedin`);
+      return;
+    }
+    res.redirect(`${frontendBaseUrl()}/`);
+  } catch (err) {
+    const errorName = err instanceof Error ? err.name : 'UnknownError';
+    console.error('LinkedIn OAuth callback failed', errorName);
+    redirectLinkedInError(res, 'linkedin_failed');
+  }
+}
+
 export function createOAuthRouter() {
   const router = Router();
 
@@ -456,7 +791,7 @@ export function createOAuthRouter() {
   });
 
   router.get('/linkedin/callback', (req, res) => {
-    void handleOAuthCallback('linkedin', req, res);
+    void handleLinkedInCallback(req, res);
   });
 
   return router;
