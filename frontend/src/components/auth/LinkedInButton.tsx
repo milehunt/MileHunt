@@ -5,6 +5,9 @@ interface LinkedInButtonProps {
   mode: 'login' | 'signup';
   role?: Extract<UserRole, 'seeker' | 'recruiter'>;
   profileState?: string;
+  termsAccepted?: boolean;
+  onTermsRequired?: () => void;
+  onStateRequired?: () => void;
   disabled?: boolean;
 }
 
@@ -12,12 +15,24 @@ export function LinkedInButton({
   mode,
   role,
   profileState,
+  termsAccepted = false,
+  onTermsRequired,
+  onStateRequired,
   disabled = false,
 }: LinkedInButtonProps) {
   const startLinkedInAuth = () => {
+    if (mode === 'signup' && !termsAccepted) {
+      onTermsRequired?.();
+      return;
+    }
+    if (mode === 'signup' && !profileState) {
+      onStateRequired?.();
+      return;
+    }
     const params = new URLSearchParams({ mode });
     if (role) params.set('role', role);
     if (profileState) params.set('profileState', profileState);
+    if (mode === 'signup') params.set('termsAccepted', 'true');
     window.location.assign(
       resolveApiUrl(`/api/auth/linkedin?${params.toString()}`)
     );

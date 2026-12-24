@@ -1,6 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Loader2, RotateCw } from 'lucide-react';
 import { ConfettiCanvas } from './components/common/ConfettiCanvas';
 import { ToastContainer } from './components/common/ToastContainer';
 import { api } from './lib/api';
@@ -133,6 +133,9 @@ function AppShell() {
   const setNotificationsOpen = useMileHuntStore((s) => s.setNotificationsOpen);
   const platformSettings = useMileHuntStore((s) => s.platformSettings);
   const user = useMileHuntStore((s) => s.user);
+  const authInitialized = useMileHuntStore((s) => s.authInitialized);
+  const authLoading = useMileHuntStore((s) => s.authLoading);
+  const authRestoreError = useMileHuntStore((s) => s.authRestoreError);
   const theme = useMileHuntStore((s) => s.theme);
   const restoreSession = useMileHuntStore((s) => s.restoreSession);
   const fetchPublicConfig = useMileHuntStore((s) => s.fetchPublicConfig);
@@ -201,6 +204,36 @@ function AppShell() {
     setMobileMenuOpen,
     setNotificationsOpen,
   ]);
+
+  if (!authInitialized) {
+    return (
+      <main className="flex min-h-screen items-center justify-center px-4">
+        <div className="flex max-w-sm flex-col items-center gap-3 text-center">
+          {authLoading ? (
+            <Loader2 className="h-8 w-8 animate-spin text-[#F25C19]" />
+          ) : (
+            <RotateCw className="h-8 w-8 text-[#F25C19]" />
+          )}
+          <p
+            role={authRestoreError ? 'alert' : 'status'}
+            className="text-sm font-semibold text-slate-600"
+          >
+            {authRestoreError ?? 'Checking your sign-in status...'}
+          </p>
+          {authRestoreError && (
+            <button
+              type="button"
+              onClick={() => void restoreSession()}
+              disabled={authLoading}
+              className="rounded-xl bg-[#F25C19] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      </main>
+    );
+  }
 
   return (
     <div

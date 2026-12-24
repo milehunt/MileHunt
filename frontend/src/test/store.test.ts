@@ -37,6 +37,7 @@ describe('MileHunt Store - API Client Integration', () => {
       isAuthenticated: false,
       authInitialized: true,
       authLoading: false,
+      authRestoreError: null,
       mode: 'seeker',
       jobs: [SAMPLE_JOB],
       savedJobIds: [],
@@ -182,6 +183,39 @@ describe('MileHunt Store - API Client Integration', () => {
     await useMileHuntStore.getState().toggleSaveJob(1);
     expect(useMileHuntStore.getState().isAuthenticated).toBe(false);
     expect(useMileHuntStore.getState().user).toBeNull();
+  });
+
+  it('retries a transient session check failure before restoring the user', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(mockJsonResponse({ error: { message: 'Unavailable' } }, 503))
+      .mockResolvedValue(mockJsonResponse({
+        user: {
+          id: 'u1',
+          name: 'Aarav Sharma',
+          email: 'seeker@milehunt.in',
+          role: 'seeker',
+        },
+      }));
+
+    await useMileHuntStore.getState().restoreSession();
+
+    expect(fetchSpy.mock.calls.filter(([url]) => url === '/api/auth/me')).toHaveLength(2);
+    expect(useMileHuntStore.getState().isAuthenticated).toBe(true);
+    expect(useMileHuntStore.getState().authRestoreError).toBeNull();
+  });
+
+  it('keeps auth status unknown and exposes a retry error after repeated server failures', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue(mockJsonResponse({ error: { message: 'Unavailable' } }, 503));
+
+    await useMileHuntStore.getState().restoreSession();
+
+    expect(fetchSpy.mock.calls.filter(([url]) => url === '/api/auth/me')).toHaveLength(3);
+    expect(useMileHuntStore.getState().authInitialized).toBe(false);
+    expect(useMileHuntStore.getState().authRestoreError).toContain('retry');
+    expect(useMileHuntStore.getState().isAuthenticated).toBe(false);
   });
 
   it('saves, unsaves, applies, and withdraws through the API', async () => {

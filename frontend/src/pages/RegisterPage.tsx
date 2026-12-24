@@ -456,13 +456,19 @@ export function RegisterPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const verifyEmailParam = searchParams.get('verifyEmail')?.trim() ?? '';
-  const linkedInErrorParam = searchParams.get('error');
-  const linkedInError =
-    linkedInErrorParam === 'linkedin_cancelled'
-      ? 'LinkedIn sign-up was cancelled.'
-      : linkedInErrorParam === 'linkedin_failed'
-        ? 'LinkedIn sign-up failed. Please try again or use email and password.'
-        : null;
+  const socialErrorParam = searchParams.get('error');
+  const socialError =
+    socialErrorParam === 'google_cancelled'
+      ? 'Google sign-up was cancelled.'
+      : socialErrorParam === 'google_terms_required'
+        ? 'Please accept the Terms & Conditions before continuing.'
+        : socialErrorParam === 'linkedin_cancelled'
+          ? 'LinkedIn sign-up was cancelled.'
+          : socialErrorParam === 'linkedin_failed'
+            ? 'LinkedIn sign-up failed. Please try again or use email and password.'
+            : null;
+  const oauthErrorParam = searchParams.get('oauth_error');
+  const socialSignupError = socialError || oauthErrorParam;
 
   const registerUser = useMileHuntStore((s) => s.register);
   const oauthProviders = useMileHuntStore((s) => s.oauthProviders);
@@ -524,6 +530,7 @@ export function RegisterPage() {
 
   const selectedRole = useWatch({ control, name: 'role' });
   const selectedState = useWatch({ control, name: 'state' });
+  const termsAccepted = useWatch({ control, name: 'terms' });
   const passwordValue = useWatch({ control, name: 'password' });
   const emailValue = useWatch({ control, name: 'email' });
   const strength = getPasswordStrength(passwordValue);
@@ -591,12 +598,31 @@ export function RegisterPage() {
       setFormError(`${label} sign-up is not configured on the server yet.`);
       return;
     }
+    if (!termsAccepted) {
+      setError('terms', {
+        type: 'manual',
+        message: 'You must accept the Terms & Conditions',
+      });
+      document.getElementById('register-terms')?.focus();
+      return;
+    }
     if (!selectedState) {
-      setError('state', { type: 'manual', message: 'Select your state or union territory first.' });
+      setError('state', {
+        type: 'manual',
+        message: 'Select your state or union territory first.',
+      });
       document.getElementById('register-state')?.focus();
       return;
     }
-    window.location.href = resolveApiUrl(`/api/auth/${provider}?role=seeker&profileState=${encodeURIComponent(selectedState)}`);
+    const params = new URLSearchParams({
+      mode: 'signup',
+      termsAccepted: 'true',
+      role: selectedRole,
+      profileState: selectedState,
+    });
+    window.location.href = resolveApiUrl(
+      `/api/auth/${provider}?${params.toString()}`
+    );
   };
 
   const inputBaseClass = (hasError: boolean) =>
@@ -614,12 +640,12 @@ export function RegisterPage() {
       compact
     >
       <div className="mh-card rounded-3xl p-5 sm:p-6">
-        {linkedInError && (
+        {socialSignupError && (
           <div
             role="alert"
             className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300"
           >
-            {linkedInError}
+            {socialSignupError}
           </div>
         )}
         {pendingApprovalInfo ? (
@@ -979,11 +1005,20 @@ export function RegisterPage() {
                 <label htmlFor="register-state" className="mb-1.5 block text-xs font-semibold text-[#0E2239] dark:text-slate-200">
                   State / Union Territory
                 </label>
-                <select id="register-state" aria-invalid={Boolean(errors.state)} {...register('state')} className={`${inputBaseClass(Boolean(errors.state))} pl-3`}>
+                <select
+                  id="register-state"
+                  aria-invalid={Boolean(errors.state)}
+                  {...register('state', { onChange: () => clearErrors('state') })}
+                  className={`${inputBaseClass(Boolean(errors.state))} pl-3`}
+                >
                   <option value="">Select your state or union territory</option>
                   {INDIA_STATES.map((state) => <option key={state} value={state}>{state}</option>)}
                 </select>
-                {errors.state && <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">{errors.state.message}</p>}
+                {errors.state && (
+                  <p className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                    {errors.state.message}
+                  </p>
+                )}
               </div>
 
               {/* Terms */}
@@ -993,7 +1028,7 @@ export function RegisterPage() {
                     id="register-terms"
                     type="checkbox"
                     aria-invalid={Boolean(errors.terms)}
-                    {...register('terms')}
+                    {...register('terms', { onChange: () => clearErrors('terms') })}
                     className="mt-0.5 h-4 w-4 cursor-pointer rounded border-[#CBD5E1] accent-[#F25C19]"
                   />
                   <label
@@ -1077,6 +1112,21 @@ export function RegisterPage() {
                     mode="signup"
                     role="seeker"
                     profileState={selectedState}
+                    termsAccepted={termsAccepted}
+                    onTermsRequired={() => {
+                      setError('terms', {
+                        type: 'manual',
+                        message: 'You must accept the Terms & Conditions',
+                      });
+                      document.getElementById('register-terms')?.focus();
+                    }}
+                    onStateRequired={() => {
+                      setError('state', {
+                        type: 'manual',
+                        message: 'Select your state or union territory first.',
+                      });
+                      document.getElementById('register-state')?.focus();
+                    }}
                     disabled={isSubmitting}
                   />
                 </div>

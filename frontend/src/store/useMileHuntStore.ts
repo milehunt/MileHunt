@@ -137,6 +137,7 @@ interface MileHuntState {
   isAuthenticated: boolean;
   authInitialized: boolean;
   authLoading: boolean;
+  authRestoreError: string | null;
 
   profile: UserProfile;
   profileLoading: boolean;
@@ -386,6 +387,7 @@ function getErrorMessage(err: unknown, fallback: string): string {
 const USER_SCOPED_RESET = {
   user: null,
   isAuthenticated: false,
+  authRestoreError: null,
   mode: 'seeker' as AppMode,
   profile: EMPTY_PROFILE,
   profileLoading: false,
@@ -489,6 +491,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   isAuthenticated: false,
   authInitialized: false,
   authLoading: true,
+  authRestoreError: null,
 
   profile: EMPTY_PROFILE,
   profileLoading: false,
@@ -591,39 +594,76 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   },
 
   restoreSession: async () => {
-    set({ authLoading: true });
-    try {
-      const { user } = await api.get<{ user: AuthUser }>('/api/auth/me', {
-        skipUnauthorizedHandler: true,
-      });
-      set({
-        user,
-        isAuthenticated: true,
-        authInitialized: true,
-        authLoading: false,
-        mode: user.role === 'recruiter' ? 'recruiter' : 'seeker',
-        seenNotificationIds: readSeenNotifications(user.id),
-      });
+    const retryDelays = [350, 900];
+    set({ authLoading: true, authRestoreError: null });
+    let response: { user: AuthUser } | null = null;
+    let lastError: unknown;
 
-      const tasks: Promise<void>[] = [
-        get().fetchProfile(),
-        get().fetchChatPeople({ silent: true }),
-      ];
-      if (user.role === 'seeker') {
-        tasks.push(get().fetchSavedJobs(), get().fetchApplications());
-      } else if (user.role === 'recruiter') {
-        tasks.push(get().fetchRecruiterJobs(), get().fetchCandidates());
-      } else if (user.role === 'admin') {
-        tasks.push(get().fetchAdminData());
+    for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+      try {
+        response = await api.get<{ user: AuthUser }>('/api/auth/me', {
+          skipUnauthorizedHandler: true,
+        });
+        break;
+      } catch (err) {
+        lastError = err;
+        if (err instanceof ApiError && err.status === 401) {
+          set({
+            ...USER_SCOPED_RESET,
+            authInitialized: true,
+            authLoading: false,
+            authRestoreError: null,
+          });
+          return;
+        }
+
+        const shouldRetry =
+          !(err instanceof ApiError) || err.status >= 500 || err.status === 429;
+        if (!shouldRetry || attempt === retryDelays.length) break;
+        await new Promise((resolve) =>
+          setTimeout(resolve, retryDelays[attempt])
+        );
       }
-      await Promise.allSettled(tasks);
-    } catch {
-      set({
-        ...USER_SCOPED_RESET,
-        authInitialized: true,
-        authLoading: false,
-      });
     }
+
+    if (!response) {
+      const errorMessage =
+        lastError instanceof ApiError &&
+        lastError.status < 500 &&
+        lastError.status !== 429
+          ? lastError.message
+          : 'We could not check your sign-in status. Please retry.';
+      set({
+        authLoading: false,
+        authInitialized: false,
+        authRestoreError: errorMessage,
+      });
+      return;
+    }
+
+    const { user } = response;
+    set({
+      user,
+      isAuthenticated: true,
+      authInitialized: true,
+      authLoading: false,
+      authRestoreError: null,
+      mode: user.role === 'recruiter' ? 'recruiter' : 'seeker',
+      seenNotificationIds: readSeenNotifications(user.id),
+    });
+
+    const tasks: Promise<void>[] = [
+      get().fetchProfile(),
+      get().fetchChatPeople({ silent: true }),
+    ];
+    if (user.role === 'seeker') {
+      tasks.push(get().fetchSavedJobs(), get().fetchApplications());
+    } else if (user.role === 'recruiter') {
+      tasks.push(get().fetchRecruiterJobs(), get().fetchCandidates());
+    } else if (user.role === 'admin') {
+      tasks.push(get().fetchAdminData());
+    }
+    await Promise.allSettled(tasks);
   },
 
   login: async ({ email, password, rememberMe = true }) => {

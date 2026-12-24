@@ -460,19 +460,55 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
         )
       );
 
-    const startRes2 = await agent.get('/api/auth/google?role=seeker');
+    const startRes2 = await agent.get(
+      '/api/auth/google?mode=signup&termsAccepted=true&role=seeker&profileState=Maharashtra'
+    );
     const state2 = new URL(startRes2.headers.location).searchParams.get('state')!;
     const cbRes = await agent.get(
       `/api/auth/google/callback?code=good-code&state=${state2}`
     );
     expect(cbRes.status).toBe(302);
     expect(cbRes.headers.location).toBe('http://localhost:5173/jobs');
+    const sessionCookie = String(cbRes.headers['set-cookie'] ?? '');
+    expect(sessionCookie).toContain('milehunt_token=');
+    expect(sessionCookie).toContain('HttpOnly');
+    expect(sessionCookie).toContain('SameSite=Lax');
 
     const me = await agent.get('/api/auth/me');
     expect(me.status).toBe(200);
     expect(me.body.user.email).toBe('oauth.seeker@example.com');
     expect(me.body.user.role).toBe('seeker');
+    expect(Array.from(db.users.values())).toHaveLength(1);
+    expect(Array.from(db.users.values())[0].state).toBe('Maharashtra');
     expect(state).not.toBe(state2);
+
+    db.oauth.clear();
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access_token: 'g-existing-token' }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            sub: 'google-sub-123',
+            email: 'oauth.seeker@example.com',
+            email_verified: true,
+            name: 'OAuth Seeker',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+    const retryStart = await agent.get('/api/auth/google?role=seeker');
+    const retryState = new URL(retryStart.headers.location).searchParams.get('state')!;
+    const retryCallback = await agent.get(
+      `/api/auth/google/callback?code=retry-code&state=${retryState}`
+    );
+    expect(retryCallback.headers.location).toBe('http://localhost:5173/jobs');
+    expect((await agent.get('/api/auth/me')).body.user.id).toBe(me.body.user.id);
+    expect(db.users.size).toBe(1);
 
     // Admin account cannot be logged into via social login
     db.users.set('admin-1', {
@@ -489,6 +525,7 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
       plan: 'free',
       planExpiresAt: null,
     });
+
     vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ access_token: 'g-admin-tok' }), {
@@ -515,6 +552,33 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
     expect(adminCb.headers.location).toContain('Admin%20accounts%20cannot');
   });
 
+  it('requires Terms for social signup and returns a cancelled Google signup to register', async () => {
+    process.env.FRONTEND_URL = 'https://milehunt.in';
+    process.env.GOOGLE_CLIENT_ID = 'test-google-id';
+    process.env.GOOGLE_CLIENT_SECRET = 'test-google-secret';
+    process.env.GOOGLE_CALLBACK_URL = 'https://api.milehunt.in/api/auth/google/callback';
+
+    const app = createApp();
+    const missingConsent = await request(app).get(
+      '/api/auth/google?mode=signup&role=seeker'
+    );
+    expect(missingConsent.headers.location).toBe(
+      'https://milehunt.in/register?error=google_terms_required'
+    );
+
+    const agent = request.agent(app);
+    const start = await agent.get(
+      '/api/auth/google?mode=signup&termsAccepted=true&role=seeker'
+    );
+    const state = new URL(start.headers.location).searchParams.get('state')!;
+    const cancelled = await agent.get(
+      `/api/auth/google/callback?error=access_denied&state=${state}`
+    );
+    expect(cancelled.headers.location).toBe(
+      'https://milehunt.in/register?error=google_cancelled'
+    );
+  });
+
   it('creates a LinkedIn seeker account without a password and hydrates its session', async () => {
     process.env.FRONTEND_URL = 'https://milehunt.in';
     process.env.LINKEDIN_CLIENT_ID = 'test-linkedin-id';
@@ -524,8 +588,14 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
 
     const app = createApp();
     const agent = request.agent(app);
+    const missingConsent = await agent.get(
+      '/api/auth/linkedin?mode=signup&role=seeker'
+    );
+    expect(missingConsent.headers.location).toBe(
+      'https://milehunt.in/register?error=linkedin_failed'
+    );
     const start = await agent.get(
-      '/api/auth/linkedin?mode=signup&role=seeker&profileState=Maharashtra'
+      '/api/auth/linkedin?mode=signup&termsAccepted=true&role=seeker&profileState=Maharashtra'
     );
     const authorizeUrl = new URL(start.headers.location);
     expect(authorizeUrl.origin).toBe('https://www.linkedin.com');
@@ -570,6 +640,7 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
     );
     expect(created).toMatchObject({
       name: 'New Seeker',
+      role: 'seeker',
       passwordHash: null,
       linkedinId: 'linkedin-sub-123',
       authProvider: 'linkedin',
@@ -759,6 +830,25 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
       'https://milehunt.in/login?error=linkedin_cancelled'
     );
     expect(response.headers['set-cookie']?.[0]).toContain('SameSite=Lax');
+  });
+
+  it('returns a cancelled LinkedIn signup to register', async () => {
+    process.env.FRONTEND_URL = 'https://milehunt.in';
+    process.env.LINKEDIN_CLIENT_ID = 'test-linkedin-id';
+    process.env.LINKEDIN_CLIENT_SECRET = 'test-linkedin-secret';
+    process.env.LINKEDIN_REDIRECT_URI =
+      'http://localhost:4000/api/auth/linkedin/callback';
+
+    const agent = request.agent(createApp());
+    await agent.get(
+      '/api/auth/linkedin?mode=signup&termsAccepted=true&role=seeker'
+    );
+    const cancelled = await agent.get(
+      '/api/auth/linkedin/callback?error=access_denied'
+    );
+    expect(cancelled.headers.location).toBe(
+      'https://milehunt.in/register?error=linkedin_cancelled'
+    );
   });
 
   it('rejects a LinkedIn callback with a state value that does not match the cookie', async () => {

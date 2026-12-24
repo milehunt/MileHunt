@@ -105,9 +105,15 @@ function redirectLoginError(res: Response, message: string): void {
 
 function redirectLinkedInError(
   res: Response,
-  error: 'linkedin_cancelled' | 'linkedin_failed'
+  error: 'linkedin_cancelled' | 'linkedin_failed',
+  mode: 'login' | 'signup' = 'login'
 ): void {
-  res.redirect(`${frontendBaseUrl()}/login?error=${error}`);
+  const destination = mode === 'signup' ? 'register' : 'login';
+  res.redirect(`${frontendBaseUrl()}/${destination}?error=${error}`);
+}
+
+function logOAuth(provider: OAuthProvider, step: string, outcome: string): void {
+  console.info(`[oauth] provider=${provider} step=${step} outcome=${outcome}`);
 }
 
 function formatJoinedDate(date = new Date()): string {
@@ -225,35 +231,50 @@ async function handleOAuthStart(
   req: Request,
   res: Response
 ): Promise<void> {
+  const rawMode = typeof req.query.mode === 'string' ? req.query.mode : 'login';
+  if (rawMode !== 'login' && rawMode !== 'signup') {
+    if (provider === 'linkedin') {
+      redirectLinkedInError(res, 'linkedin_failed');
+    } else {
+      redirectLoginError(res, 'Invalid social sign-in mode.');
+    }
+    return;
+  }
+  const mode = rawMode;
+  if (mode === 'signup' && req.query.termsAccepted !== 'true') {
+    logOAuth(provider, 'terms_consent', 'missing');
+    if (provider === 'linkedin') {
+      redirectLinkedInError(res, 'linkedin_failed', mode);
+    } else {
+      res.redirect(`${frontendBaseUrl()}/register?error=google_terms_required`);
+    }
+    return;
+  }
+
   const config = getProviderConfig(provider);
   if (!config) {
     if (provider === 'linkedin') {
-      redirectLinkedInError(res, 'linkedin_failed');
+      redirectLinkedInError(res, 'linkedin_failed', mode);
       return;
     }
-    redirectLoginError(
-      res,
-      `${provider === 'google' ? 'Google' : 'LinkedIn'} login is not configured on the server yet.`
-    );
+    const message = 'Google login is not configured on the server yet.';
+    if (mode === 'signup') {
+      res.redirect(`${frontendBaseUrl()}/register?oauth_error=${encodeURIComponent(message)}`);
+    } else {
+      redirectLoginError(res, message);
+    }
     return;
   }
 
   const role = parseRequestedRole(req.query.role);
   if (!role) {
     if (provider === 'linkedin') {
-      redirectLinkedInError(res, 'linkedin_failed');
+      redirectLinkedInError(res, 'linkedin_failed', mode);
       return;
     }
     redirectLoginError(res, 'Social login only allows seeker or recruiter roles.');
     return;
   }
-
-  const rawMode = typeof req.query.mode === 'string' ? req.query.mode : 'login';
-  if (provider === 'linkedin' && rawMode !== 'login' && rawMode !== 'signup') {
-    redirectLinkedInError(res, 'linkedin_failed');
-    return;
-  }
-  const mode = rawMode === 'signup' ? 'signup' : 'login';
 
   const requestedState = typeof req.query.profileState === 'string' ? req.query.profileState : '';
   const profileState = INDIA_STATES.includes(requestedState) ? requestedState : '';
@@ -264,6 +285,7 @@ async function handleOAuthStart(
     `${state}.${role}.${encodeURIComponent(profileState)}.${mode}`,
     provider
   );
+  logOAuth(provider, 'authorization_start', 'redirecting_to_provider');
 
   const params = new URLSearchParams({
     client_id: config.clientId,
@@ -281,6 +303,7 @@ async function handleOAuthCallback(
   req: Request,
   res: Response
 ): Promise<void> {
+  logOAuth(provider, 'callback', 'received');
   const config = getProviderConfig(provider);
   if (!config) {
     redirectLoginError(
@@ -292,12 +315,19 @@ async function handleOAuthCallback(
 
   const stored = req.cookies?.[OAUTH_STATE_COOKIE];
   clearOAuthStateCookie(res, provider);
+  const [, , , rawMode = 'login'] =
+    typeof stored === 'string' ? stored.split('.') : [];
+  const mode = rawMode === 'signup' ? 'signup' : 'login';
 
   if (req.query.error === 'access_denied') {
-    redirectLoginError(
-      res,
-      `${provider === 'google' ? 'Google' : 'LinkedIn'} sign-in was cancelled.`
-    );
+    logOAuth(provider, 'provider_authorization', 'cancelled');
+    if (provider === 'linkedin') {
+      redirectLinkedInError(res, 'linkedin_cancelled', mode);
+    } else if (mode === 'signup') {
+      res.redirect(`${frontendBaseUrl()}/register?error=google_cancelled`);
+    } else {
+      redirectLoginError(res, 'Google sign-in was cancelled.');
+    }
     return;
   }
 
@@ -344,23 +374,28 @@ async function handleOAuthCallback(
     });
 
     if (!tokenRes.ok) {
+      logOAuth(provider, 'token_exchange', `failed_${tokenRes.status}`);
       redirectLoginError(res, 'Failed to exchange OAuth authorization code.');
       return;
     }
 
     const tokenData = (await tokenRes.json()) as { access_token?: string };
     if (!tokenData.access_token) {
+      logOAuth(provider, 'token_exchange', 'missing_access_token');
       redirectLoginError(res, 'OAuth provider did not return an access token.');
       return;
     }
+    logOAuth(provider, 'token_exchange', 'succeeded');
 
     const profileRes = await fetch(config.userInfoUrl, {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
     });
     if (!profileRes.ok) {
+      logOAuth(provider, 'profile_fetch', `failed_${profileRes.status}`);
       redirectLoginError(res, 'Failed to fetch user profile from provider.');
       return;
     }
+    logOAuth(provider, 'profile_fetch', 'succeeded');
 
     const profile = (await profileRes.json()) as {
       sub?: string;
@@ -371,14 +406,17 @@ async function handleOAuthCallback(
     };
 
     if (!profile.sub || !profile.email) {
+      logOAuth(provider, 'profile_validation', 'missing_identity_fields');
       redirectLoginError(res, 'OAuth provider did not return a verified email.');
       return;
     }
 
     if (profile.email_verified === false) {
+      logOAuth(provider, 'profile_validation', 'email_unverified');
       redirectLoginError(res, 'Please verify your email with the provider first.');
       return;
     }
+    logOAuth(provider, 'profile_validation', 'verified');
 
     const email = profile.email.trim().toLowerCase();
     const displayName = (profile.name || email.split('@')[0] || 'MileHunt User')
@@ -422,6 +460,7 @@ async function handleOAuthCallback(
     });
 
     if (existingOAuth) {
+      logOAuth(provider, 'identity_lookup', 'provider_account_match');
       if (provider === 'google' && existingOAuth.user.googleId !== profile.sub) {
         user = await prisma.user.update({
           where: { id: existingOAuth.user.id },
@@ -465,6 +504,7 @@ async function handleOAuthCallback(
       });
 
       if (existingByEmail) {
+        logOAuth(provider, 'identity_lookup', 'email_account_match');
         if (existingByEmail.role === 'admin') {
           redirectLoginError(
             res,
@@ -578,6 +618,7 @@ async function handleOAuthCallback(
           },
         });
         user = created;
+        logOAuth(provider, 'user_creation', 'created');
       }
     }
 
@@ -593,6 +634,7 @@ async function handleOAuthCallback(
       return;
     }
 
+    logOAuth(provider, 'identity_persistence', 'complete');
     const token = signSessionToken(
       {
         id: user.id,
@@ -607,13 +649,18 @@ async function handleOAuthCallback(
       user.tokenVersion ?? 0
     );
     setSessionCookie(res, token);
+    logOAuth(provider, 'session_cookie', 'set');
 
     const env = getEnv();
     const base = env.FRONTEND_ORIGIN.replace(/\/+$/, '');
     const dest = user.role === 'recruiter' ? '/recruiter' : '/jobs';
+    logOAuth(provider, 'redirect', 'frontend');
     res.redirect(`${base}${dest}`);
   } catch (err) {
-    console.error(`OAuth ${provider} error:`, err);
+    const errorName = err instanceof Error ? err.name : 'UnknownError';
+    console.error(
+      `[oauth] provider=${provider} step=callback outcome=failed error=${errorName}`
+    );
     redirectLoginError(res, 'Unable to complete social login right now.');
   }
 }
@@ -777,29 +824,34 @@ async function findOrCreateLinkedInUser(
 async function handleLinkedInCallback(req: Request, res: Response): Promise<void> {
   const stored = req.cookies?.[OAUTH_STATE_COOKIE];
   clearOAuthStateCookie(res, 'linkedin');
+  const [, , , rawMode = 'login'] =
+    typeof stored === 'string' ? stored.split('.') : [];
+  const mode = rawMode === 'signup' ? 'signup' : 'login';
+  logOAuth('linkedin', 'callback', 'received');
 
   if (typeof req.query.error === 'string') {
-    redirectLinkedInError(res, 'linkedin_cancelled');
+    logOAuth('linkedin', 'provider_authorization', 'cancelled');
+    redirectLinkedInError(res, 'linkedin_cancelled', mode);
     return;
   }
 
   const config = getProviderConfig('linkedin');
   if (!config) {
-    redirectLinkedInError(res, 'linkedin_failed');
+    redirectLinkedInError(res, 'linkedin_failed', mode);
     return;
   }
 
   const code = typeof req.query.code === 'string' ? req.query.code : '';
   const state = typeof req.query.state === 'string' ? req.query.state : '';
   if (!code || !state || typeof stored !== 'string' || !stored.includes('.')) {
-    redirectLinkedInError(res, 'linkedin_failed');
+    redirectLinkedInError(res, 'linkedin_failed', mode);
     return;
   }
 
-  const [expectedState, rawRole, encodedProfileState = '', rawMode = 'login'] =
+  const [expectedState, rawRole, encodedProfileState = '', storedMode = 'login'] =
     stored.split('.');
-  if (rawMode !== 'login' && rawMode !== 'signup') {
-    redirectLinkedInError(res, 'linkedin_failed');
+  if (storedMode !== 'login' && storedMode !== 'signup') {
+    redirectLinkedInError(res, 'linkedin_failed', mode);
     return;
   }
   let profileState = '';
@@ -807,12 +859,12 @@ async function handleLinkedInCallback(req: Request, res: Response): Promise<void
     const requestedState = decodeURIComponent(encodedProfileState);
     if (INDIA_STATES.includes(requestedState)) profileState = requestedState;
   } catch {
-    redirectLinkedInError(res, 'linkedin_failed');
+    redirectLinkedInError(res, 'linkedin_failed', mode);
     return;
   }
   const role: UserRole = rawRole === 'recruiter' ? 'recruiter' : 'seeker';
   if (!expectedState || !safeEqual(state, expectedState)) {
-    redirectLinkedInError(res, 'linkedin_failed');
+    redirectLinkedInError(res, 'linkedin_failed', mode);
     return;
   }
 
@@ -830,31 +882,33 @@ async function handleLinkedInCallback(req: Request, res: Response): Promise<void
       body: tokenBody.toString(),
     });
     if (!tokenRes.ok) {
-      console.error('LinkedIn OAuth token exchange failed', tokenRes.status);
-      redirectLinkedInError(res, 'linkedin_failed');
+      logOAuth('linkedin', 'token_exchange', `failed_${tokenRes.status}`);
+      redirectLinkedInError(res, 'linkedin_failed', mode);
       return;
     }
 
     const tokenData = (await tokenRes.json()) as { access_token?: string };
     if (!tokenData.access_token) {
-      console.error('LinkedIn OAuth token exchange returned no access token');
-      redirectLinkedInError(res, 'linkedin_failed');
+      logOAuth('linkedin', 'token_exchange', 'missing_access_token');
+      redirectLinkedInError(res, 'linkedin_failed', mode);
       return;
     }
+    logOAuth('linkedin', 'token_exchange', 'succeeded');
 
     const profileRes = await fetch(config.userInfoUrl, {
       headers: { Authorization: `Bearer ${tokenData.access_token}` },
     });
     if (!profileRes.ok) {
-      console.error('LinkedIn OAuth userinfo request failed', profileRes.status);
-      redirectLinkedInError(res, 'linkedin_failed');
+      logOAuth('linkedin', 'profile_fetch', `failed_${profileRes.status}`);
+      redirectLinkedInError(res, 'linkedin_failed', mode);
       return;
     }
+    logOAuth('linkedin', 'profile_fetch', 'succeeded');
 
     const profile = (await profileRes.json()) as LinkedInProfile;
     if (!hasLinkedInSubject(profile)) {
-      console.error('LinkedIn OAuth userinfo omitted the subject');
-      redirectLinkedInError(res, 'linkedin_failed');
+      logOAuth('linkedin', 'profile_validation', 'missing_subject');
+      redirectLinkedInError(res, 'linkedin_failed', mode);
       return;
     }
 
@@ -868,8 +922,13 @@ async function handleLinkedInCallback(req: Request, res: Response): Promise<void
       email,
       Boolean(emailVerified)
     );
+    logOAuth(
+      'linkedin',
+      'identity_persistence',
+      created ? 'created' : 'existing_account'
+    );
     if (user.role === 'employee') {
-      redirectLinkedInError(res, 'linkedin_failed');
+      redirectLinkedInError(res, 'linkedin_failed', mode);
       return;
     }
     const token = signSessionToken(
@@ -886,16 +945,21 @@ async function handleLinkedInCallback(req: Request, res: Response): Promise<void
       user.tokenVersion
     );
     setSessionCookie(res, token);
+    logOAuth('linkedin', 'session_cookie', 'set');
 
     if (created) {
+      logOAuth('linkedin', 'redirect', 'frontend_onboarding');
       res.redirect(`${frontendBaseUrl()}/profile?onboarding=linkedin`);
       return;
     }
+    logOAuth('linkedin', 'redirect', 'frontend');
     res.redirect(`${frontendBaseUrl()}/`);
   } catch (err) {
     const errorName = err instanceof Error ? err.name : 'UnknownError';
-    console.error('LinkedIn OAuth callback failed', errorName);
-    redirectLinkedInError(res, 'linkedin_failed');
+    console.error(
+      `[oauth] provider=linkedin step=callback outcome=failed error=${errorName}`
+    );
+    redirectLinkedInError(res, 'linkedin_failed', mode);
   }
 }
 
