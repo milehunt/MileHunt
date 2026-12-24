@@ -461,7 +461,7 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
       );
 
     const startRes2 = await agent.get(
-      '/api/auth/google?mode=signup&termsAccepted=true&role=seeker&profileState=Maharashtra'
+      '/api/auth/google?mode=signup&role=seeker'
     );
     const state2 = new URL(startRes2.headers.location).searchParams.get('state')!;
     const cbRes = await agent.get(
@@ -479,7 +479,7 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
     expect(me.body.user.email).toBe('oauth.seeker@example.com');
     expect(me.body.user.role).toBe('seeker');
     expect(Array.from(db.users.values())).toHaveLength(1);
-    expect(Array.from(db.users.values())[0].state).toBe('Maharashtra');
+    expect(Array.from(db.users.values())[0].state).toBe('');
     expect(state).not.toBe(state2);
 
     db.oauth.clear();
@@ -552,23 +552,17 @@ describe('Real OAuth & Razorpay Test-Mode Payments', () => {
     expect(adminCb.headers.location).toContain('Admin%20accounts%20cannot');
   });
 
-  it('requires Terms for social signup and returns a cancelled Google signup to register', async () => {
+  it('allows Google signup without Terms or state and returns cancellation to register', async () => {
     process.env.FRONTEND_URL = 'https://milehunt.in';
     process.env.GOOGLE_CLIENT_ID = 'test-google-id';
     process.env.GOOGLE_CLIENT_SECRET = 'test-google-secret';
     process.env.GOOGLE_CALLBACK_URL = 'https://api.milehunt.in/api/auth/google/callback';
 
     const app = createApp();
-    const missingConsent = await request(app).get(
-      '/api/auth/google?mode=signup&role=seeker'
-    );
-    expect(missingConsent.headers.location).toBe(
-      'https://milehunt.in/register?error=google_terms_required'
-    );
-
     const agent = request.agent(app);
-    const start = await agent.get(
-      '/api/auth/google?mode=signup&termsAccepted=true&role=seeker'
+    const start = await agent.get('/api/auth/google?mode=signup&role=seeker');
+    expect(new URL(start.headers.location).origin).toBe(
+      'https://accounts.google.com'
     );
     const state = new URL(start.headers.location).searchParams.get('state')!;
     const cancelled = await agent.get(

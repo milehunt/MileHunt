@@ -241,7 +241,11 @@ async function handleOAuthStart(
     return;
   }
   const mode = rawMode;
-  if (mode === 'signup' && req.query.termsAccepted !== 'true') {
+  if (
+    provider === 'linkedin' &&
+    mode === 'signup' &&
+    req.query.termsAccepted !== 'true'
+  ) {
     logOAuth(provider, 'terms_consent', 'missing');
     if (provider === 'linkedin') {
       redirectLinkedInError(res, 'linkedin_failed', mode);

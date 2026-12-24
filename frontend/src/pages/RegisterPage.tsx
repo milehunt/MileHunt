@@ -460,13 +460,11 @@ export function RegisterPage() {
   const socialError =
     socialErrorParam === 'google_cancelled'
       ? 'Google sign-up was cancelled.'
-      : socialErrorParam === 'google_terms_required'
-        ? 'Please accept the Terms & Conditions before continuing.'
-        : socialErrorParam === 'linkedin_cancelled'
-          ? 'LinkedIn sign-up was cancelled.'
-          : socialErrorParam === 'linkedin_failed'
-            ? 'LinkedIn sign-up failed. Please try again or use email and password.'
-            : null;
+      : socialErrorParam === 'linkedin_cancelled'
+        ? 'LinkedIn sign-up was cancelled.'
+        : socialErrorParam === 'linkedin_failed'
+          ? 'LinkedIn sign-up failed. Please try again or use email and password.'
+          : null;
   const oauthErrorParam = searchParams.get('oauth_error');
   const socialSignupError = socialError || oauthErrorParam;
 
@@ -598,28 +596,11 @@ export function RegisterPage() {
       setFormError(`${label} sign-up is not configured on the server yet.`);
       return;
     }
-    if (!termsAccepted) {
-      setError('terms', {
-        type: 'manual',
-        message: 'You must accept the Terms & Conditions',
-      });
-      document.getElementById('register-terms')?.focus();
-      return;
-    }
-    if (!selectedState) {
-      setError('state', {
-        type: 'manual',
-        message: 'Select your state or union territory first.',
-      });
-      document.getElementById('register-state')?.focus();
-      return;
-    }
     const params = new URLSearchParams({
       mode: 'signup',
-      termsAccepted: 'true',
       role: selectedRole,
-      profileState: selectedState,
     });
+    if (selectedState) params.set('profileState', selectedState);
     window.location.href = resolveApiUrl(
       `/api/auth/${provider}?${params.toString()}`
     );
