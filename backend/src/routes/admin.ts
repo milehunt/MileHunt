@@ -15,10 +15,10 @@ import {
   RESUMES_DIR,
 } from '../lib/fileValidation.js';
 import {
-  deleteAvatarFromSupabaseByUrl,
-  deleteObjectsFromSupabase,
-  getResumeBucket,
-} from '../lib/supabaseStorage.js';
+  deleteAvatarFromR2ByUrl,
+  deleteObjectsFromR2,
+  getPrivateBucket,
+} from '../lib/r2Storage.js';
 import { parseIndiaLocation } from '../lib/indiaLocation.js';
 import { prisma } from '../lib/prisma.js';
 import {
@@ -1170,8 +1170,8 @@ export function createAdminRouter() {
         ...existing.resumes.map((r) => r.storedName),
       ];
       await Promise.all([
-        deleteAvatarFromSupabaseByUrl(existing.avatarUrl),
-        deleteObjectsFromSupabase(getResumeBucket(), resumePaths),
+        deleteAvatarFromR2ByUrl(existing.avatarUrl),
+        deleteObjectsFromR2(getPrivateBucket(), resumePaths),
         deleteUploadedFile(PHOTOS_DIR, existing.profile?.photoUrl),
         deleteUploadedFile(RESUMES_DIR, existing.profile?.resumeUrl),
       ]);
@@ -1403,8 +1403,8 @@ export function createAdminRouter() {
         ...existing.resumes.map((r) => r.storedName),
       ];
       await Promise.all([
-        deleteAvatarFromSupabaseByUrl(existing.avatarUrl),
-        deleteObjectsFromSupabase(getResumeBucket(), resumePaths),
+        deleteAvatarFromR2ByUrl(existing.avatarUrl),
+        deleteObjectsFromR2(getPrivateBucket(), resumePaths),
         deleteUploadedFile(PHOTOS_DIR, existing.profile?.photoUrl),
         deleteUploadedFile(RESUMES_DIR, existing.profile?.resumeUrl),
       ]);

@@ -42,10 +42,13 @@ const envSchema = z.object({
   RAZORPAY_KEY_ID: z.string().default(''),
   RAZORPAY_KEY_SECRET: z.string().default(''),
   RAZORPAY_WEBHOOK_SECRET: z.string().default(''),
-  SUPABASE_URL: z.string().default(''),
-  SUPABASE_SERVICE_ROLE_KEY: z.string().default(''),
-  SUPABASE_AVATAR_BUCKET: z.string().default('Aavtar'),
-  SUPABASE_RESUME_BUCKET: z.string().default('resumes'),
+  R2_ACCOUNT_ID: z.string().default(''),
+  R2_ACCESS_KEY_ID: z.string().default(''),
+  R2_SECRET_ACCESS_KEY: z.string().default(''),
+  R2_BUCKET: z.string().default(''),
+  R2_PRIVATE_BUCKET: z.string().default(''),
+  R2_PUBLIC_BUCKET: z.string().default(''),
+  R2_PUBLIC_URL: z.string().default(''),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

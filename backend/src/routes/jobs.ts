@@ -11,7 +11,17 @@ import {
 } from '../lib/serializers.js';
 import { optionalAuth, requireAuth, requireRole } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
-import { detectImageType } from '../lib/fileValidation.js';
+import {
+  detectImageType,
+  getPhotoMimeFromExt,
+  SAFE_PHOTO_FILENAME_RE,
+} from '../lib/fileValidation.js';
+import {
+  getObjectFromR2,
+  getPublicBucket,
+  isR2Configured,
+  uploadCompanyLogoToR2,
+} from '../lib/r2Storage.js';
 
 const companyLogoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } });
 
@@ -123,8 +133,38 @@ export function createJobsRouter() {
       if (!req.file) throw new AppError(400, 'FILE_REQUIRED', 'Choose a company logo image');
       const detected = detectImageType(req.file.buffer);
       if (!detected) throw new AppError(400, 'INVALID_FILE_TYPE', 'Only valid JPEG, PNG, or WebP images are allowed');
+      if (isR2Configured()) {
+        const uploaded = await uploadCompanyLogoToR2({
+          buffer: req.file.buffer,
+          ext: detected.ext,
+          contentType: detected.mime,
+        });
+        res.status(201).json({ url: uploaded.url });
+        return;
+      }
       const logo = await prisma.companyLogo.create({ data: { mimeType: detected.mime, data: new Uint8Array(req.file.buffer) } });
       res.status(201).json({ url: `/api/jobs/company-logo/${logo.id}` });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Serve company logos stored in R2 when R2_PUBLIC_URL is not configured
+  router.get('/company-logo/r2/:filename', async (req, res, next) => {
+    try {
+      const filename = String(req.params.filename ?? '').trim();
+      if (!SAFE_PHOTO_FILENAME_RE.test(filename)) {
+        throw new AppError(404, 'LOGO_NOT_FOUND', 'Company logo not found');
+      }
+      const remote = await getObjectFromR2(getPublicBucket(), `company-logos/${filename}`);
+      if (!remote) {
+        throw new AppError(404, 'LOGO_NOT_FOUND', 'Company logo not found');
+      }
+      res.setHeader('Content-Type', remote.contentType || getPhotoMimeFromExt(filename));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+      res.send(remote.buffer);
     } catch (err) {
       next(err);
     }

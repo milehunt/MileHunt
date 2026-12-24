@@ -24,15 +24,16 @@ import {
   uploadAvatarToCloudinary,
 } from '../lib/cloudinary.js';
 import {
-  deleteAvatarFromSupabaseByUrl,
-  deleteObjectFromSupabase,
-  deleteObjectsFromSupabase,
-  downloadObjectFromSupabase,
-  getResumeBucket,
-  isSupabaseStorageConfigured,
-  uploadAvatarToSupabase,
-  uploadResumeToSupabase,
-} from '../lib/supabaseStorage.js';
+  deleteAvatarFromR2ByUrl,
+  deleteObjectFromR2,
+  deleteObjectsFromR2,
+  getObjectFromR2,
+  getPrivateBucket,
+  getPublicBucket,
+  isR2Configured,
+  uploadAvatarToR2,
+  uploadResumeToR2,
+} from '../lib/r2Storage.js';
 import { prisma } from '../lib/prisma.js';
 import { parseIndiaLocation } from '../lib/indiaLocation.js';
 import { serializeUser } from '../lib/serializers.js';
@@ -588,6 +589,27 @@ export function createProfileRouter() {
     }
   });
 
+  // Serve avatars stored in R2 when R2_PUBLIC_URL is not configured
+  router.get('/avatar-file/:userId/:filename', async (req, res, next) => {
+    try {
+      const userId = String(req.params.userId ?? '').trim();
+      const filename = String(req.params.filename ?? '').trim();
+      if (!userId || !/^[a-zA-Z0-9_-]+$/.test(userId) || !SAFE_PHOTO_FILENAME_RE.test(filename)) {
+        throw new AppError(404, 'FILE_NOT_FOUND', 'Photo not found');
+      }
+      const remote = await getObjectFromR2(getPublicBucket(), `avatars/${userId}/${filename}`);
+      if (!remote) {
+        throw new AppError(404, 'FILE_NOT_FOUND', 'Photo not found');
+      }
+      res.setHeader('Content-Type', remote.contentType || getPhotoMimeFromExt(filename));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.send(remote.buffer);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // View own profile only
   router.get('/', requireAuth, async (req, res, next) => {
     try {
@@ -751,8 +773,8 @@ export function createProfileRouter() {
         });
         req.file.mimetype = detected.mime;
         let avatarUrl: string;
-        if (isSupabaseStorageConfigured()) {
-          const uploaded = await uploadAvatarToSupabase({
+        if (isR2Configured()) {
+          const uploaded = await uploadAvatarToR2({
             userId: req.user!.id,
             buffer: req.file.buffer,
             ext: detected.ext,
@@ -761,23 +783,23 @@ export function createProfileRouter() {
           try {
             await prisma.user.update({
               where: { id: req.user!.id },
-              data: { avatarUrl: uploaded.publicUrl },
+              data: { avatarUrl: uploaded.url },
             });
           } catch (err) {
-            await deleteAvatarFromSupabaseByUrl(uploaded.publicUrl);
+            await deleteAvatarFromR2ByUrl(uploaded.url);
             throw err;
           }
           await prisma.userProfile.updateMany({
             where: { userId: req.user!.id },
             data: { photoUrl: '', photoData: null },
           });
-          if (oldUser?.avatarUrl && oldUser.avatarUrl !== uploaded.publicUrl) {
+          if (oldUser?.avatarUrl && oldUser.avatarUrl !== uploaded.url) {
             await Promise.all([
-              deleteAvatarFromSupabaseByUrl(oldUser.avatarUrl),
+              deleteAvatarFromR2ByUrl(oldUser.avatarUrl),
               deleteAvatarFromCloudinary(oldUser.avatarUrl),
             ]);
           }
-          avatarUrl = uploaded.publicUrl;
+          avatarUrl = uploaded.url;
         } else if (isCloudinaryConfigured()) {
           const uploaded = await uploadAvatarToCloudinary(req.file);
           try {
@@ -795,13 +817,13 @@ export function createProfileRouter() {
           });
           if (oldUser?.avatarUrl && oldUser.avatarUrl !== uploaded.secureUrl) {
             await Promise.all([
-              deleteAvatarFromSupabaseByUrl(oldUser.avatarUrl),
+              deleteAvatarFromR2ByUrl(oldUser.avatarUrl),
               deleteAvatarFromCloudinary(oldUser.avatarUrl),
             ]);
           }
           avatarUrl = uploaded.secureUrl;
         } else {
-          // Legacy database fallback when neither Supabase Storage nor Cloudinary is configured.
+          // Legacy database fallback when neither Cloudflare R2 nor Cloudinary is configured.
           const filename = generateRandomFilename(detected.ext);
           avatarUrl = `/api/profile/photo/${filename}`;
           await prisma.userProfile.upsert({
@@ -817,7 +839,7 @@ export function createProfileRouter() {
             },
           });
           await Promise.all([
-            deleteAvatarFromSupabaseByUrl(oldUser?.avatarUrl),
+            deleteAvatarFromR2ByUrl(oldUser?.avatarUrl),
             deleteAvatarFromCloudinary(oldUser?.avatarUrl),
           ]);
         }
@@ -848,7 +870,7 @@ export function createProfileRouter() {
         data: { photoUrl: '', photoData: null },
       });
       await Promise.all([
-        deleteAvatarFromSupabaseByUrl(existing?.avatarUrl),
+        deleteAvatarFromR2ByUrl(existing?.avatarUrl),
         deleteAvatarFromCloudinary(existing?.avatarUrl),
       ]);
       res.json({ user: serializeUser(updatedUser), avatarUrl: null });
@@ -857,7 +879,7 @@ export function createProfileRouter() {
     }
   });
 
-  // Upload resume / CV (multiple allowed up to 5 per user, max 5 MB each, private Supabase Storage)
+  // Upload resume / CV (multiple allowed up to 5 per user, max 5 MB each, private Cloudflare R2 storage)
   router.post(
     '/resume',
     requireAuth,
@@ -876,8 +898,8 @@ export function createProfileRouter() {
           );
         }
 
-        const useSupabase = isSupabaseStorageConfigured();
-        if (useSupabase && detected.mime !== 'application/pdf') {
+        const useR2 = isR2Configured();
+        if (useR2 && detected.mime !== 'application/pdf') {
           throw new AppError(
             400,
             'INVALID_FILE_TYPE',
@@ -903,14 +925,14 @@ export function createProfileRouter() {
         const resumeSize = formatFileSize(req.file.size);
 
         let storedFilename: string;
-        if (useSupabase) {
-          const uploaded = await uploadResumeToSupabase({
+        if (useR2) {
+          const uploaded = await uploadResumeToR2({
             userId: req.user!.id,
             buffer: req.file.buffer,
             ext: detected.ext,
             contentType: detected.mime,
           });
-          storedFilename = uploaded.objectPath;
+          storedFilename = uploaded.key;
         } else {
           storedFilename = generateRandomFilename(detected.ext);
           await saveUploadedFile(RESUMES_DIR, storedFilename, req.file.buffer);
@@ -925,7 +947,7 @@ export function createProfileRouter() {
               storedName: storedFilename,
               displayName: displayFilename,
               fileSize: resumeSize,
-              fileData: useSupabase ? null : new Uint8Array(req.file.buffer),
+              fileData: useR2 ? null : new Uint8Array(req.file.buffer),
             },
           });
           savedProfile = await prisma.userProfile.upsert({
@@ -943,8 +965,8 @@ export function createProfileRouter() {
             },
           });
         } catch (dbErr) {
-          if (useSupabase) {
-            await deleteObjectFromSupabase(getResumeBucket(), storedFilename);
+          if (useR2) {
+            await deleteObjectFromR2(getPrivateBucket(), storedFilename);
           } else {
             await deleteUploadedFile(RESUMES_DIR, storedFilename);
           }
@@ -1015,7 +1037,7 @@ export function createProfileRouter() {
               },
             });
             await Promise.all([
-              deleteObjectFromSupabase(getResumeBucket(), existingProfile.resumeUrl),
+              deleteObjectFromR2(getPrivateBucket(), existingProfile.resumeUrl),
               deleteUploadedFile(RESUMES_DIR, existingProfile.resumeUrl),
             ]);
           }
@@ -1038,7 +1060,7 @@ export function createProfileRouter() {
 
         await prisma.userResume.delete({ where: { id: existing.id } });
         await Promise.all([
-          deleteObjectFromSupabase(getResumeBucket(), existing.storedName),
+          deleteObjectFromR2(getPrivateBucket(), existing.storedName),
           deleteUploadedFile(RESUMES_DIR, existing.storedName),
         ]);
 
@@ -1109,7 +1131,7 @@ export function createProfileRouter() {
       }
       const fileNames = Array.from(filesToDelete);
       await Promise.all([
-        deleteObjectsFromSupabase(getResumeBucket(), fileNames),
+        deleteObjectsFromR2(getPrivateBucket(), fileNames),
         ...fileNames.map((name) => deleteUploadedFile(RESUMES_DIR, name)),
       ]);
 
@@ -1190,9 +1212,9 @@ export function createProfileRouter() {
         'Content-Disposition',
         `attachment; filename="${safeName}"`
       );
-      if (isSupabaseStorageConfigured()) {
-        const remote = await downloadObjectFromSupabase(
-          getResumeBucket(),
+      if (isR2Configured()) {
+        const remote = await getObjectFromR2(
+          getPrivateBucket(),
           storedFilename
         );
         if (remote) {
