@@ -3,7 +3,6 @@ import type { OAuthProvider, UserRole } from '@prisma/client';
 import { Router, type Request, type Response } from 'express';
 import {
   hashPassword,
-  resolveCookieSameSite,
   setSessionCookie,
   signSessionToken,
 } from '../lib/auth.js';
@@ -202,25 +201,25 @@ function parseRequestedRole(raw: unknown): 'seeker' | 'recruiter' | null {
 function setOAuthStateCookie(
   res: Response,
   value: string,
-  provider: OAuthProvider
+  _provider: OAuthProvider
 ): void {
   const env = getEnv();
-  const sameSite = provider === 'linkedin' ? 'lax' : resolveCookieSameSite();
+  const sameSite: 'lax' = 'lax';
   res.cookie(OAUTH_STATE_COOKIE, value, {
     httpOnly: true,
-    secure: env.NODE_ENV === 'production' || sameSite === 'none',
+    secure: env.NODE_ENV === 'production',
     sameSite,
     maxAge: OAUTH_STATE_TTL_MS,
     path: '/',
   });
 }
 
-function clearOAuthStateCookie(res: Response, provider: OAuthProvider): void {
+function clearOAuthStateCookie(res: Response, _provider: OAuthProvider): void {
   const env = getEnv();
-  const sameSite = provider === 'linkedin' ? 'lax' : resolveCookieSameSite();
+  const sameSite: 'lax' = 'lax';
   res.clearCookie(OAUTH_STATE_COOKIE, {
     httpOnly: true,
-    secure: env.NODE_ENV === 'production' || sameSite === 'none',
+    secure: env.NODE_ENV === 'production',
     sameSite,
     path: '/',
   });
@@ -655,11 +654,9 @@ async function handleOAuthCallback(
     setSessionCookie(res, token);
     logOAuth(provider, 'session_cookie', 'set');
 
-    const env = getEnv();
-    const base = env.FRONTEND_ORIGIN.replace(/\/+$/, '');
     const dest = user.role === 'recruiter' ? '/recruiter' : '/jobs';
     logOAuth(provider, 'redirect', 'frontend');
-    res.redirect(`${base}${dest}`);
+    res.redirect(`${frontendBaseUrl()}${dest}`);
   } catch (err) {
     const errorName = err instanceof Error ? err.name : 'UnknownError';
     console.error(

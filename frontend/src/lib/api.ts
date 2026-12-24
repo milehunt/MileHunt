@@ -82,6 +82,7 @@ export async function apiRequest<T>(
             : `Request failed (${response.status})`);
 
     if (response.status === 401 && !skipUnauthorizedHandler) {
+      console.warn(`[api] 401 Unauthorized on ${path} (${code}): ${message}`);
       unauthorizedHandler?.();
     }
 
