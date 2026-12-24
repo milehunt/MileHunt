@@ -1060,12 +1060,12 @@ export function RegisterPage() {
                   <div className="h-px flex-1 bg-[#E2E8F0] dark:bg-[#262e3d]" />
                 </div>
 
-                <div className="flex flex-col items-center gap-2 sm:flex-row sm:items-stretch">
+                <div className="flex w-full gap-2">
                   <button
                     type="button"
                     disabled={isSubmitting}
                     onClick={handleSocialSignup}
-                    className="flex min-h-[42px] w-full max-w-[220px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60 dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-100 sm:w-auto sm:max-w-none sm:flex-1"
+                    className="flex min-h-[42px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-2 text-[11px] font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60 sm:gap-2 sm:px-3 sm:text-xs dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-100"
                   >
                     <span className="font-display font-extrabold text-[#F25C19]">
                       G

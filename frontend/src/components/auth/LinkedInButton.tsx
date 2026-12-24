@@ -28,7 +28,8 @@ export function LinkedInButton({
       type="button"
       disabled={disabled}
       onClick={startLinkedInAuth}
-      className="flex min-h-[42px] w-full max-w-[220px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:max-w-none sm:flex-1 dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-100"
+      aria-label="Continue with LinkedIn"
+      className="flex min-h-[42px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-2 text-[11px] font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:cursor-not-allowed disabled:opacity-60 sm:gap-2 sm:px-3 sm:text-xs dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-100"
     >
       <span
         aria-hidden="true"
@@ -36,7 +37,8 @@ export function LinkedInButton({
       >
         in
       </span>
-      <span>Continue with LinkedIn</span>
+      <span className="sm:hidden">LinkedIn</span>
+      <span className="hidden sm:inline">Continue with LinkedIn</span>
     </button>
   );
 }
