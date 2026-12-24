@@ -818,6 +818,117 @@ export function createAdminRouter() {
     }
   });
 
+  // ---- CANDIDATE APPLICATIONS ACTIVITY ----
+  router.get('/users/applications', async (req, res, next) => {
+    try {
+      const querySchema = z.object({
+        q: z.string().trim().max(120).optional(),
+        activity: z.enum(['all', 'active', 'inactive']).optional().default('all'),
+      });
+      const query = querySchema.parse(req.query);
+
+      const where: Prisma.UserWhereInput = { role: 'seeker' };
+      if (query.q) {
+        where.OR = [
+          { name: { contains: query.q, mode: 'insensitive' } },
+          { email: { contains: query.q, mode: 'insensitive' } },
+          { city: { contains: query.q, mode: 'insensitive' } },
+        ];
+      }
+
+      const candidates = await prisma.user.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          avatarUrl: true,
+          city: true,
+          status: true,
+          verified: true,
+          joinedAt: true,
+          lastSeenAt: true,
+          applications: {
+            orderBy: { createdAt: 'desc' },
+            select: {
+              id: true,
+              jobId: true,
+              status: true,
+              appliedDate: true,
+              createdAt: true,
+              job: {
+                select: {
+                  id: true,
+                  title: true,
+                  company: true,
+                  location: true,
+                  workMode: true,
+                },
+              },
+            },
+          },
+        },
+      });
+
+      const mapped = candidates
+        .map((c) => ({
+          id: c.id,
+          name: c.name,
+          email: c.email,
+          avatarUrl: c.avatarUrl,
+          city: c.city,
+          status: c.status,
+          verified: c.verified,
+          joinedAt: c.joinedAt,
+          lastSeenAt: c.lastSeenAt ? c.lastSeenAt.toISOString() : null,
+          applicationsCount: c.applications.length,
+          applications: c.applications.map((a) => ({
+            id: a.id,
+            jobId: a.jobId,
+            jobTitle: a.job.title,
+            company: a.job.company,
+            location: a.job.location,
+            workMode: a.job.workMode === 'OnSite' ? 'On-site' : a.job.workMode,
+            status: a.status,
+            appliedDate: a.appliedDate,
+            createdAt: a.createdAt.toISOString(),
+          })),
+        }))
+        .sort((a, b) => {
+          if (b.applicationsCount !== a.applicationsCount) {
+            return b.applicationsCount - a.applicationsCount;
+          }
+          const aTime = a.lastSeenAt ? new Date(a.lastSeenAt).getTime() : 0;
+          const bTime = b.lastSeenAt ? new Date(b.lastSeenAt).getTime() : 0;
+          return bTime - aTime;
+        });
+
+      const activeCandidates = mapped.filter((c) => c.applicationsCount > 0).length;
+      const inactiveCandidates = mapped.length - activeCandidates;
+      const totalApplications = mapped.reduce((sum, c) => sum + c.applicationsCount, 0);
+
+      const items =
+        query.activity === 'active'
+          ? mapped.filter((c) => c.applicationsCount > 0)
+          : query.activity === 'inactive'
+            ? mapped.filter((c) => c.applicationsCount === 0)
+            : mapped;
+
+      res.json({
+        summary: {
+          totalCandidates: mapped.length,
+          activeCandidates,
+          inactiveCandidates,
+          totalApplications,
+        },
+        items,
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   // ---- SOCIAL USERS ----
   router.get('/social-users', async (req, res, next) => {
     try {
