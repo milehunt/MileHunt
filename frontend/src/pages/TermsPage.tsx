@@ -7,59 +7,93 @@ export function TermsPage() {
             Effective: December 2026
           </span>
           <h1 className="mt-3 font-display text-3xl font-extrabold text-[#0E2239]">
-            Terms &amp; Conditions
+            Terms of Service
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            By accessing or using MileHunt, you agree to comply with these Terms
-            of Service as a candidate, recruiter, or visitor.
+            These terms apply when you visit{' '}
+            <a
+              href="https://milehunt.in"
+              className="font-semibold text-[#F25C19] hover:underline"
+            >
+              milehunt.in
+            </a>{' '}
+            or use MileHunt to find work, recruit, or browse job listings.
           </p>
         </div>
 
         <section className="space-y-2">
           <h2 className="font-display text-lg font-bold text-[#0E2239]">
-            1. For Job Seekers
+            1. Accurate Account Information
           </h2>
           <p className="text-sm leading-relaxed text-slate-600">
-            Candidates must provide accurate, truthful information in their
-            profile and resume. You may not misrepresent your identity, skills,
-            or work history, or use automated scripts to spam applications.
+            Keep your account details current and provide accurate information.
+            Job seekers must not misrepresent their identity, skills,
+            qualifications, or work history. Recruiters must provide truthful
+            company and contact details.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="font-display text-lg font-bold text-[#0E2239]">
-            2. For Recruiters &amp; Employers
+            2. Acceptable Use
           </h2>
           <p className="text-sm leading-relaxed text-slate-600">
-            Recruiters must post genuine, active job openings with honest
-            compensation ranges and work-mode details. Charging candidates fees
-            for interviews or job offers is strictly prohibited and results in
-            immediate account suspension.
+            Use MileHunt lawfully and respectfully. Do not harass or deceive
+            people, attempt unauthorized access, distribute harmful content, or
+            use automated tools to spam users or applications. Do not misuse
+            another person’s account or personal information.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="font-display text-lg font-bold text-[#0E2239]">
-            3. Platform Usage &amp; Intellectual Property
+            3. Genuine Listings and Applications
           </h2>
           <p className="text-sm leading-relaxed text-slate-600">
-            The MileHunt brand, logo, UI components, and curated job feed are
-            protected under applicable intellectual property laws. Scraping or
-            republishing job listings without written permission is prohibited.
+            Recruiters may post only genuine, current job opportunities and
+            must describe the role and any compensation accurately. Fake,
+            misleading, duplicate, or spam listings are not allowed. Job
+            seekers must submit applications for legitimate purposes and must
+            not use the platform to send spam.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="font-display text-lg font-bold text-[#0E2239]">
-            4. Contact
+            4. Accounts and Termination
           </h2>
           <p className="text-sm leading-relaxed text-slate-600">
-            For questions regarding these terms, reach us at{' '}
+            You are responsible for activity under your account and for keeping
+            your sign-in details secure. MileHunt may remove content, suspend,
+            or terminate an account that violates these terms, harms users or
+            the service, or creates legal or security risks. You may stop using
+            MileHunt and request account deletion by contacting us.
+          </p>
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="font-display text-lg font-bold text-[#0E2239]">
+            5. Platform Role
+          </h2>
+          <p className="text-sm leading-relaxed text-slate-600">
+            MileHunt provides tools to connect job seekers and recruiters. We
+            do not guarantee an interview, job offer, or hiring outcome, and
+            users remain responsible for reviewing opportunities and
+            interactions.
+          </p>
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="font-display text-lg font-bold text-[#0E2239]">
+            6. Contact Us
+          </h2>
+          <p className="text-sm leading-relaxed text-slate-600">
+            Questions about these terms? Email{' '}
             <a
-              href="mailto:support@milehunt.in"
+              href="mailto:milehunt.india@gmail.com"
               className="font-semibold text-[#F25C19] hover:underline"
             >
-              support@milehunt.in
+              milehunt.india@gmail.com
             </a>
             .
           </p>

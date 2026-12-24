@@ -10,9 +10,15 @@ export function PrivacyPolicyPage() {
             Privacy Policy
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
-            MileHunt respects your privacy and is committed to protecting the
-            personal information you share when searching for jobs or hiring
-            talent on our platform.
+            This policy explains how MileHunt collects and uses information when
+            you visit{' '}
+            <a
+              href="https://milehunt.in"
+              className="font-semibold text-[#F25C19] hover:underline"
+            >
+              milehunt.in
+            </a>{' '}
+            or use our job portal.
           </p>
         </div>
 
@@ -20,50 +26,99 @@ export function PrivacyPolicyPage() {
           <h2 className="font-display text-lg font-bold text-[#0E2239]">
             1. Information We Collect
           </h2>
+          <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-slate-600">
+            <li>
+              Account details such as your name and email address. If you sign
+              in with Google or LinkedIn, we also receive the profile photo and
+              provider account ID that the service shares with us.
+            </li>
+            <li>
+              Job seeker profile details you provide, such as your location,
+              contact details, skills, work experience, education, and job
+              preferences.
+            </li>
+            <li>
+              Job activity, including applications, saved jobs, recruiter
+              connections, and messages sent through MileHunt.
+            </li>
+            <li>
+              Files and content you submit, including resumes, recruiter or
+              company logos, job listings, support requests, and bug reports.
+            </li>
+          </ul>
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="font-display text-lg font-bold text-[#0E2239]">
+            2. How We Use Your Information
+          </h2>
           <p className="text-sm leading-relaxed text-slate-600">
-            We collect information you provide directly, including your name,
-            email address, phone number, city, resume/CV, skills, work
-            experience, education history, and job preferences. For
-            recruiters, we also collect company details and job postings.
+            We use this information to create and secure accounts, provide
+            sign-in, publish and manage job listings, process applications,
+            support recruiter connections, operate platform features, and
+            respond to support requests or bug reports. When you apply to a job
+            or choose profile visibility features, relevant profile and
+            application details may be shown to that recruiter.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="font-display text-lg font-bold text-[#0E2239]">
-            2. How We Use Your Data
+            3. Sharing and Sale of Data
           </h2>
           <p className="text-sm leading-relaxed text-slate-600">
-            Your data is used to display your profile to verified hiring groups
-            when you apply or enable Open to Work, send application status
-            updates, and improve search relevance.
-            We never sell your personal contact details to third-party data
-            brokers.
+            We do not sell your personal data to third parties. We share
+            information only as needed to provide the service, such as showing
+            relevant profile and application details to a recruiter you choose,
+            using service providers that help operate MileHunt, or responding
+            to valid legal requirements.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="font-display text-lg font-bold text-[#0E2239]">
-            3. Essential Session Cookies
+            4. Cookies and Browser Storage
           </h2>
           <p className="text-sm leading-relaxed text-slate-600">
-            MileHunt uses essential httpOnly session cookies to keep you signed
-            in securely. Your saved jobs, applications, and profile preferences
-            are stored securely in our database rather than browser storage.
+            MileHunt uses an HttpOnly session cookie to keep you signed in. The
+            authentication token is not stored in localStorage or
+            sessionStorage. We may use browser localStorage for non-authentication
+            items such as display preferences, notification state, a visitor
+            identifier for aggregate site statistics, and a cached profile
+            photo.
           </p>
         </section>
 
         <section className="space-y-2">
           <h2 className="font-display text-lg font-bold text-[#0E2239]">
-            4. Data Deletion &amp; Contact
+            5. Data Retention and Deletion
           </h2>
           <p className="text-sm leading-relaxed text-slate-600">
-            You may request a copy or deletion of your account data at any time
-            by emailing{' '}
+            You can request deletion of your account and personal data by
+            emailing{' '}
             <a
-              href="mailto:support@milehunt.in"
+              href="mailto:milehunt.india@gmail.com"
               className="font-semibold text-[#F25C19] hover:underline"
             >
-              support@milehunt.in
+              milehunt.india@gmail.com
+            </a>{' '}
+            from your registered email address. Some payment, security, or
+            audit records may be retained when needed, with account identifiers
+            removed where appropriate.
+          </p>
+        </section>
+
+        <section className="space-y-2">
+          <h2 className="font-display text-lg font-bold text-[#0E2239]">
+            6. Contact Us
+          </h2>
+          <p className="text-sm leading-relaxed text-slate-600">
+            For privacy questions or requests, contact{' '}
+            <a
+              href="mailto:milehunt.india@gmail.com"
+              className="font-semibold text-[#F25C19] hover:underline"
+            >
+              milehunt.india@gmail.com
             </a>
             .
           </p>
