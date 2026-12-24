@@ -30,7 +30,19 @@ interface MockUser {
   city: string;
   state?: string;
   avatarUrl?: string | null;
+  authProvider?: string;
+  googleId?: string | null;
+  linkedinId?: string | null;
   joinedAt: string;
+  createdAt: Date;
+  updatedAt?: Date;
+}
+
+interface MockOAuthAccount {
+  id: string;
+  provider: 'google' | 'linkedin';
+  providerUserId: string;
+  userId: string;
   createdAt: Date;
 }
 
@@ -141,6 +153,7 @@ interface MockTxn {
 
 const db = {
   users: new Map<string, MockUser>(),
+  oauthAccounts: [] as MockOAuthAccount[],
   userProfiles: new Map<string, Record<string, unknown>>(),
   otps: new Map<string, MockOtp>(),
   jobs: new Map<number, MockJob>(),
@@ -174,6 +187,69 @@ function pick<T extends Record<string, unknown>>(
     if (v) out[k] = row[k];
   }
   return out;
+}
+
+function matchesUserConstraint(actual: unknown, constraint: unknown): boolean {
+  if (typeof constraint === 'string') return actual === constraint;
+  if (!constraint || typeof constraint !== 'object') return true;
+  const filter = constraint as Record<string, unknown>;
+  if (filter.not === null && (actual === null || actual === undefined)) return false;
+  if (Array.isArray(filter.in) && !filter.in.includes(actual)) return false;
+  if (typeof filter.contains === 'string') {
+    if (typeof actual !== 'string') return false;
+    const value =
+      filter.mode === 'insensitive' ? actual.toLowerCase() : actual;
+    const query =
+      filter.mode === 'insensitive'
+        ? filter.contains.toLowerCase()
+        : filter.contains;
+    if (!value.includes(query)) return false;
+  }
+  return true;
+}
+
+function matchesUserWhere(
+  user: MockUser,
+  where?: Record<string, unknown>
+): boolean {
+  if (!where) return true;
+  if (
+    Array.isArray(where.AND) &&
+    !where.AND.every(
+      (condition) =>
+        condition &&
+        typeof condition === 'object' &&
+        matchesUserWhere(user, condition as Record<string, unknown>)
+    )
+  ) {
+    return false;
+  }
+  if (
+    Array.isArray(where.OR) &&
+    !where.OR.some(
+      (condition) =>
+        condition &&
+        typeof condition === 'object' &&
+        matchesUserWhere(user, condition as Record<string, unknown>)
+    )
+  ) {
+    return false;
+  }
+
+  const fields: Record<string, unknown> = {
+    authProvider: user.authProvider,
+    googleId: user.googleId ?? null,
+    linkedinId: user.linkedinId ?? null,
+    name: user.name,
+    email: user.email,
+    city: user.city,
+    role: user.role,
+    status: user.status,
+  };
+  return Object.entries(where).every(([key, constraint]) => {
+    if (key === 'AND' || key === 'OR') return true;
+    return matchesUserConstraint(fields[key], constraint);
+  });
 }
 
 vi.mock('../lib/prisma.js', () => ({
@@ -230,7 +306,12 @@ vi.mock('../lib/prisma.js', () => ({
           where,
           select,
         }: {
-          where: { id?: string; email?: string };
+          where: {
+            id?: string;
+            email?: string;
+            googleId?: string;
+            linkedinId?: string;
+          };
           select?: Record<string, boolean>;
         }) => {
           let row: MockUser | undefined;
@@ -242,6 +323,14 @@ vi.mock('../lib/prisma.js', () => ({
                 break;
               }
             }
+          } else if (where.googleId) {
+            row = Array.from(db.users.values()).find(
+              (u) => u.googleId === where.googleId
+            );
+          } else if (where.linkedinId) {
+            row = Array.from(db.users.values()).find(
+              (u) => u.linkedinId === where.linkedinId
+            );
           }
           return row ? pick(row as unknown as Record<string, unknown>, select) : null;
         }
@@ -250,17 +339,29 @@ vi.mock('../lib/prisma.js', () => ({
         async ({
           where,
           select,
+          skip,
+          take,
         }: {
-          where?: { role?: UserRole; status?: UserStatus; OR?: unknown[] };
+          where?: Record<string, unknown>;
           select?: Record<string, boolean>;
+          skip?: number;
+          take?: number;
         }) => {
-          let list = Array.from(db.users.values());
-          if (where?.role) list = list.filter((u) => u.role === where.role);
-          if (where?.status) list = list.filter((u) => u.status === where.status);
+          let list = Array.from(db.users.values()).filter((user) =>
+            matchesUserWhere(user, where)
+          );
+          list.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+          if (skip !== undefined || take !== undefined) {
+            list = list.slice(skip ?? 0, (skip ?? 0) + (take ?? list.length));
+          }
           return list.map((u) => pick(u as unknown as Record<string, unknown>, select));
         }
       ),
-      count: vi.fn(async () => 0),
+      count: vi.fn(async ({ where }: { where?: Record<string, unknown> } = {}) =>
+        Array.from(db.users.values()).filter((user) =>
+          matchesUserWhere(user, where)
+        ).length
+      ),
       create: vi.fn(
         async ({
           data,
@@ -274,6 +375,11 @@ vi.mock('../lib/prisma.js', () => ({
             city: data.city ?? '',
             createdAt: new Date(),
             ...data,
+            authProvider: data.authProvider ?? 'local',
+            googleId: data.googleId ?? null,
+            linkedinId: data.linkedinId ?? null,
+            avatarUrl: data.avatarUrl ?? null,
+            updatedAt: new Date(),
           };
           db.users.set(row.id, row);
           return pick(row as unknown as Record<string, unknown>, select);
@@ -289,7 +395,11 @@ vi.mock('../lib/prisma.js', () => ({
           data: Partial<MockUser>;
           select?: Record<string, boolean>;
         }) => {
-          const updated = { ...db.users.get(where.id)!, ...data };
+          const updated = {
+            ...db.users.get(where.id)!,
+            ...data,
+            updatedAt: new Date(),
+          };
           db.users.set(where.id, updated);
           return pick(updated as unknown as Record<string, unknown>, select);
         }
@@ -297,8 +407,64 @@ vi.mock('../lib/prisma.js', () => ({
       delete: vi.fn(async ({ where }: { where: { id: string } }) => {
         const row = db.users.get(where.id)!;
         db.users.delete(where.id);
+        db.oauthAccounts = db.oauthAccounts.filter(
+          (account) => account.userId !== where.id
+        );
         return row;
       }),
+    },
+    oAuthAccount: {
+      findUnique: vi.fn(
+        async ({
+          where,
+        }: {
+          where: {
+            provider_providerUserId: {
+              provider: 'google' | 'linkedin';
+              providerUserId: string;
+            };
+          };
+        }) =>
+          db.oauthAccounts.find(
+            (account) =>
+              account.provider === where.provider_providerUserId.provider &&
+              account.providerUserId === where.provider_providerUserId.providerUserId
+          ) ?? null
+      ),
+      deleteMany: vi.fn(
+        async ({
+          where,
+        }: {
+          where: { userId: string; provider: 'google' | 'linkedin' };
+        }) => {
+          const before = db.oauthAccounts.length;
+          db.oauthAccounts = db.oauthAccounts.filter(
+            (account) =>
+              account.userId !== where.userId ||
+              account.provider !== where.provider
+          );
+          return { count: before - db.oauthAccounts.length };
+        }
+      ),
+      create: vi.fn(
+        async ({
+          data,
+        }: {
+          data: {
+            provider: 'google' | 'linkedin';
+            providerUserId: string;
+            userId: string;
+          };
+        }) => {
+          const account = {
+            id: `oauth-${db.oauthAccounts.length + 1}`,
+            ...data,
+            createdAt: new Date(),
+          };
+          db.oauthAccounts.push(account);
+          return account;
+        }
+      ),
     },
     userProfile: {
       findUnique: vi.fn(
@@ -683,6 +849,7 @@ async function createAdminAgent(app: ReturnType<typeof createApp>) {
 describe('Phase 4 - Recruiter & Admin Features', () => {
   beforeEach(() => {
     db.users.clear();
+    db.oauthAccounts = [];
     db.userProfiles.clear();
     db.otps.clear();
     sentOtps.clear();
@@ -842,6 +1009,7 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
       '/api/admin/users',
       '/api/admin/users/user-id/profile',
       '/api/admin/reports',
+      '/api/admin/social-users',
       '/api/admin/ads',
       '/api/admin/settings',
       '/api/admin/transactions',
@@ -853,6 +1021,181 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
       expect((await seeker.get(p)).status).toBe(403);
       expect((await rec.get(p)).status).toBe(403);
     }
+  });
+
+  it('lists, filters, edits, unlinks, and deletes only Google or LinkedIn users', async () => {
+    const app = createApp();
+    const now = Date.now();
+    const addSocialUser = (
+      user: Partial<MockUser> & Pick<MockUser, 'id' | 'name' | 'email'>
+    ) => {
+      const row: MockUser = {
+        ...user,
+        passwordHash: 'never-return-this',
+        role: user.role ?? 'seeker',
+        status: user.status ?? 'Active',
+        verified: user.verified ?? false,
+        emailVerified: user.emailVerified ?? true,
+        city: user.city ?? '',
+        joinedAt: user.joinedAt ?? new Date(now).toISOString(),
+        createdAt: user.createdAt ?? new Date(now - db.users.size * 1000),
+        authProvider: user.authProvider ?? 'local',
+        googleId: user.googleId ?? null,
+        linkedinId: user.linkedinId ?? null,
+      };
+      db.users.set(row.id, row);
+      return row;
+    };
+    const googleUser = addSocialUser({
+      id: 'social-google',
+      name: 'Google Person',
+      email: 'google@example.com',
+      authProvider: 'google',
+      googleId: 'google-id-1',
+    });
+    const linkedinUser = addSocialUser({
+      id: 'social-linkedin',
+      name: 'LinkedIn Person',
+      email: 'linkedin@example.com',
+      authProvider: 'linkedin',
+      linkedinId: 'linkedin-id-1',
+    });
+    const linkedUser = addSocialUser({
+      id: 'social-linked',
+      name: 'Dual Provider',
+      email: 'dual@example.com',
+      authProvider: 'google',
+      googleId: 'google-id-2',
+      linkedinId: 'linkedin-id-2',
+    });
+    addSocialUser({
+      id: 'local-only',
+      name: 'Local Person',
+      email: 'local@example.com',
+    });
+    db.oauthAccounts.push(
+      {
+        id: 'oauth-google-1',
+        provider: 'google',
+        providerUserId: googleUser.googleId!,
+        userId: googleUser.id,
+        createdAt: new Date(),
+      },
+      {
+        id: 'oauth-linkedin-1',
+        provider: 'linkedin',
+        providerUserId: linkedinUser.linkedinId!,
+        userId: linkedinUser.id,
+        createdAt: new Date(),
+      },
+      {
+        id: 'oauth-google-2',
+        provider: 'google',
+        providerUserId: linkedUser.googleId!,
+        userId: linkedUser.id,
+        createdAt: new Date(),
+      },
+      {
+        id: 'oauth-linkedin-2',
+        provider: 'linkedin',
+        providerUserId: linkedUser.linkedinId!,
+        userId: linkedUser.id,
+        createdAt: new Date(),
+      }
+    );
+    const { agent: admin, user: adminUser } = await createAdminAgent(app);
+
+    const firstPage = await admin
+      .get('/api/admin/social-users?page=1&limit=2')
+      .expect(200);
+    expect(firstPage.body.total).toBe(3);
+    expect(firstPage.body.googleCount).toBe(2);
+    expect(firstPage.body.linkedinCount).toBe(2);
+    expect(firstPage.body.items).toHaveLength(2);
+    expect(firstPage.body.pagination.totalPages).toBe(2);
+    expect(
+      firstPage.body.items.every(
+        (user: Record<string, unknown>) => !('passwordHash' in user)
+      )
+    ).toBe(true);
+
+    const secondPage = await admin
+      .get('/api/admin/social-users?page=2&limit=2')
+      .expect(200);
+    expect(secondPage.body.items).toHaveLength(1);
+    expect(
+      [...firstPage.body.items, ...secondPage.body.items].some(
+        (user: { id: string }) => user.id === 'local-only'
+      )
+    ).toBe(false);
+
+    const googleResults = await admin
+      .get('/api/admin/social-users?provider=google&search=google-id-1')
+      .expect(200);
+    expect(googleResults.body.pagination.total).toBe(1);
+    expect(googleResults.body.items[0].id).toBe(googleUser.id);
+
+    const linkedinResults = await admin
+      .get('/api/admin/social-users?provider=linkedin')
+      .expect(200);
+    expect(linkedinResults.body.pagination.total).toBe(2);
+
+    const updated = await admin
+      .patch(`/api/admin/social-users/${googleUser.id}`)
+      .send({
+        name: 'Updated Google Person',
+        email: 'GOOGLE-UPDATED@EXAMPLE.COM',
+        role: 'recruiter',
+        isVerified: true,
+        googleId: 'google-id-updated',
+      })
+      .expect(200);
+    expect(updated.body.user).toMatchObject({
+      name: 'Updated Google Person',
+      email: 'google-updated@example.com',
+      role: 'recruiter',
+      isVerified: true,
+      googleId: 'google-id-updated',
+    });
+    expect(
+      db.oauthAccounts.some(
+        (account) =>
+          account.userId === googleUser.id &&
+          account.provider === 'google' &&
+          account.providerUserId === 'google-id-updated'
+      )
+    ).toBe(true);
+
+    await admin
+      .patch(`/api/admin/social-users/${googleUser.id}`)
+      .send({ googleId: linkedUser.googleId })
+      .expect(409);
+
+    const unlinked = await admin
+      .patch(`/api/admin/social-users/${linkedinUser.id}`)
+      .send({ linkedinId: '' })
+      .expect(200);
+    expect(unlinked.body.user.linkedinId).toBeNull();
+    expect(unlinked.body.user.authProvider).toBe('local');
+    expect(
+      db.oauthAccounts.some((account) => account.userId === linkedinUser.id)
+    ).toBe(false);
+    await admin
+      .get('/api/admin/social-users?search=linkedin@example.com')
+      .expect(200)
+      .then((response) =>
+        expect(response.body.pagination.total).toBe(0)
+      );
+
+    await admin.delete('/api/admin/social-users/local-only').expect(404);
+    await admin
+      .delete(`/api/admin/social-users/${adminUser.id}`)
+      .expect(400);
+    await admin.delete(`/api/admin/social-users/${googleUser.id}`).expect(200);
+    expect(db.users.has(googleUser.id)).toBe(false);
+    expect(
+      db.oauthAccounts.some((account) => account.userId === googleUser.id)
+    ).toBe(false);
   });
 
   it('supports full admin controls, prevents self-suspend/delete, invalidates suspended sessions, flags sample transactions, and logs actions', async () => {

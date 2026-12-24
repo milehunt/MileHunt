@@ -367,6 +367,7 @@ async function handleOAuthCallback(
       email?: string;
       email_verified?: boolean;
       name?: string;
+      picture?: string;
     };
 
     if (!profile.sub || !profile.email) {
@@ -392,6 +393,8 @@ async function handleOAuthCallback(
       verified: boolean;
       status: 'Active' | 'Suspended';
       tokenVersion: number;
+      googleId: string | null;
+      avatarUrl: string | null;
     } | null = null;
 
     const existingOAuth = await prisma.oAuthAccount.findUnique({
@@ -411,13 +414,38 @@ async function handleOAuthCallback(
             verified: true,
             status: true,
             tokenVersion: true,
+            googleId: true,
+            avatarUrl: true,
           },
         },
       },
     });
 
     if (existingOAuth) {
-      user = existingOAuth.user;
+      if (provider === 'google' && existingOAuth.user.googleId !== profile.sub) {
+        user = await prisma.user.update({
+          where: { id: existingOAuth.user.id },
+          data: {
+            googleId: profile.sub,
+            ...(!existingOAuth.user.avatarUrl && profile.picture
+              ? { avatarUrl: profile.picture }
+              : {}),
+          },
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            role: true,
+            verified: true,
+            status: true,
+            tokenVersion: true,
+            googleId: true,
+            avatarUrl: true,
+          },
+        });
+      } else {
+        user = existingOAuth.user;
+      }
     } else {
       const existingByEmail = await prisma.user.findUnique({
         where: { email },
@@ -431,6 +459,8 @@ async function handleOAuthCallback(
           emailVerified: true,
           state: true,
           tokenVersion: true,
+          googleId: true,
+          avatarUrl: true,
         },
       });
 
@@ -456,6 +486,10 @@ async function handleOAuthCallback(
             data: {
               passwordHash: randomPasswordHash,
               emailVerified: true,
+              ...(provider === 'google' ? { googleId: profile.sub } : {}),
+              ...(!existingByEmail.avatarUrl && profile.picture
+                ? { avatarUrl: profile.picture }
+                : {}),
               ...(profileState && !existingByEmail.state ? { state: profileState } : {}),
               tokenVersion: { increment: 1 },
             },
@@ -467,6 +501,8 @@ async function handleOAuthCallback(
               verified: true,
               status: true,
               tokenVersion: true,
+              googleId: true,
+              avatarUrl: true,
             },
           });
           await prisma.emailOtp.updateMany({
@@ -475,10 +511,27 @@ async function handleOAuthCallback(
           });
           user = updated;
         } else {
-          user = existingByEmail;
-          if (profileState && !existingByEmail.state) {
-            await prisma.user.update({ where: { id: existingByEmail.id }, data: { state: profileState } });
-          }
+          user = await prisma.user.update({
+            where: { id: existingByEmail.id },
+            data: {
+              ...(provider === 'google' ? { googleId: profile.sub } : {}),
+              ...(!existingByEmail.avatarUrl && profile.picture
+                ? { avatarUrl: profile.picture }
+                : {}),
+              ...(profileState && !existingByEmail.state ? { state: profileState } : {}),
+            },
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              role: true,
+              verified: true,
+              status: true,
+              tokenVersion: true,
+              googleId: true,
+              avatarUrl: true,
+            },
+          });
         }
         await prisma.oAuthAccount.create({
           data: {
@@ -495,6 +548,8 @@ async function handleOAuthCallback(
           data: {
             name: displayName,
             email,
+            ...(provider === 'google' ? { googleId: profile.sub, authProvider: 'google' } : {}),
+            avatarUrl: profile.picture || null,
             passwordHash,
             role,
             state: profileState,
@@ -511,6 +566,8 @@ async function handleOAuthCallback(
             verified: true,
             status: true,
             tokenVersion: true,
+            googleId: true,
+            avatarUrl: true,
           },
         });
         await prisma.oAuthAccount.create({

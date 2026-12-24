@@ -80,6 +80,7 @@ model User {
   avatarUrl     String?
   email         String     @unique
   passwordHash  String?
+  googleId      String?    @unique
   linkedinId    String?    @unique
   authProvider  String     @default("local")
   role          UserRole   @default(seeker)

@@ -25,6 +25,7 @@ import {
 } from 'lucide-react';
 import { AdminPostJobModal } from '../components/admin/AdminPostJobModal';
 import { AdminUserProfileModal } from '../components/admin/AdminUserProfileModal';
+import { SocialUsersPanel } from '../components/admin/SocialUsersPanel';
 import { EditJobModal } from '../components/modals/EditJobModal';
 import { RecruiterApprovalsPanel } from '../components/admin/RecruiterApprovalsPanel';
 import { SentEmailsPanel } from '../components/admin/SentEmailsPanel';
@@ -43,6 +44,7 @@ type AdminTab =
   | 'emails'
   | 'jobs'
   | 'users'
+  | 'social-users'
   | 'reports'
   | 'ads'
   | 'revenue'
@@ -55,6 +57,7 @@ const ADMIN_TABS: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[
     { id: 'approvals', label: 'Recruiter Approvals', icon: UserCheck },
     { id: 'jobs', label: 'Job Moderation', icon: Briefcase },
     { id: 'users', label: 'Users', icon: Users },
+    { id: 'social-users', label: 'Social Users', icon: Users },
     { id: 'reports', label: 'Reports', icon: ShieldAlert },
     { id: 'emails', label: 'Sent Emails', icon: Mail },
     { id: 'ads', label: 'Ads Manager', icon: Megaphone },
@@ -320,6 +323,7 @@ export function AdminDashboardPage() {
         <section className="min-w-0 space-y-6">
           {activeTab === 'approvals' && <RecruiterApprovalsPanel />}
           {activeTab === 'emails' && <SentEmailsPanel />}
+          {activeTab === 'social-users' && <SocialUsersPanel />}
 
           {/* 1. OVERVIEW TAB */}
           {activeTab === 'overview' && (

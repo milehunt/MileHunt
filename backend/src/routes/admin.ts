@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import type { Prisma } from '@prisma/client';
+import type { Prisma, UserRole } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
 import { sendEmail } from '../lib/email.js';
@@ -129,6 +129,32 @@ const listUsersQuerySchema = z.object({
   status: z.enum(['Active', 'Suspended']).optional(),
 });
 
+const socialUsersQuerySchema = z.object({
+  provider: z.enum(['all', 'google', 'linkedin']).default('all'),
+  search: z.string().trim().max(120).default(''),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+const socialProviderIdSchema = z.preprocess(
+  (value) => (typeof value === 'string' && !value.trim() ? null : value),
+  z.string().trim().min(1).max(255).nullable().optional()
+);
+
+const socialUserUpdateSchema = z
+  .object({
+    name: z.string().trim().min(1).max(120).optional(),
+    email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()).optional(),
+    role: z.enum(['seeker', 'recruiter', 'admin']).optional(),
+    isVerified: z.boolean().optional(),
+    googleId: socialProviderIdSchema,
+    linkedinId: socialProviderIdSchema,
+  })
+  .strict()
+  .refine((data) => Object.values(data).some((value) => value !== undefined), {
+    message: 'At least one field must be provided',
+  });
+
 const reportStatusSchema = z.object({
   status: z.enum(['Open', 'Reviewing', 'Resolved', 'Dismissed']),
 });
@@ -191,6 +217,56 @@ async function logAdminAction(
       details,
     },
   });
+}
+
+function isSocialUser(user: {
+  authProvider: string;
+  googleId: string | null;
+  linkedinId: string | null;
+}): boolean {
+  return (
+    user.authProvider === 'google' ||
+    user.authProvider === 'linkedin' ||
+    user.googleId !== null ||
+    user.linkedinId !== null
+  );
+}
+
+function isPrismaUniqueConstraintError(err: unknown): boolean {
+  return (
+    typeof err === 'object' &&
+    err !== null &&
+    'code' in err &&
+    err.code === 'P2002'
+  );
+}
+
+function serializeSocialUser(user: {
+  id: string;
+  name: string;
+  email: string;
+  avatarUrl: string | null;
+  role: UserRole;
+  verified: boolean;
+  authProvider: string;
+  googleId: string | null;
+  linkedinId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    avatar: user.avatarUrl,
+    role: user.role,
+    isVerified: user.verified,
+    authProvider: user.authProvider,
+    googleId: user.googleId,
+    linkedinId: user.linkedinId,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
+  };
 }
 
 export function createAdminRouter() {
@@ -456,6 +532,354 @@ export function createAdminRouter() {
       });
 
       res.json({ items: users });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // ---- SOCIAL USERS ----
+  router.get('/social-users', async (req, res, next) => {
+    try {
+      const query = socialUsersQuerySchema.parse(req.query);
+      const socialWhere: Prisma.UserWhereInput = {
+        OR: [
+          { authProvider: { in: ['google', 'linkedin'] } },
+          { googleId: { not: null } },
+          { linkedinId: { not: null } },
+        ],
+      };
+      const filters: Prisma.UserWhereInput[] = [socialWhere];
+
+      if (query.provider === 'google') {
+        filters.push({
+          OR: [
+            { authProvider: 'google' },
+            { googleId: { not: null } },
+          ],
+        });
+      } else if (query.provider === 'linkedin') {
+        filters.push({
+          OR: [
+            { authProvider: 'linkedin' },
+            { linkedinId: { not: null } },
+          ],
+        });
+      }
+
+      if (query.search) {
+        filters.push({
+          OR: [
+            { name: { contains: query.search, mode: 'insensitive' } },
+            { email: { contains: query.search, mode: 'insensitive' } },
+            { googleId: { contains: query.search, mode: 'insensitive' } },
+            { linkedinId: { contains: query.search, mode: 'insensitive' } },
+          ],
+        });
+      }
+
+      const where: Prisma.UserWhereInput = { AND: filters };
+      const googleWhere: Prisma.UserWhereInput = {
+        AND: [
+          socialWhere,
+          {
+            OR: [
+              { authProvider: 'google' },
+              { googleId: { not: null } },
+            ],
+          },
+        ],
+      };
+      const linkedinWhere: Prisma.UserWhereInput = {
+        AND: [
+          socialWhere,
+          {
+            OR: [
+              { authProvider: 'linkedin' },
+              { linkedinId: { not: null } },
+            ],
+          },
+        ],
+      };
+      const skip = (query.page - 1) * query.limit;
+      const [users, total, googleCount, linkedinCount, filteredTotal] =
+        await Promise.all([
+          prisma.user.findMany({
+            where,
+            orderBy: { createdAt: 'desc' },
+            skip,
+            take: query.limit,
+            select: {
+              id: true,
+              name: true,
+              email: true,
+              avatarUrl: true,
+              role: true,
+              verified: true,
+              authProvider: true,
+              googleId: true,
+              linkedinId: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          }),
+          prisma.user.count({ where: socialWhere }),
+          prisma.user.count({ where: googleWhere }),
+          prisma.user.count({ where: linkedinWhere }),
+          prisma.user.count({ where }),
+        ]);
+
+      res.json({
+        items: users.map(serializeSocialUser),
+        total,
+        googleCount,
+        linkedinCount,
+        pagination: {
+          page: query.page,
+          limit: query.limit,
+          total: filteredTotal,
+          totalPages: Math.ceil(filteredTotal / query.limit),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.patch('/social-users/:id', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const data = socialUserUpdateSchema.parse(req.body ?? {});
+      const existing = await prisma.user.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          verified: true,
+          authProvider: true,
+          googleId: true,
+          linkedinId: true,
+        },
+      });
+      if (!existing || !isSocialUser(existing)) {
+        throw new AppError(404, 'SOCIAL_USER_NOT_FOUND', 'Social user not found');
+      }
+
+      if (data.email && data.email !== existing.email) {
+        const emailOwner = await prisma.user.findUnique({
+          where: { email: data.email },
+          select: { id: true },
+        });
+        if (emailOwner && emailOwner.id !== id) {
+          throw new AppError(
+            409,
+            'SOCIAL_USER_CONFLICT',
+            'That email address is already in use'
+          );
+        }
+      }
+
+      const nextGoogleId =
+        data.googleId !== undefined ? data.googleId : existing.googleId;
+      const nextLinkedinId =
+        data.linkedinId !== undefined ? data.linkedinId : existing.linkedinId;
+
+      const assertProviderIdAvailable = async (
+        provider: 'google' | 'linkedin',
+        providerId: string | null
+      ) => {
+        if (!providerId) return;
+        const [owner, oauthAccount] = await Promise.all([
+          prisma.user.findUnique({
+            where:
+              provider === 'google'
+                ? { googleId: providerId }
+                : { linkedinId: providerId },
+            select: { id: true },
+          }),
+          prisma.oAuthAccount.findUnique({
+            where: {
+              provider_providerUserId: {
+                provider,
+                providerUserId: providerId,
+              },
+            },
+            select: { userId: true },
+          }),
+        ]);
+        if (
+          (owner && owner.id !== id) ||
+          (oauthAccount && oauthAccount.userId !== id)
+        ) {
+          throw new AppError(
+            409,
+            'SOCIAL_USER_CONFLICT',
+            `That ${provider === 'google' ? 'Google' : 'LinkedIn'} ID is already linked to another user`
+          );
+        }
+      };
+      await Promise.all([
+        data.googleId !== undefined
+          ? assertProviderIdAvailable('google', data.googleId)
+          : Promise.resolve(),
+        data.linkedinId !== undefined
+          ? assertProviderIdAvailable('linkedin', data.linkedinId)
+          : Promise.resolve(),
+      ]);
+
+      let authProvider = existing.authProvider;
+      if (authProvider === 'local') {
+        authProvider = nextGoogleId
+          ? 'google'
+          : nextLinkedinId
+            ? 'linkedin'
+            : 'local';
+      } else if (authProvider === 'google' && !nextGoogleId) {
+        authProvider = nextLinkedinId ? 'linkedin' : 'local';
+      } else if (authProvider === 'linkedin' && !nextLinkedinId) {
+        authProvider = nextGoogleId ? 'google' : 'local';
+      }
+
+      const userUpdates: Prisma.UserUpdateInput = {
+        ...(data.name !== undefined ? { name: data.name } : {}),
+        ...(data.email !== undefined ? { email: data.email } : {}),
+        ...(data.role !== undefined ? { role: data.role } : {}),
+        ...(data.isVerified !== undefined ? { verified: data.isVerified } : {}),
+        ...(data.googleId !== undefined ? { googleId: data.googleId } : {}),
+        ...(data.linkedinId !== undefined ? { linkedinId: data.linkedinId } : {}),
+        ...(authProvider !== existing.authProvider ? { authProvider } : {}),
+      };
+      const transactionOperations: Prisma.PrismaPromise<unknown>[] = [];
+      if (data.googleId !== undefined) {
+        transactionOperations.push(
+          prisma.oAuthAccount.deleteMany({ where: { userId: id, provider: 'google' } })
+        );
+        if (data.googleId) {
+          transactionOperations.push(
+            prisma.oAuthAccount.create({
+              data: {
+                provider: 'google',
+                providerUserId: data.googleId,
+                userId: id,
+              },
+            })
+          );
+        }
+      }
+      if (data.linkedinId !== undefined) {
+        transactionOperations.push(
+          prisma.oAuthAccount.deleteMany({ where: { userId: id, provider: 'linkedin' } })
+        );
+        if (data.linkedinId) {
+          transactionOperations.push(
+            prisma.oAuthAccount.create({
+              data: {
+                provider: 'linkedin',
+                providerUserId: data.linkedinId,
+                userId: id,
+              },
+            })
+          );
+        }
+      }
+      transactionOperations.push(prisma.user.update({ where: { id }, data: userUpdates }));
+      await prisma.$transaction(transactionOperations);
+
+      const updated = await prisma.user.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          avatarUrl: true,
+          role: true,
+          verified: true,
+          authProvider: true,
+          googleId: true,
+          linkedinId: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      });
+      if (!updated) {
+        throw new AppError(404, 'SOCIAL_USER_NOT_FOUND', 'Social user not found');
+      }
+
+      await logAdminAction(
+        req.user!,
+        'SOCIAL_USER_UPDATE',
+        'User',
+        id,
+        `${existing.email}: updated ${Object.keys(data).join(', ')}`
+      );
+      res.json({ user: serializeSocialUser(updated) });
+    } catch (err) {
+      if (isPrismaUniqueConstraintError(err)) {
+        next(
+          new AppError(
+            409,
+            'SOCIAL_USER_CONFLICT',
+            'Email or provider ID is already in use'
+          )
+        );
+        return;
+      }
+      next(err);
+    }
+  });
+
+  router.delete('/social-users/:id', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      if (id === req.user!.id) {
+        throw new AppError(
+          400,
+          'CANNOT_MODIFY_SELF',
+          'Admins cannot delete their own account'
+        );
+      }
+
+      const existing = await prisma.user.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          authProvider: true,
+          googleId: true,
+          linkedinId: true,
+          profile: { select: { photoUrl: true, resumeUrl: true } },
+        },
+      });
+      if (!existing || !isSocialUser(existing)) {
+        throw new AppError(404, 'SOCIAL_USER_NOT_FOUND', 'Social user not found');
+      }
+      if (existing.role === 'admin') {
+        throw new AppError(
+          400,
+          'CANNOT_MODIFY_ADMIN',
+          'Admin accounts cannot be deleted from this panel'
+        );
+      }
+
+      const [deletedJobs] = await prisma.$transaction([
+        prisma.job.deleteMany({ where: { recruiterId: id } }),
+        prisma.user.delete({ where: { id } }),
+      ]);
+      await Promise.all([
+        deleteUploadedFile(PHOTOS_DIR, existing.profile?.photoUrl),
+        deleteUploadedFile(RESUMES_DIR, existing.profile?.resumeUrl),
+      ]);
+      await logAdminAction(
+        req.user!,
+        'SOCIAL_USER_DELETE',
+        'User',
+        id,
+        `Deleted social user ${existing.email}${deletedJobs.count > 0 ? ` and ${deletedJobs.count} posted job(s)` : ''}`
+      );
+      res.json({ deleted: true, id, deletedJobsCount: deletedJobs.count });
     } catch (err) {
       next(err);
     }
