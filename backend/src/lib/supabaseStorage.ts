@@ -54,6 +54,11 @@ function encodeObjectPath(objectPath: string): string {
 }
 
 function authHeaders(serviceRoleKey: string): Record<string, string> {
+  // New opaque secret keys (`sb_secret_...`) should only be sent via `apikey`.
+  // Legacy JWT `service_role` keys (`eyJ...`) use both `apikey` and `Authorization: Bearer`.
+  if (serviceRoleKey.startsWith('sb_secret_')) {
+    return { apikey: serviceRoleKey };
+  }
   return {
     apikey: serviceRoleKey,
     Authorization: `Bearer ${serviceRoleKey}`,
