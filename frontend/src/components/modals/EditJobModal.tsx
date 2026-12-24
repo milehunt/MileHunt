@@ -93,12 +93,12 @@ export function EditJobModal({ job, onClose }: { job: Job | null; onClose: () =>
             <Field label="Work mode" error={errors.workMode?.message}><select {...register('workMode')} className={inputClass}><option value="Hybrid">Hybrid</option><option value="Remote">Remote</option><option value="On-site">On-site</option></select></Field>
             <Field label="Skills (comma separated)" error={errors.skills?.message}><input {...register('skills')} className={inputClass} /></Field>
           </div>
-          <Field label="Role overview" error={errors.description?.message}><textarea rows={5} {...register('description')} className={inputClass} /></Field>
           {isAdmin && (
             <Field label="Official HR email (private — leave blank to disable forwarding)" error={errors.hr_email?.message}>
               <input type="email" placeholder="hr@company.com" {...register('hr_email')} className={inputClass} />
             </Field>
           )}
+          <Field label="Role overview" error={errors.description?.message}><textarea rows={5} {...register('description')} className={inputClass} /></Field>
           {submitError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{submitError}</p>}
           <div className="flex justify-end gap-2 border-t border-[#E2E8F0] pt-4"><button type="button" onClick={onClose} className="min-h-10 cursor-pointer rounded-xl border border-[#E2E8F0] px-4 text-sm font-semibold text-slate-600">Cancel</button><button type="submit" disabled={isSubmitting} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl bg-[#F25C19] px-5 text-sm font-bold text-white disabled:opacity-60">{isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}{isSubmitting ? 'Saving...' : 'Save changes'}</button></div>
         </form>
