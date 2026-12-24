@@ -19,6 +19,15 @@ const editJobSchema = z.object({
   experience: z.string().trim().min(1),
   skills: z.string().trim().min(2, 'Add at least one skill'),
   description: z.string().trim().min(10, 'Description must be at least 10 characters'),
+  hr_email: z
+    .string()
+    .trim()
+    .optional()
+    .default('')
+    .refine(
+      (v) => !v || z.string().email().safeParse(v).success,
+      { message: 'Please enter a valid official HR email address' }
+    ),
 }).refine((values) => values.salaryNegotiable || values.maxSalary >= values.minSalary, {
   message: 'Max salary must be >= min salary',
   path: ['maxSalary'],
@@ -29,6 +38,7 @@ const inputClass = 'w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py
 
 export function EditJobModal({ job, onClose }: { job: Job | null; onClose: () => void }) {
   const updateJob = useMileHuntStore((state) => state.updateJob);
+  const isAdmin = useMileHuntStore((state) => state.user?.role === 'admin');
   const [submitError, setSubmitError] = useState('');
   const { register, handleSubmit, reset, watch, setValue, formState: { errors, isSubmitting } } = useForm<EditValues>({
     resolver: zodResolver(editJobSchema) as never,
@@ -48,6 +58,7 @@ export function EditJobModal({ job, onClose }: { job: Job | null; onClose: () =>
       experience: job.experience || '1–3 yrs',
       skills: job.skills.join(', '),
       description: job.description,
+      hr_email: job.hrEmail ?? '',
     });
     setSubmitError('');
   }, [job, reset]);
@@ -57,7 +68,8 @@ export function EditJobModal({ job, onClose }: { job: Job | null; onClose: () =>
   const onSubmit = async (values: EditValues) => {
     setSubmitError('');
     try {
-      await updateJob(job.id, values);
+      const { hr_email, ...rest } = values;
+      await updateJob(job.id, isAdmin ? { ...rest, hr_email: hr_email?.trim() ?? '' } : rest);
       onClose();
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Unable to save job changes.');
@@ -82,6 +94,11 @@ export function EditJobModal({ job, onClose }: { job: Job | null; onClose: () =>
             <Field label="Skills (comma separated)" error={errors.skills?.message}><input {...register('skills')} className={inputClass} /></Field>
           </div>
           <Field label="Role overview" error={errors.description?.message}><textarea rows={5} {...register('description')} className={inputClass} /></Field>
+          {isAdmin && (
+            <Field label="Official HR email (private — leave blank to disable forwarding)" error={errors.hr_email?.message}>
+              <input type="email" placeholder="hr@company.com" {...register('hr_email')} className={inputClass} />
+            </Field>
+          )}
           {submitError && <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{submitError}</p>}
           <div className="flex justify-end gap-2 border-t border-[#E2E8F0] pt-4"><button type="button" onClick={onClose} className="min-h-10 cursor-pointer rounded-xl border border-[#E2E8F0] px-4 text-sm font-semibold text-slate-600">Cancel</button><button type="submit" disabled={isSubmitting} className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl bg-[#F25C19] px-5 text-sm font-bold text-white disabled:opacity-60">{isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}{isSubmitting ? 'Saving...' : 'Save changes'}</button></div>
         </form>

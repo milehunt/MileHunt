@@ -39,18 +39,18 @@ const listJobsQuerySchema = z.object({
 
 const skillsInputSchema = z
   .union([
-    z.array(z.string().trim().min(1).max(40)).max(20),
-    z.string().trim().max(500),
+    z.array(z.string().trim().min(1).max(80)).max(30),
+    z.string().trim().max(1000),
   ])
   .transform((val) => {
     const raw = Array.isArray(val) ? val : val.split(',');
     return raw
       .map((s) => s.trim())
       .filter(Boolean)
-      .slice(0, 20);
+      .slice(0, 30);
   })
-  .refine((arr) => arr.every((s) => s.length <= 40), {
-    message: 'Each skill must be at most 40 characters',
+  .refine((arr) => arr.every((s) => s.length <= 80), {
+    message: 'Each skill must be at most 80 characters',
   });
 
 const createJobSchema = z
@@ -76,12 +76,23 @@ const createJobSchema = z
       .string()
       .trim()
       .min(10, 'Description must be at least 10 characters')
-      .max(4000),
+      .max(10000),
   })
   .refine((data) => data.maxSalary >= data.minSalary, {
     message: 'maxSalary must be greater than or equal to minSalary',
     path: ['maxSalary'],
   });
+
+const optionalHrEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .nullable()
+  .optional()
+  .refine(
+    (v) => v === undefined || v === null || v === '' || z.string().email().safeParse(v).success,
+    { message: 'Please enter a valid official HR email address' }
+  );
 
 const updateJobSchema = z.object({
   title: z.string().trim().min(3).max(120).optional(),
@@ -96,7 +107,9 @@ const updateJobSchema = z.object({
   category: z.string().trim().max(80).nullable().optional(),
   skills: skillsInputSchema.optional(),
   hiringGroup: z.string().trim().min(2).max(100).optional(),
-  description: z.string().trim().min(10).max(4000).optional(),
+  description: z.string().trim().min(10).max(10000).optional(),
+  hr_email: optionalHrEmailSchema,
+  hrEmail: optionalHrEmailSchema,
 });
 
 export function createJobsRouter() {
@@ -358,11 +371,17 @@ export function createJobsRouter() {
           }
         }
 
+        const isAdmin = req.user!.role === 'admin';
+        const nextHrEmailInput =
+          data.hr_email !== undefined ? data.hr_email : data.hrEmail;
         const nextCompany = data.company ?? existing.company;
         const updated = await prisma.job.update({
           where: { id },
           data: {
             ...(data.title !== undefined ? { title: data.title } : {}),
+            ...(isAdmin && nextHrEmailInput !== undefined
+              ? { hrEmail: nextHrEmailInput || null }
+              : {}),
             ...(data.company !== undefined
               ? { company: nextCompany, monogram: makeMonogram(nextCompany) }
               : {}),
@@ -409,7 +428,7 @@ export function createJobsRouter() {
           },
         });
 
-        res.json({ job: serializeJob(updated) });
+        res.json({ job: serializeJob(updated, { includeHrEmail: isAdmin }) });
       } catch (err) {
         next(err);
       }

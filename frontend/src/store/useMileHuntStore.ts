@@ -96,6 +96,7 @@ export interface PostJobPayload {
   hiringGroup?: string;
   skills: string;
   description: string;
+  hr_email?: string;
 }
 
 interface LoginPayload {

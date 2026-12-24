@@ -58,15 +58,15 @@ const featureJobSchema = z.object({
 
 const adminSkillsSchema = z
   .union([
-    z.array(z.string().trim().min(1).max(40)).max(20),
-    z.string().trim().max(500),
+    z.array(z.string().trim().min(1).max(80)).max(30),
+    z.string().trim().max(1000),
   ])
   .transform((val) => {
     const raw = Array.isArray(val) ? val : val.split(',');
     return raw
       .map((s) => s.trim())
       .filter(Boolean)
-      .slice(0, 20);
+      .slice(0, 30);
   });
 
 const adminCreateJobSchema = z
@@ -83,7 +83,7 @@ const adminCreateJobSchema = z
     category: z.string().trim().max(80).optional(),
     skills: adminSkillsSchema.default([]),
     hiringGroup: z.string().trim().min(2).max(100).default('MileHunt Curated Job'),
-    description: z.string().trim().min(10, 'Description must be at least 10 characters').max(4000),
+    description: z.string().trim().min(10, 'Description must be at least 10 characters').max(10000),
     hr_email: z
       .string()
       .trim()
