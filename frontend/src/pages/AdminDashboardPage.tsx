@@ -17,6 +17,7 @@ import {
   Pin,
   Plus,
   Search,
+  Send,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -38,6 +39,7 @@ import type {
   Job,
   JobModerationStatus,
   ReportStatus,
+  ReportItem,
   AdminUserRecord,
   AdminPermission,
 } from '../types';
@@ -102,6 +104,11 @@ export function AdminDashboardPage() {
     role: string;
   } | null>(null);
   const [profileUser, setProfileUser] = useState<AdminUserRecord | null>(null);
+  const [selectedReport, setSelectedReport] = useState<ReportItem | null>(null);
+  const [reportReplyDraft, setReportReplyDraft] = useState('');
+  const [reportReplyOpen, setReportReplyOpen] = useState(false);
+  const [reportReplySending, setReportReplySending] = useState(false);
+  const [reportDeleteConfirming, setReportDeleteConfirming] = useState(false);
 
   const currentUser = useMileHuntStore((s) => s.user);
   const isEmployee = currentUser?.role === 'employee';
@@ -117,6 +124,12 @@ export function AdminDashboardPage() {
   const goToTab = (tab: AdminTab) => {
     const target = ADMIN_TABS.find((item) => item.id === tab);
     if (target) navigate(`/admin/${target.path}`);
+  };
+  const openReportDetails = (report: ReportItem) => {
+    setSelectedReport(report);
+    setReportReplyDraft('');
+    setReportReplyOpen(false);
+    setReportDeleteConfirming(false);
   };
   const jobs = useMileHuntStore((s) => s.adminJobs);
   const adminUsers = useMileHuntStore((s) => s.adminUsers);
@@ -142,6 +155,8 @@ export function AdminDashboardPage() {
   const toggleSuspendUser = useMileHuntStore((s) => s.toggleSuspendUser);
   const deleteAdminUser = useMileHuntStore((s) => s.deleteAdminUser);
   const updateReportStatus = useMileHuntStore((s) => s.updateReportStatus);
+  const replyToReport = useMileHuntStore((s) => s.replyToReport);
+  const deleteReport = useMileHuntStore((s) => s.deleteReport);
   const saveAdBanner = useMileHuntStore((s) => s.saveAdBanner);
   const toggleAdBanner = useMileHuntStore((s) => s.toggleAdBanner);
   const deleteAdBanner = useMileHuntStore((s) => s.deleteAdBanner);
@@ -932,9 +947,13 @@ export function AdminDashboardPage() {
                         <span className="rounded-full bg-[#DCE8F2] px-2 py-0.5 text-[10px] font-bold text-[#0E2239]">
                           {rep.targetType}
                         </span>
-                        <p className="truncate font-display text-sm font-bold text-[#0E2239]">
+                        <button
+                          type="button"
+                          onClick={() => openReportDetails(rep)}
+                          className="truncate font-display text-left text-sm font-bold text-[#0E2239] hover:text-[#F25C19]"
+                        >
                           {rep.targetTitle}
-                        </p>
+                        </button>
                       </div>
                       <p className="mt-1 text-xs text-slate-600">{rep.reason}</p>
                       <p className="mt-1 text-[11px] text-slate-400">
@@ -943,6 +962,15 @@ export function AdminDashboardPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        aria-label={`View report details: ${rep.targetTitle}`}
+                        onClick={() => openReportDetails(rep)}
+                        className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1 text-xs font-semibold text-slate-600 hover:border-[#0E2239]"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        Details
+                      </button>
                       {(['Open', 'Reviewing', 'Resolved', 'Dismissed'] as ReportStatus[]).map(
                         (status) => (
                           <button
@@ -1379,6 +1407,174 @@ export function AdminDashboardPage() {
           )}
         </section>
       </div>
+
+      {selectedReport && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-[#0E2239]/55 px-4 py-6 backdrop-blur-sm"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setSelectedReport(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-details-title"
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-[#E2E8F0] bg-white shadow-2xl"
+          >
+            <header className="flex items-start gap-3 border-b border-[#E2E8F0] p-5 sm:p-6">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#FFF2EA] text-[#F25C19]">
+                <AlertTriangle className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-[#DCE8F2] px-2 py-0.5 text-[10px] font-bold text-[#0E2239]">
+                    {selectedReport.targetType}
+                  </span>
+                  <span className="text-xs font-semibold text-slate-500">
+                    {selectedReport.status}
+                  </span>
+                </div>
+                <h2
+                  id="report-details-title"
+                  className="mt-1 break-words font-display text-lg font-extrabold text-[#0E2239]"
+                >
+                  {selectedReport.targetTitle}
+                </h2>
+                <p className="mt-1 break-words text-xs text-slate-500">
+                  Reported by {selectedReport.reportedBy} · {selectedReport.createdAt}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close report details"
+                onClick={() => setSelectedReport(null)}
+                className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#F8FAFC] text-slate-500 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+
+            <div className="space-y-5 p-5 sm:p-6">
+              <section>
+                <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Report message
+                </h3>
+                <p className="mt-2 whitespace-pre-wrap break-words rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 text-sm leading-relaxed text-[#0E2239]">
+                  {selectedReport.reason}
+                </p>
+              </section>
+
+              {reportReplyOpen && (
+                <form
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    if (!reportReplyDraft.trim()) return;
+                    setReportReplySending(true);
+                    const sent = await replyToReport(
+                      selectedReport.id,
+                      reportReplyDraft
+                    );
+                    setReportReplySending(false);
+                    if (sent) {
+                      setReportReplyDraft('');
+                      setReportReplyOpen(false);
+                    }
+                  }}
+                  className="space-y-3 rounded-2xl border border-[#E2E8F0] p-4"
+                >
+                  <label
+                    htmlFor="report-reply-message"
+                    className="block text-sm font-bold text-[#0E2239]"
+                  >
+                    Reply to reporter
+                  </label>
+                  <p className="break-words text-xs text-slate-500">
+                    To: {selectedReport.reportedBy}
+                  </p>
+                  <textarea
+                    id="report-reply-message"
+                    value={reportReplyDraft}
+                    onChange={(event) => setReportReplyDraft(event.target.value)}
+                    required
+                    maxLength={4000}
+                    rows={5}
+                    placeholder="Write your reply..."
+                    className="w-full resize-y rounded-xl border border-[#E2E8F0] bg-white px-3 py-2.5 text-sm text-[#0E2239] outline-none focus:border-[#F25C19]"
+                  />
+                  <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setReportReplyOpen(false)}
+                      className="min-h-[40px] cursor-pointer rounded-xl border border-[#E2E8F0] px-4 text-sm font-semibold text-[#0E2239]"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={reportReplySending || !reportReplyDraft.trim()}
+                      className="inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#0E2239] px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <Send className="h-4 w-4" />
+                      {reportReplySending ? 'Sending...' : 'Send reply'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {reportDeleteConfirming ? (
+                <div
+                  role="alertdialog"
+                  aria-label="Confirm report deletion"
+                  className="flex flex-col gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <p className="text-sm font-semibold text-rose-800">
+                    Permanently delete this report?
+                  </p>
+                  <div className="flex shrink-0 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setReportDeleteConfirming(false)}
+                      className="min-h-[38px] cursor-pointer rounded-xl border border-rose-200 bg-white px-3 text-xs font-semibold text-rose-800"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const deleted = await deleteReport(selectedReport.id);
+                        if (deleted) setSelectedReport(null);
+                        setReportDeleteConfirming(false);
+                      }}
+                      className="min-h-[38px] cursor-pointer rounded-xl bg-rose-600 px-3 text-xs font-bold text-white hover:bg-rose-700"
+                    >
+                      Delete permanently
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col-reverse gap-2 border-t border-[#E2E8F0] pt-4 sm:flex-row sm:justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setReportDeleteConfirming(true)}
+                    className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl border border-rose-200 px-4 text-sm font-semibold text-rose-700 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Delete report
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReportReplyOpen((open) => !open)}
+                    className="inline-flex min-h-[42px] cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#F25C19] px-4 text-sm font-bold text-white hover:bg-[#df4d12]"
+                  >
+                    <Mail className="h-4 w-4" />
+                    {reportReplyOpen ? 'Hide reply' : 'Reply to reporter'}
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
 
       <AdminPostJobModal
         open={postJobOpen}

@@ -103,6 +103,10 @@ const suspendUserSchema = z.object({
   status: z.enum(['Active', 'Suspended']).optional(),
 });
 
+const reportReplySchema = z.object({
+  message: z.string().trim().min(1, 'Reply cannot be empty').max(4000),
+});
+
 const adminUserProfileUpdateSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   headline: z.string().trim().max(160).optional(),
@@ -1433,6 +1437,79 @@ export function createAdminRouter() {
       );
 
       res.json({ report: updated });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/reports/:id/reply', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const { message } = reportReplySchema.parse(req.body);
+      const existing = await prisma.report.findUnique({
+        where: { id },
+        include: { reporter: { select: { email: true } } },
+      });
+      if (!existing) {
+        throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found');
+      }
+
+      const emailFromReportedBy = /<([^<>\s]+@[^<>\s]+)>/.exec(
+        existing.reportedBy
+      )?.[1];
+      const plainEmail = z.string().email().safeParse(existing.reportedBy.trim())
+        .success
+        ? existing.reportedBy.trim()
+        : undefined;
+      const recipient =
+        existing.reporter?.email ?? emailFromReportedBy ?? plainEmail;
+      if (!recipient) {
+        throw new AppError(
+          422,
+          'REPORTER_EMAIL_UNAVAILABLE',
+          'No reply email is available for this report'
+        );
+      }
+
+      await sendEmail({
+        to: recipient,
+        replyTo: getEnv().SUPPORT_EMAIL,
+        subject: `Re: ${existing.targetTitle}`,
+        text: message,
+        template: 'admin-report-reply',
+      });
+      await logAdminAction(
+        req.user!,
+        'REPORT_REPLY',
+        'Report',
+        id,
+        `Reply sent to ${recipient}`
+      );
+
+      res.json({ sent: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.delete('/reports/:id', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const existing = await prisma.report.findUnique({ where: { id } });
+      if (!existing) {
+        throw new AppError(404, 'REPORT_NOT_FOUND', 'Report not found');
+      }
+
+      await prisma.report.delete({ where: { id } });
+      await logAdminAction(
+        req.user!,
+        'REPORT_DELETE',
+        'Report',
+        id,
+        `Deleted ${existing.targetType} report "${existing.targetTitle}"`
+      );
+
+      res.json({ deleted: true, id });
     } catch (err) {
       next(err);
     }

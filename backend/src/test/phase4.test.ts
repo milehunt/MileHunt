@@ -11,11 +11,20 @@ import type {
 } from '@prisma/client';
 
 const sentOtps = new Map<string, string>();
+const sentAdminEmails: { to: string; subject: string; text: string }[] = [];
 
 vi.mock('../lib/resend.js', () => ({
   sendOtpEmail: vi.fn(async ({ to, code }: { to: string; code: string }) => {
     sentOtps.set(to, code);
   }),
+}));
+
+vi.mock('../lib/email.js', () => ({
+  sendEmail: vi.fn(
+    async (payload: { to: string; subject: string; text: string }) => {
+      sentAdminEmails.push(payload);
+    }
+  ),
 }));
 
 interface MockUser {
@@ -731,8 +740,24 @@ vi.mock('../lib/prisma.js', () => ({
     },
     report: {
       findMany: vi.fn(async () => Array.from(db.reports.values())),
-      findUnique: vi.fn(async ({ where }: { where: { id: string } }) =>
-        db.reports.get(where.id) ?? null
+      findUnique: vi.fn(
+        async ({
+          where,
+          include,
+        }: {
+          where: { id: string };
+          include?: { reporter?: { select: { email: boolean } } };
+        }) => {
+          const report = db.reports.get(where.id);
+          if (!report || !include?.reporter) return report ?? null;
+          const reporter = report.reporterId
+            ? db.users.get(report.reporterId)
+            : null;
+          return {
+            ...report,
+            reporter: reporter ? { email: reporter.email } : null,
+          };
+        }
       ),
       create: vi.fn(async ({ data }: { data: MockReport }) => {
         db.reports.set(data.id, data);
@@ -763,6 +788,11 @@ vi.mock('../lib/prisma.js', () => ({
           return { count };
         }
       ),
+      delete: vi.fn(async ({ where }: { where: { id: string } }) => {
+        const report = db.reports.get(where.id);
+        db.reports.delete(where.id);
+        return report;
+      }),
     },
     adBanner: {
       findMany: vi.fn(async ({ where }: { where?: { active?: boolean } }) => {
@@ -891,6 +921,7 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
     db.userProfiles.clear();
     db.otps.clear();
     sentOtps.clear();
+    sentAdminEmails.length = 0;
     db.jobs.clear();
     db.applications.clear();
     db.candidates.clear();
@@ -1316,6 +1347,18 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
         reason: 'Please verify this listing',
       })
     ).body.report;
+    const reportReply = await admin
+      .post(`/api/admin/reports/${rep.id}/reply`)
+      .send({ message: 'Thank you for reporting this listing.' });
+    expect(reportReply.status).toBe(200);
+    expect(reportReply.body.sent).toBe(true);
+    expect(sentAdminEmails).toContainEqual(
+      expect.objectContaining({
+        to: 's@test.in',
+        subject: `Re: ${rep.targetTitle}`,
+        text: 'Thank you for reporting this listing.',
+      })
+    );
 
     // Self-suspend and self-delete blocked
     const selfSus = await admin.patch(`/api/admin/users/${adminUser.id}/suspend`);
@@ -1384,6 +1427,12 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
     expect(
       (await admin.patch(`/api/admin/reports/${rep.id}/status`).send({ status: 'Resolved' })).body.report.status
     ).toBe('Resolved');
+    expect((await admin.delete(`/api/admin/reports/${rep.id}`)).body).toMatchObject({
+      deleted: true,
+      id: rep.id,
+    });
+    expect(db.reports.has(rep.id)).toBe(false);
+    expect((await admin.delete(`/api/admin/reports/${rep.id}`)).status).toBe(404);
 
     // Ad banner CRUD (blocks javascript: URLs)
     expect(
@@ -1433,6 +1482,8 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
     expect(actions).toContain('USER_SUSPEND');
     expect(actions).toContain('USER_DELETE');
     expect(actions).toContain('REPORT_STATUS_UPDATE');
+    expect(actions).toContain('REPORT_REPLY');
+    expect(actions).toContain('REPORT_DELETE');
     expect(actions).toContain('AD_CREATE');
     expect(actions).toContain('AD_TOGGLE');
     expect(actions).toContain('AD_DELETE');

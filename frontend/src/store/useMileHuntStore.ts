@@ -348,6 +348,8 @@ interface MileHuntState {
     updates: AdminUserProfileUpdate
   ) => Promise<AdminUserProfile>;
   updateReportStatus: (reportId: string, status: ReportStatus) => Promise<void>;
+  replyToReport: (reportId: string, message: string) => Promise<boolean>;
+  deleteReport: (reportId: string) => Promise<boolean>;
   saveAdBanner: (
     banner: Omit<AdBanner, 'id'> & { id?: string }
   ) => Promise<boolean>;
@@ -1819,6 +1821,36 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       get().showToast(`Report marked as ${status}`);
     } catch (err) {
       get().showToast(getErrorMessage(err, 'Failed to update report'), 'error');
+    }
+  },
+
+  replyToReport: async (reportId, message) => {
+    try {
+      await api.post<{ sent: boolean }>(
+        `/api/admin/reports/${reportId}/reply`,
+        { message }
+      );
+      get().showToast('Reply sent to the reporter.');
+      return true;
+    } catch (err) {
+      get().showToast(getErrorMessage(err, 'Failed to send reply'), 'error');
+      return false;
+    }
+  },
+
+  deleteReport: async (reportId) => {
+    try {
+      await api.delete<{ deleted: boolean }>(
+        `/api/admin/reports/${reportId}`
+      );
+      set((s) => ({
+        reports: s.reports.filter((report) => report.id !== reportId),
+      }));
+      get().showToast('Report deleted.');
+      return true;
+    } catch (err) {
+      get().showToast(getErrorMessage(err, 'Failed to delete report'), 'error');
+      return false;
     }
   },
 
