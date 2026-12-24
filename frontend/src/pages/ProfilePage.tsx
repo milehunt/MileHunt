@@ -457,22 +457,20 @@ export function ProfilePage() {
     setUploadingResume(true);
     try {
       for (const file of toUpload) {
-        const isPdfOrDoc =
+        const isPdf =
           file.type === 'application/pdf' ||
-          file.name.toLowerCase().endsWith('.pdf') ||
-          file.name.toLowerCase().endsWith('.doc') ||
-          file.name.toLowerCase().endsWith('.docx');
+          file.name.toLowerCase().endsWith('.pdf');
 
-        if (!isPdfOrDoc) {
+        if (!isPdf) {
           showToast(
-            `"${file.name}" skipped — upload PDF, DOC, or DOCX only.`,
+            `"${file.name}" skipped — upload PDF only.`,
             'error'
           );
           continue;
         }
-        if (file.size > 2 * 1024 * 1024) {
+        if (file.size > 5 * 1024 * 1024) {
           showToast(
-            `"${file.name}" skipped — file must be 2 MB or less.`,
+            `"${file.name}" skipped — file must be 5 MB or less.`,
             'error'
           );
           continue;
@@ -1073,7 +1071,7 @@ export function ProfilePage() {
                 Resume / CV
               </h2>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Upload up to {MAX_RESUMES} PDF or Word documents (max 2 MB each,
+                Upload up to {MAX_RESUMES} PDF resumes (max 5 MB each,
                 private access only)
               </p>
             </div>
@@ -1133,13 +1131,13 @@ export function ProfilePage() {
                 )}
               </p>
               <p className="mt-1 text-[11px] text-slate-400">
-                PDF, DOC, DOCX · multiple files supported · max 2 MB each
+                PDF only · multiple files supported · max 5 MB each
               </p>
               <input
                 ref={resumeInputRef}
                 type="file"
                 multiple
-                accept=".pdf,.doc,.docx,application/pdf"
+                accept=".pdf,application/pdf"
                 onChange={(e) => {
                   void handleResumeFiles(e.target.files);
                   e.target.value = '';

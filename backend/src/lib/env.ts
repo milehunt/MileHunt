@@ -42,6 +42,10 @@ const envSchema = z.object({
   RAZORPAY_KEY_ID: z.string().default(''),
   RAZORPAY_KEY_SECRET: z.string().default(''),
   RAZORPAY_WEBHOOK_SECRET: z.string().default(''),
+  SUPABASE_URL: z.string().default(''),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().default(''),
+  SUPABASE_AVATAR_BUCKET: z.string().default('Aavtar'),
+  SUPABASE_RESUME_BUCKET: z.string().default('resumes'),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;

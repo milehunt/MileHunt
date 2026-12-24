@@ -14,6 +14,11 @@ import {
   PHOTOS_DIR,
   RESUMES_DIR,
 } from '../lib/fileValidation.js';
+import {
+  deleteAvatarFromSupabaseByUrl,
+  deleteObjectsFromSupabase,
+  getResumeBucket,
+} from '../lib/supabaseStorage.js';
 import { parseIndiaLocation } from '../lib/indiaLocation.js';
 import { prisma } from '../lib/prisma.js';
 import {
@@ -1136,7 +1141,9 @@ export function createAdminRouter() {
           authProvider: true,
           googleId: true,
           linkedinId: true,
+          avatarUrl: true,
           profile: { select: { photoUrl: true, resumeUrl: true } },
+          resumes: { select: { storedName: true } },
         },
       });
       if (!existing || !isSocialUser(existing)) {
@@ -1158,7 +1165,13 @@ export function createAdminRouter() {
       }
 
       const deletedJobsCount = await hardDeleteUserAccount(id);
+      const resumePaths = [
+        existing.profile?.resumeUrl,
+        ...existing.resumes.map((r) => r.storedName),
+      ];
       await Promise.all([
+        deleteAvatarFromSupabaseByUrl(existing.avatarUrl),
+        deleteObjectsFromSupabase(getResumeBucket(), resumePaths),
         deleteUploadedFile(PHOTOS_DIR, existing.profile?.photoUrl),
         deleteUploadedFile(RESUMES_DIR, existing.profile?.resumeUrl),
       ]);
@@ -1368,7 +1381,9 @@ export function createAdminRouter() {
           id: true,
           email: true,
           role: true,
+          avatarUrl: true,
           profile: { select: { photoUrl: true, resumeUrl: true } },
+          resumes: { select: { storedName: true } },
         },
       });
       if (!existing) {
@@ -1383,7 +1398,13 @@ export function createAdminRouter() {
       }
 
       const deletedJobsCount = await hardDeleteUserAccount(id);
+      const resumePaths = [
+        existing.profile?.resumeUrl,
+        ...existing.resumes.map((r) => r.storedName),
+      ];
       await Promise.all([
+        deleteAvatarFromSupabaseByUrl(existing.avatarUrl),
+        deleteObjectsFromSupabase(getResumeBucket(), resumePaths),
         deleteUploadedFile(PHOTOS_DIR, existing.profile?.photoUrl),
         deleteUploadedFile(RESUMES_DIR, existing.profile?.resumeUrl),
       ]);

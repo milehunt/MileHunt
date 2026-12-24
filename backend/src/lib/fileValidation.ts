@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB
+export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; // 2 MB (avatars / legacy fallback)
+export const MAX_RESUME_BYTES = 5 * 1024 * 1024; // 5 MB (matches Supabase `resumes` bucket limit)
 
 export const UPLOAD_ROOT = path.resolve(process.cwd(), 'uploads');
 export const PHOTOS_DIR = path.join(UPLOAD_ROOT, 'photos');
