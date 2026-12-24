@@ -46,6 +46,11 @@ interface MockOAuthAccount {
   createdAt: Date;
 }
 
+interface MockInterviewEvent {
+  id: number;
+  senderId: string;
+}
+
 interface MockOtp {
   id: string;
   userId: string;
@@ -117,6 +122,7 @@ interface MockReport {
   targetTitle: string;
   reason: string;
   reportedBy: string;
+  reporterId?: string | null;
   createdAt: string;
   status: ReportStatus;
 }
@@ -154,6 +160,7 @@ interface MockTxn {
 const db = {
   users: new Map<string, MockUser>(),
   oauthAccounts: [] as MockOAuthAccount[],
+  interviewEvents: [] as MockInterviewEvent[],
   userProfiles: new Map<string, Record<string, unknown>>(),
   otps: new Map<string, MockOtp>(),
   jobs: new Map<number, MockJob>(),
@@ -466,6 +473,17 @@ vi.mock('../lib/prisma.js', () => ({
         }
       ),
     },
+    interviewEvent: {
+      deleteMany: vi.fn(
+        async ({ where }: { where: { senderId: string } }) => {
+          const before = db.interviewEvents.length;
+          db.interviewEvents = db.interviewEvents.filter(
+            (event) => event.senderId !== where.senderId
+          );
+          return { count: before - db.interviewEvents.length };
+        }
+      ),
+    },
     userProfile: {
       findUnique: vi.fn(
         async ({
@@ -727,6 +745,24 @@ vi.mock('../lib/prisma.js', () => ({
           return { ...updated };
         }
       ),
+      updateMany: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { reporterId: string };
+          data: { reporterId: null; reportedBy: string };
+        }) => {
+          let count = 0;
+          for (const [id, report] of db.reports.entries()) {
+            if (report.reporterId === where.reporterId) {
+              db.reports.set(id, { ...report, ...data });
+              count += 1;
+            }
+          }
+          return { count };
+        }
+      ),
     },
     adBanner: {
       findMany: vi.fn(async ({ where }: { where?: { active?: boolean } }) => {
@@ -786,6 +822,7 @@ vi.mock('../lib/prisma.js', () => ({
 
 import { createApp } from '../app.js';
 import { hashPassword } from '../lib/auth.js';
+import { prisma } from '../lib/prisma.js';
 
 async function registerAgent(
   app: ReturnType<typeof createApp>,
@@ -850,6 +887,7 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
   beforeEach(() => {
     db.users.clear();
     db.oauthAccounts = [];
+    db.interviewEvents = [];
     db.userProfiles.clear();
     db.otps.clear();
     sentOtps.clear();
@@ -1191,11 +1229,67 @@ describe('Phase 4 - Recruiter & Admin Features', () => {
     await admin
       .delete(`/api/admin/social-users/${adminUser.id}`)
       .expect(400);
+    db.interviewEvents.push({ id: 1, senderId: googleUser.id });
+    db.reports.set('report-social-delete', {
+      id: 'report-social-delete',
+      targetType: 'Job',
+      targetTitle: 'Reported job',
+      reason: 'Misleading information',
+      reportedBy: googleUser.name,
+      reporterId: googleUser.id,
+      createdAt: new Date().toISOString(),
+      status: 'Open',
+    });
     await admin.delete(`/api/admin/social-users/${googleUser.id}`).expect(200);
     expect(db.users.has(googleUser.id)).toBe(false);
     expect(
       db.oauthAccounts.some((account) => account.userId === googleUser.id)
     ).toBe(false);
+    expect(
+      db.interviewEvents.some((event) => event.senderId === googleUser.id)
+    ).toBe(false);
+    expect(db.reports.get('report-social-delete')).toMatchObject({
+      reporterId: null,
+      reportedBy: 'Deleted user',
+    });
+  });
+
+  it('returns 404 for a missing account and reports hard-delete transaction failures', async () => {
+    const app = createApp();
+    const { agent: admin } = await createAdminAgent(app);
+    const user: MockUser = {
+      id: 'hard-delete-failure',
+      name: 'Social User',
+      email: 'social-delete@example.com',
+      passwordHash: '',
+      role: 'seeker',
+      status: 'Active',
+      verified: false,
+      emailVerified: true,
+      city: '',
+      joinedAt: '',
+      createdAt: new Date(),
+      authProvider: 'google',
+      googleId: 'google-delete-id',
+      linkedinId: null,
+    };
+    db.users.set(user.id, user);
+
+    await admin
+      .delete('/api/admin/users/does-not-exist')
+      .expect(404)
+      .then((response) =>
+        expect(response.body.error.message).toBe('User not found')
+      );
+
+    vi.mocked(prisma.$transaction).mockRejectedValueOnce({ code: 'P2003' });
+    const failed = await admin
+      .delete(`/api/admin/social-users/${user.id}`)
+      .expect(500);
+    expect(failed.body.error.message).toContain(
+      'related records could not be removed'
+    );
+    expect(failed.body.error.message).toContain('No changes were committed');
   });
 
   it('supports full admin controls, prevents self-suspend/delete, invalidates suspended sessions, flags sample transactions, and logs actions', async () => {

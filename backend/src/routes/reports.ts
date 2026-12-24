@@ -57,6 +57,7 @@ export function createReportsRouter() {
           targetTitle: `${job.title} (${job.company})`,
           reason: data.reason,
           reportedBy: req.user!.name,
+          reporterId: req.user!.id,
           createdAt: formatDisplayDate(),
           status: 'Open',
         },

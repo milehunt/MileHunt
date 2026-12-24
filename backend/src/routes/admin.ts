@@ -241,6 +241,35 @@ function isPrismaUniqueConstraintError(err: unknown): boolean {
   );
 }
 
+async function hardDeleteUserAccount(userId: string): Promise<number> {
+  try {
+    const [deletedJobs] = await prisma.$transaction([
+      prisma.job.deleteMany({ where: { recruiterId: userId } }),
+      prisma.interviewEvent.deleteMany({ where: { senderId: userId } }),
+      prisma.report.updateMany({
+        where: { reporterId: userId },
+        data: { reporterId: null, reportedBy: 'Deleted user' },
+      }),
+      prisma.user.delete({ where: { id: userId } }),
+    ]);
+    return deletedJobs.count;
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String(err.code)
+        : undefined;
+    if (code === 'P2025') {
+      throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+    }
+    console.error('Admin user hard-delete transaction failed', code ?? 'UNKNOWN');
+    throw new AppError(
+      500,
+      'USER_DELETE_FAILED',
+      'The account could not be deleted because related records could not be removed. No changes were committed.'
+    );
+  }
+}
+
 function serializeSocialUser(user: {
   id: string;
   name: string;
@@ -864,10 +893,7 @@ export function createAdminRouter() {
         );
       }
 
-      const [deletedJobs] = await prisma.$transaction([
-        prisma.job.deleteMany({ where: { recruiterId: id } }),
-        prisma.user.delete({ where: { id } }),
-      ]);
+      const deletedJobsCount = await hardDeleteUserAccount(id);
       await Promise.all([
         deleteUploadedFile(PHOTOS_DIR, existing.profile?.photoUrl),
         deleteUploadedFile(RESUMES_DIR, existing.profile?.resumeUrl),
@@ -877,9 +903,9 @@ export function createAdminRouter() {
         'SOCIAL_USER_DELETE',
         'User',
         id,
-        `Deleted social user ${existing.email}${deletedJobs.count > 0 ? ` and ${deletedJobs.count} posted job(s)` : ''}`
+        `Deleted social user ${existing.email}${deletedJobsCount > 0 ? ` and ${deletedJobsCount} posted job(s)` : ''}`
       );
-      res.json({ deleted: true, id, deletedJobsCount: deletedJobs.count });
+      res.json({ deleted: true, id, deletedJobsCount });
     } catch (err) {
       next(err);
     }
@@ -1092,10 +1118,7 @@ export function createAdminRouter() {
         );
       }
 
-      const [deletedJobs] = await prisma.$transaction([
-        prisma.job.deleteMany({ where: { recruiterId: id } }),
-        prisma.user.delete({ where: { id } }),
-      ]);
+      const deletedJobsCount = await hardDeleteUserAccount(id);
       await Promise.all([
         deleteUploadedFile(PHOTOS_DIR, existing.profile?.photoUrl),
         deleteUploadedFile(RESUMES_DIR, existing.profile?.resumeUrl),
@@ -1105,10 +1128,10 @@ export function createAdminRouter() {
         'USER_DELETE',
         'User',
         id,
-        `Deleted user ${existing.email}${deletedJobs.count > 0 ? ` and ${deletedJobs.count} posted job(s)` : ''}`
+        `Deleted user ${existing.email}${deletedJobsCount > 0 ? ` and ${deletedJobsCount} posted job(s)` : ''}`
       );
 
-      res.json({ deleted: true, id, deletedJobsCount: deletedJobs.count });
+      res.json({ deleted: true, id, deletedJobsCount });
     } catch (err) {
       next(err);
     }

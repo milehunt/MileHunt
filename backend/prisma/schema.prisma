@@ -118,6 +118,7 @@ model User {
   emailOtps           EmailOtp[]
   oauthAccounts       OAuthAccount[]
   transactions        Transaction[]
+  reports             Report[]
 }
 
 model OAuthAccount {
@@ -286,8 +287,12 @@ model Report {
   targetTitle String
   reason      String
   reportedBy  String
+  reporterId  String?
+  reporter    User?            @relation(fields: [reporterId], references: [id], onDelete: SetNull)
   createdAt   String
   status      ReportStatus     @default(Open)
+
+  @@index([reporterId])
 }
 
 model AdBanner {
