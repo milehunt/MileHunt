@@ -28,8 +28,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { AuthLayout } from '../components/auth/AuthLayout';
-import { LinkedInButton } from '../components/auth/LinkedInButton';
-import { ApiError, resolveApiUrl } from '../lib/api';
+import { ApiError } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type { UserRole } from '../types';
 import { validateCompanyEmail } from '../utils/emailValidation';
@@ -469,17 +468,10 @@ export function RegisterPage() {
   const socialSignupError = socialError || oauthErrorParam;
 
   const registerUser = useMileHuntStore((s) => s.register);
-  const oauthProviders = useMileHuntStore((s) => s.oauthProviders);
-  const oauthProvidersLoaded = useMileHuntStore((s) => s.oauthProvidersLoaded);
   const isAuthenticated = useMileHuntStore((s) => s.isAuthenticated);
   const authInitialized = useMileHuntStore((s) => s.authInitialized);
   const currentUser = useMileHuntStore((s) => s.user);
-  const fetchOAuthProviders = useMileHuntStore((s) => s.fetchOAuthProviders);
   const showToast = useMileHuntStore((s) => s.showToast);
-
-  useEffect(() => {
-    void fetchOAuthProviders();
-  }, [fetchOAuthProviders]);
 
   useEffect(() => {
     if (authInitialized && isAuthenticated && currentUser) {
@@ -527,8 +519,6 @@ export function RegisterPage() {
   });
 
   const selectedRole = useWatch({ control, name: 'role' });
-  const selectedState = useWatch({ control, name: 'state' });
-  const termsAccepted = useWatch({ control, name: 'terms' });
   const passwordValue = useWatch({ control, name: 'password' });
   const emailValue = useWatch({ control, name: 'email' });
   const strength = getPasswordStrength(passwordValue);
@@ -581,29 +571,6 @@ export function RegisterPage() {
       setFormError(message);
       showToast(message, 'error');
     }
-  };
-
-  const handleSocialSignup = () => {
-    const provider = 'google';
-    const label = 'Google';
-    if (!oauthProvidersLoaded) {
-      setFormError(
-        `Checking ${label} sign-up availability... please try again.`
-      );
-      return;
-    }
-    if (!oauthProviders[provider]) {
-      setFormError(`${label} sign-up is not configured on the server yet.`);
-      return;
-    }
-    const params = new URLSearchParams({
-      mode: 'signup',
-      role: selectedRole,
-    });
-    if (selectedState) params.set('profileState', selectedState);
-    window.location.href = resolveApiUrl(
-      `/api/auth/${provider}?${params.toString()}`
-    );
   };
 
   const inputBaseClass = (hasError: boolean) =>
@@ -1065,54 +1032,6 @@ export function RegisterPage() {
                 )}
               </button>
             </form>
-
-            {/* Social Sign-up (hidden for Recruiter so work email cannot be bypassed) */}
-            {selectedRole === 'seeker' && (
-              <>
-                <div className="my-4 flex items-center gap-3">
-                  <div className="h-px flex-1 bg-[#E2E8F0] dark:bg-[#262e3d]" />
-                  <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-                    OR
-                  </span>
-                  <div className="h-px flex-1 bg-[#E2E8F0] dark:bg-[#262e3d]" />
-                </div>
-
-                <div className="flex w-full gap-2">
-                  <button
-                    type="button"
-                    disabled={isSubmitting}
-                    onClick={handleSocialSignup}
-                    className="flex min-h-[42px] min-w-0 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-2 text-[11px] font-semibold text-[#0E2239] transition hover:border-[#0E2239]/30 hover:bg-[#F8FAFC] disabled:opacity-60 sm:gap-2 sm:px-3 sm:text-xs dark:border-[#262e3d] dark:bg-[#1b2230] dark:text-slate-100"
-                  >
-                    <span className="font-display font-extrabold text-[#F25C19]">
-                      G
-                    </span>
-                    <span>Google</span>
-                  </button>
-                  <LinkedInButton
-                    mode="signup"
-                    role="seeker"
-                    profileState={selectedState}
-                    termsAccepted={termsAccepted}
-                    onTermsRequired={() => {
-                      setError('terms', {
-                        type: 'manual',
-                        message: 'You must accept the Terms & Conditions',
-                      });
-                      document.getElementById('register-terms')?.focus();
-                    }}
-                    onStateRequired={() => {
-                      setError('state', {
-                        type: 'manual',
-                        message: 'Select your state or union territory first.',
-                      });
-                      document.getElementById('register-state')?.focus();
-                    }}
-                    disabled={isSubmitting}
-                  />
-                </div>
-              </>
-            )}
 
             <p className="mt-5 text-center text-xs text-slate-600 dark:text-slate-400">
               Already have an account?{' '}
