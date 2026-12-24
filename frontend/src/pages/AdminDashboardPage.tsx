@@ -35,6 +35,7 @@ import { EditJobModal } from '../components/modals/EditJobModal';
 import { RecruiterApprovalsPanel } from '../components/admin/RecruiterApprovalsPanel';
 import { SentEmailsPanel } from '../components/admin/SentEmailsPanel';
 import { CandidateApplicationsPanel } from '../components/admin/CandidateApplicationsPanel';
+import { AdminTrendsPanel } from '../components/admin/AdminTrendsPanel';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type {
   AdBanner,
@@ -464,6 +465,9 @@ export function AdminDashboardPage() {
                   </p>
                 </div>
               </div>
+
+              {/* Traffic & User Growth Trends */}
+              <AdminTrendsPanel />
 
               {/* Live DB Breakdown Charts */}
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

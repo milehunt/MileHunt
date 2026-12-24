@@ -374,6 +374,142 @@ export function createAdminRouter() {
     }
   });
 
+  // ---- TRAFFIC & USER GROWTH TRENDS (1d / 7d / 1y) ----
+  router.get('/overview/trends', async (req, res, next) => {
+    try {
+      const querySchema = z.object({
+        range: z.enum(['1d', '7d', '1y']).optional().default('7d'),
+        role: z.enum(['all', 'seeker', 'recruiter']).optional().default('all'),
+      });
+      const { range, role } = querySchema.parse(req.query);
+
+      const now = new Date();
+      interface TrendBucket {
+        key: string;
+        label: string;
+        start: Date;
+        end: Date;
+        count: number;
+      }
+
+      const buildBuckets = (): TrendBucket[] => {
+        const list: TrendBucket[] = [];
+        if (range === '1d') {
+          const endHour = new Date(now);
+          endHour.setMinutes(0, 0, 0);
+          for (let i = 23; i >= 0; i -= 1) {
+            const start = new Date(endHour.getTime() - i * 60 * 60 * 1000);
+            const end = new Date(start.getTime() + 60 * 60 * 1000);
+            const label = start.toLocaleTimeString('en-IN', {
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            });
+            list.push({
+              key: start.toISOString(),
+              label,
+              start,
+              end,
+              count: 0,
+            });
+          }
+        } else if (range === '7d') {
+          const todayStart = new Date(now);
+          todayStart.setHours(0, 0, 0, 0);
+          for (let i = 6; i >= 0; i -= 1) {
+            const start = new Date(todayStart.getTime() - i * 24 * 60 * 60 * 1000);
+            const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+            const label = start.toLocaleDateString('en-IN', {
+              day: 'numeric',
+              month: 'short',
+            });
+            list.push({
+              key: start.toISOString(),
+              label,
+              start,
+              end,
+              count: 0,
+            });
+          }
+        } else {
+          // 1y: last 12 calendar months
+          for (let i = 11; i >= 0; i -= 1) {
+            const start = new Date(now.getFullYear(), now.getMonth() - i, 1);
+            const end = new Date(now.getFullYear(), now.getMonth() - i + 1, 1);
+            const label = start.toLocaleDateString('en-IN', {
+              month: 'short',
+              year: '2-digit',
+            });
+            list.push({
+              key: start.toISOString(),
+              label,
+              start,
+              end,
+              count: 0,
+            });
+          }
+        }
+        return list;
+      };
+
+      const trafficBuckets = buildBuckets();
+      const userBuckets = buildBuckets();
+      const rangeStart = trafficBuckets[0].start;
+      const rangeEnd = trafficBuckets[trafficBuckets.length - 1].end;
+
+      const userRoleFilter: Prisma.UserWhereInput =
+        role === 'all'
+          ? { role: { in: ['seeker', 'recruiter'] } }
+          : { role };
+
+      const [visitors, users, allTimeUsers, allTimeVisitors] = await Promise.all([
+        prisma.siteVisitor.findMany({
+          where: { createdAt: { gte: rangeStart, lt: rangeEnd } },
+          select: { createdAt: true },
+        }),
+        prisma.user.findMany({
+          where: {
+            ...userRoleFilter,
+            createdAt: { gte: rangeStart, lt: rangeEnd },
+          },
+          select: { createdAt: true },
+        }),
+        prisma.user.count({ where: userRoleFilter }),
+        prisma.siteVisitor.count(),
+      ]);
+
+      const incrementBucket = (buckets: TrendBucket[], timestamp: Date) => {
+        const ms = timestamp.getTime();
+        for (const bucket of buckets) {
+          if (ms >= bucket.start.getTime() && ms < bucket.end.getTime()) {
+            bucket.count += 1;
+            return;
+          }
+        }
+      };
+
+      for (const v of visitors) incrementBucket(trafficBuckets, v.createdAt);
+      for (const u of users) incrementBucket(userBuckets, u.createdAt);
+
+      res.json({
+        range,
+        role,
+        traffic: {
+          total: visitors.length,
+          allTimeTotal: allTimeVisitors,
+          buckets: trafficBuckets.map(({ label, count }) => ({ label, count })),
+        },
+        users: {
+          total: users.length,
+          allTimeTotal: allTimeUsers,
+          buckets: userBuckets.map(({ label, count }) => ({ label, count })),
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.get('/employees', async (_req, res, next) => {
     try {
       const items = await prisma.user.findMany({
