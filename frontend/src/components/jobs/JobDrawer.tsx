@@ -178,7 +178,7 @@ function JobDrawerContent({ job }: { job: Job }) {
             <h3 className="font-nav text-xs font-bold tracking-wider text-[#0E2239] uppercase">
               Role Overview
             </h3>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+            <p className="mt-2 break-words whitespace-pre-wrap text-sm leading-relaxed text-slate-600">
               {job.description}
             </p>
           </div>
