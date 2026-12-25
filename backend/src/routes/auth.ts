@@ -463,7 +463,9 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
         }),
       ]);
 
-      // Recruiters must wait for Admin approval before logging in
+      // Recruiters are logged in right after email verification so they can
+      // complete at least 80% of their profile before admin approval.
+      // Job posting remains blocked until the admin approves their account.
       if (isRecruiter) {
         const companyName = user.companyName ?? '';
         const mail = buildApprovalRequestedEmail({
@@ -483,12 +485,20 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
           console.error('Failed to send recruiter approval-requested email:', err);
         }
 
+        const safeRecruiter = serializeUser({
+          ...user,
+          approvalStatus: 'pending_approval',
+        });
+        const token = signSessionToken(safeRecruiter, user.tokenVersion ?? 0);
+        setSessionCookie(res, token, true);
+
         res.status(200).json({
+          user: safeRecruiter,
           pendingApproval: true,
           email: user.email,
           companyName,
           message:
-            'Your email is verified. Your approval request has been sent to the Admin.',
+            'Your email is verified! Please complete at least 80% of your profile so the Admin can verify your account.',
         });
         return;
       }
@@ -607,13 +617,6 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
             'EMAIL_NOT_VERIFIED',
             'Please verify your email address before logging in.',
             { email: user.email }
-          );
-        }
-        if (approval === 'pending_approval') {
-          throw new AppError(
-            403,
-            'RECRUITER_PENDING_APPROVAL',
-            'Your approval request has been sent to the Admin. Please wait for the confirmation email before logging in.'
           );
         }
         if (approval === 'rejected') {

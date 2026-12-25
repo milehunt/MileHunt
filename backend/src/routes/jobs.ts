@@ -317,6 +317,17 @@ export function createJobsRouter() {
     requireRole('recruiter'),
     async (req, res, next) => {
       try {
+        if (
+          req.user!.approvalStatus &&
+          req.user!.approvalStatus !== 'approved'
+        ) {
+          throw new AppError(
+            403,
+            'RECRUITER_PENDING_APPROVAL',
+            'Your recruiter account is waiting for Admin approval before you can post jobs.'
+          );
+        }
+
         const completionPercent = await loadUserProfileCompletion(req.user!.id);
         if (completionPercent < MINIMUM_PROFILE_COMPLETION) {
           throw new AppError(

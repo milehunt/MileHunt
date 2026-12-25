@@ -40,6 +40,7 @@ export async function requireAuth(
         status: true,
         emailVerified: true,
         approvalStatus: true,
+        companyName: true,
         tokenVersion: true,
         permissions: true,
         isActive: true,
@@ -91,7 +92,8 @@ export async function requireAuth(
     if (
       user.role === 'recruiter' &&
       user.approvalStatus &&
-      user.approvalStatus !== 'approved'
+      user.approvalStatus !== 'approved' &&
+      user.approvalStatus !== 'pending_approval'
     ) {
       clearSessionCookie(res);
       next(
@@ -99,10 +101,10 @@ export async function requireAuth(
           403,
           user.approvalStatus === 'rejected'
             ? 'RECRUITER_REJECTED'
-            : 'RECRUITER_PENDING_APPROVAL',
+            : 'EMAIL_NOT_VERIFIED',
           user.approvalStatus === 'rejected'
             ? 'Your recruiter account request was rejected.'
-            : 'Your recruiter account is waiting for Admin approval.'
+            : 'Please verify your email address before continuing.'
         )
       );
       return;
@@ -115,6 +117,12 @@ export async function requireAuth(
       role: user.role,
       verified: user.verified,
       avatarUrl: user.avatarUrl,
+      ...(user.role === 'recruiter'
+        ? {
+            approvalStatus: user.approvalStatus ?? 'approved',
+            companyName: user.companyName ?? '',
+          }
+        : {}),
       ...(user.role === 'employee'
         ? {
             permissions: normalizeAdminPermissions(user.permissions),
@@ -159,6 +167,7 @@ export async function optionalAuth(
         status: true,
         emailVerified: true,
         approvalStatus: true,
+        companyName: true,
         tokenVersion: true,
         permissions: true,
         isActive: true,

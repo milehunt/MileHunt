@@ -7,7 +7,7 @@ export type SerializedUser = Pick<
   User,
   'id' | 'name' | 'email' | 'role' | 'verified' | 'avatarUrl'
 > &
-  Partial<Pick<User, 'permissions' | 'isActive'>>;
+  Partial<Pick<User, 'permissions' | 'isActive' | 'approvalStatus' | 'companyName'>>;
 
 export function serializeUser(user: SerializedUser) {
   const safeUser = {
@@ -17,6 +17,12 @@ export function serializeUser(user: SerializedUser) {
     role: user.role,
     verified: user.verified,
     avatarUrl: user.avatarUrl,
+    ...(user.role === 'recruiter'
+      ? {
+          approvalStatus: user.approvalStatus ?? 'approved',
+          companyName: user.companyName ?? '',
+        }
+      : {}),
   };
   return user.role === 'employee'
     ? {

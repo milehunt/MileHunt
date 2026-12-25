@@ -249,7 +249,7 @@ function OtpVerificationStep({
     setSubmitting(true);
     try {
       const res = await verifyOtp(email, code);
-      if (res.pendingApproval || !res.user) {
+      if (!res.user) {
         onRecruiterPending({
           email: res.email ?? email,
           companyName: res.companyName ?? '',
@@ -440,10 +440,10 @@ function PendingApprovalStep({ email, companyName }: PendingApprovalProps) {
           Back to Home
         </Link>
         <Link
-          to="/login"
+          to="/profile"
           className="btn-orange font-nav inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-semibold shadow-sm"
         >
-          <span>Go to Login</span>
+          <span>Back to Profile</span>
           <ArrowRight className="h-4 w-4" />
         </Link>
       </div>

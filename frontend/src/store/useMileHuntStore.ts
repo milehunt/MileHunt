@@ -737,7 +737,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       { email, code },
       { skipUnauthorizedHandler: true }
     );
-    if (data.pendingApproval || !data.user) {
+    if (!data.user) {
       get().showToast(
         data.message ?? 'Approval request sent to Admin.'
       );
@@ -766,7 +766,12 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       tasks.push(get().fetchRecruiterJobs(), get().fetchCandidates());
     }
     void Promise.allSettled(tasks);
-    get().showToast(`Email verified! Welcome to MileHunt, ${user.name}.`);
+    get().showToast(
+      data.pendingApproval
+        ? data.message ??
+          'Email verified! Complete at least 80% of your profile so the Admin can verify your account.'
+        : `Email verified! Welcome to MileHunt, ${user.name}.`
+    );
     return data;
   },
 
@@ -1972,6 +1977,12 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   setPostJobModalOpen: (postJobModalOpen) => {
     if (postJobModalOpen && get().user?.role === 'recruiter') {
       const { user, profile } = get();
+      // If recruiter is not verified by Admin yet, open the modal so they see
+      // the "Pending Admin Approval" card (with "Back to Profile").
+      if (user?.approvalStatus && user.approvalStatus !== 'approved') {
+        set({ postJobModalOpen: true });
+        return;
+      }
       const checks = [
         Boolean(user?.name?.trim()),
         Boolean(profile.currentRole || profile.headline),

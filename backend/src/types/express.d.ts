@@ -8,6 +8,8 @@ export interface SafeUser {
   role: UserRole;
   verified: boolean;
   avatarUrl?: string | null;
+  approvalStatus?: string;
+  companyName?: string;
   permissions?: AdminPermission[];
   isActive?: boolean;
 }
