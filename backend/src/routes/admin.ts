@@ -2043,6 +2043,136 @@ export function createAdminRouter() {
     }
   });
 
+  // Admin <-> Recruiter verification chat (shared across admins/employees)
+  const adminChatMessageSchema = z.object({
+    body: z
+      .string()
+      .trim()
+      .min(1, 'Message cannot be empty')
+      .max(2000, 'Message must be 2000 characters or less'),
+  });
+
+  router.get('/recruiter-approvals/:id/messages', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const recruiter = await prisma.user.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          companyName: true,
+          approvalStatus: true,
+        },
+      });
+      if (!recruiter || recruiter.role !== 'recruiter') {
+        throw new AppError(404, 'RECRUITER_NOT_FOUND', 'Recruiter not found');
+      }
+
+      const [messages] = await Promise.all([
+        prisma.message.findMany({
+          where: {
+            OR: [
+              {
+                recipientId: recruiter.id,
+                sender: { role: { in: ['admin', 'employee'] } },
+              },
+              {
+                senderId: recruiter.id,
+                recipient: { role: { in: ['admin', 'employee'] } },
+              },
+            ],
+          },
+          orderBy: { createdAt: 'asc' },
+          take: 200,
+          select: {
+            id: true,
+            senderId: true,
+            recipientId: true,
+            body: true,
+            readAt: true,
+            createdAt: true,
+            sender: {
+              select: { id: true, name: true, role: true, avatarUrl: true },
+            },
+          },
+        }),
+        prisma.message.updateMany({
+          where: {
+            senderId: recruiter.id,
+            recipient: { role: { in: ['admin', 'employee'] } },
+            readAt: null,
+          },
+          data: { readAt: new Date() },
+        }),
+      ]);
+
+      res.json({
+        recruiter,
+        messages: messages.map((m) => ({
+          id: m.id,
+          senderId: m.senderId,
+          recipientId: m.recipientId,
+          body: m.body,
+          readAt: m.readAt ? m.readAt.toISOString() : null,
+          createdAt: m.createdAt.toISOString(),
+          sender: m.sender,
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/recruiter-approvals/:id/messages', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const parsed = adminChatMessageSchema.parse(req.body);
+
+      const recruiter = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, role: true },
+      });
+      if (!recruiter || recruiter.role !== 'recruiter') {
+        throw new AppError(404, 'RECRUITER_NOT_FOUND', 'Recruiter not found');
+      }
+
+      const created = await prisma.message.create({
+        data: {
+          senderId: req.user!.id,
+          recipientId: recruiter.id,
+          body: parsed.body,
+        },
+        select: {
+          id: true,
+          senderId: true,
+          recipientId: true,
+          body: true,
+          readAt: true,
+          createdAt: true,
+          sender: {
+            select: { id: true, name: true, role: true, avatarUrl: true },
+          },
+        },
+      });
+
+      res.status(201).json({
+        message: {
+          id: created.id,
+          senderId: created.senderId,
+          recipientId: created.recipientId,
+          body: created.body,
+          readAt: created.readAt ? created.readAt.toISOString() : null,
+          createdAt: created.createdAt.toISOString(),
+          sender: created.sender,
+        },
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   router.post('/recruiter-approvals/:id/approve', async (req, res, next) => {
     try {
       const { id } = stringIdParamSchema.parse(req.params);

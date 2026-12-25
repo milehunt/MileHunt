@@ -6,12 +6,36 @@ import {
   Clock,
   ExternalLink,
   MailCheck,
+  MessageSquare,
+  UserRound,
   X,
   XCircle,
 } from 'lucide-react';
+import { AdminUserProfileModal } from './AdminUserProfileModal';
+import { RecruiterAdminChatModal } from './RecruiterAdminChatModal';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
-import type { RecruiterApprovalItem } from '../../types';
+import type { AdminUserRecord, RecruiterApprovalItem } from '../../types';
 import { extractEmailDomain } from '../../utils/emailValidation';
+
+function toAdminUserRecord(item: RecruiterApprovalItem): AdminUserRecord {
+  return {
+    id: item.id,
+    name: item.name,
+    email: item.email,
+    role: 'recruiter',
+    status: item.status,
+    verified: item.verified,
+    emailVerified: item.emailVerified,
+    approvalStatus: item.approvalStatus,
+    companyName: item.companyName,
+    companyWebsite: item.companyWebsite,
+    rejectionReason: item.rejectionReason,
+    requestedAt: item.requestedAt,
+    approvedAt: item.approvedAt,
+    joinedAt: item.joinedAt,
+    city: '',
+  };
+}
 
 type FilterMode = 'pending_approval' | 'approved' | 'rejected' | 'all';
 
@@ -32,6 +56,10 @@ export function RecruiterApprovalsPanel() {
   const [rejectTarget, setRejectTarget] =
     useState<RecruiterApprovalItem | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [profileTarget, setProfileTarget] =
+    useState<AdminUserRecord | null>(null);
+  const [chatTarget, setChatTarget] =
+    useState<RecruiterApprovalItem | null>(null);
 
   const counts = useMemo(() => {
     let pending = 0;
@@ -180,9 +208,13 @@ export function RecruiterApprovalsPanel() {
               >
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-display text-sm font-extrabold text-[#0E2239] dark:text-white">
+                    <button
+                      type="button"
+                      onClick={() => setProfileTarget(toAdminUserRecord(item))}
+                      className="cursor-pointer font-display text-sm font-extrabold text-[#0E2239] underline-offset-2 hover:text-[#F25C19] hover:underline dark:text-white dark:hover:text-[#F25C19]"
+                    >
                       {item.name}
-                    </p>
+                    </button>
                     {statusBadge(item.approvalStatus)}
                     {item.emailVerified && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:border-emerald-500/30 dark:bg-[#161b26] dark:text-emerald-300">
@@ -228,6 +260,22 @@ export function RecruiterApprovalsPanel() {
                 </div>
 
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setProfileTarget(toAdminUserRecord(item))}
+                    className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#0E2239] transition hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#161b26] dark:text-slate-200"
+                  >
+                    <UserRound className="h-3.5 w-3.5 text-[#F25C19]" />
+                    <span>Profile</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setChatTarget(item)}
+                    className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300"
+                  >
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    <span>Chat</span>
+                  </button>
                   {item.approvalStatus !== 'approved' && (
                     <button
                       type="button"
@@ -332,6 +380,22 @@ export function RecruiterApprovalsPanel() {
           </div>
         </div>
       )}
+
+      {/* Recruiter Profile Modal */}
+      <AdminUserProfileModal
+        user={profileTarget}
+        onClose={() => setProfileTarget(null)}
+      />
+
+      {/* Admin <-> Recruiter Verification Chat Modal */}
+      <RecruiterAdminChatModal
+        recruiter={chatTarget}
+        onClose={() => setChatTarget(null)}
+        onViewProfile={(recruiter) => {
+          setChatTarget(null);
+          setProfileTarget(toAdminUserRecord(recruiter));
+        }}
+      />
     </div>
   );
 }
