@@ -20,7 +20,6 @@ export function RegisteredIndiaMap() {
 
   const countByState = useMemo(() => new Map(stateCounts.map((item) => [item.state, item.members])), [stateCounts]);
   const representedStates = stateCounts.filter((item) => item.members > 0).length;
-  const registeredMembers = stateCounts.reduce((sum, item) => sum + item.members, 0);
   const representedNames = stateCounts.filter((item) => item.members > 0).sort((a, b) => a.state.localeCompare(b.state));
 
   return (
@@ -31,8 +30,6 @@ export function RegisteredIndiaMap() {
           <h2 id="community-map-heading" className="mt-2 font-display text-xl font-extrabold text-[#0F172A] sm:text-2xl">MileHunt across India</h2>
           <p className="mt-1 text-sm text-slate-500">Registered candidates and recruiters by state or union territory.</p>
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold text-slate-600">
-            <span><strong className="text-[#0F172A]">{representedStates}</strong> states / UTs represented</span>
-            <span><strong className="text-[#0F172A]">{registeredMembers.toLocaleString('en-IN')}</strong> members</span>
             <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-blue-600" />Members registered</span>
           </div>
         </div>
