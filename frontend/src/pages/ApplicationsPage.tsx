@@ -88,6 +88,9 @@ export function ApplicationsPage() {
           visibleApplications.map(({ app, job }) => {
             const isHired = app.status === 'Hired';
             const isRejected = app.status === 'Rejected';
+            const isJobClosed =
+              job.moderationStatus === 'Paused' ||
+              job.moderationStatus === 'Rejected';
             return (
               <div key={app.jobId} className="mh-card rounded-3xl p-5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
@@ -99,18 +102,31 @@ export function ApplicationsPage() {
                       {job.company} · {job.location} · Applied {app.appliedDate}
                     </p>
                   </div>
-                  <span
-                    className={`rounded-full px-3 py-1 text-xs font-bold ${
-                      isHired
-                        ? 'bg-emerald-50 text-emerald-700'
-                        : isRejected
-                          ? 'bg-rose-50 text-rose-700'
-                          : 'bg-[#DCE8F2]/80 text-[#0E2239]'
-                    }`}
-                  >
-                    {app.status}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {isJobClosed && (
+                      <span className="rounded-full border border-slate-300 bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
+                        Job Closed
+                      </span>
+                    )}
+                    <span
+                      className={`rounded-full px-3 py-1 text-xs font-bold ${
+                        isHired
+                          ? 'bg-emerald-50 text-emerald-700'
+                          : isRejected
+                            ? 'bg-rose-50 text-rose-700'
+                            : 'bg-[#DCE8F2]/80 text-[#0E2239]'
+                      }`}
+                    >
+                      {app.status}
+                    </span>
+                  </div>
                 </div>
+
+                {isJobClosed && (
+                  <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-100/80 px-4 py-2.5 text-xs font-semibold text-slate-700">
+                    This job has been closed by the recruiter and is no longer accepting applications.
+                  </div>
+                )}
 
                 {isRejected ? (
                   <div className="mt-4 rounded-2xl border border-rose-200 bg-rose-50/70 px-4 py-2.5 text-xs font-semibold text-rose-700">

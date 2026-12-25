@@ -334,6 +334,7 @@ interface MileHuntState {
   postNewJob: (payload: PostJobPayload) => Promise<Job>;
   updateJob: (jobId: number, updates: Partial<PostJobPayload>) => Promise<Job>;
   closeJob: (jobId: number) => Promise<boolean>;
+  deleteRecruiterJob: (jobId: number) => Promise<boolean>;
 
   fetchAdminData: () => Promise<void>;
   approveRecruiter: (id: string) => Promise<boolean>;
@@ -1510,6 +1511,25 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
       return true;
     } catch (err) {
       get().showToast(getErrorMessage(err, 'Failed to close job'), 'error');
+      return false;
+    }
+  },
+
+  deleteRecruiterJob: async (jobId) => {
+    try {
+      await api.delete(`/api/jobs/${jobId}`);
+      set((s) => ({
+        jobs: s.jobs.filter((j) => j.id !== jobId),
+        recruiterJobs: s.recruiterJobs.filter((j) => j.id !== jobId),
+        savedJobs: s.savedJobs.filter((j) => j.id !== jobId),
+        drawerJobId: s.drawerJobId === jobId ? null : s.drawerJobId,
+        compareJobIds: s.compareJobIds.filter((id) => id !== jobId),
+      }));
+      void get().fetchLiveStats();
+      get().showToast('Job deleted');
+      return true;
+    } catch (err) {
+      get().showToast(getErrorMessage(err, 'Failed to delete job'), 'error');
       return false;
     }
   },

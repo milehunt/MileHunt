@@ -540,5 +540,33 @@ export function createJobsRouter() {
     }
   );
 
+  // Recruiter owner only: permanently delete a job they posted
+  router.delete(
+    '/:id',
+    requireAuth,
+    requireRole('recruiter'),
+    async (req, res, next) => {
+      try {
+        const { id } = jobIdParamSchema.parse(req.params);
+        const existing = await prisma.job.findUnique({ where: { id } });
+        if (!existing) {
+          throw new AppError(404, 'JOB_NOT_FOUND', 'Job not found');
+        }
+        if (existing.recruiterId !== req.user!.id) {
+          throw new AppError(
+            403,
+            'FORBIDDEN',
+            'You can only delete jobs you posted'
+          );
+        }
+
+        await prisma.job.delete({ where: { id } });
+        res.json({ deleted: true, id });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   return router;
 }

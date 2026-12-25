@@ -392,10 +392,11 @@ export function RecruiterApprovalsPanel() {
         </div>
       )}
 
-      {/* Recruiter Profile Modal */}
+      {/* Recruiter Profile Modal (read-only in approvals) */}
       <AdminUserProfileModal
         user={profileTarget}
         onClose={() => setProfileTarget(null)}
+        readOnly
       />
 
       {/* Admin <-> Recruiter Verification Chat Modal */}

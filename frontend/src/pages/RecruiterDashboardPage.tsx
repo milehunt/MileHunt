@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Loader2, Pencil, Plus, Search, Users } from 'lucide-react';
+import { Loader2, Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
 import { EditJobModal } from '../components/modals/EditJobModal';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 import type { Job } from '../types';
@@ -15,6 +15,9 @@ export function RecruiterDashboardPage() {
   const recruiterJobsError = useMileHuntStore((s) => s.recruiterJobsError);
   const fetchRecruiterJobs = useMileHuntStore((s) => s.fetchRecruiterJobs);
   const closeJob = useMileHuntStore((s) => s.closeJob);
+  const deleteRecruiterJob = useMileHuntStore((s) => s.deleteRecruiterJob);
+  const [confirmDeleteJobId, setConfirmDeleteJobId] = useState<number | null>(null);
+  const [deletingJobId, setDeletingJobId] = useState<number | null>(null);
 
   const candidates = useMileHuntStore((s) => s.candidates);
   const candidatesLoading = useMileHuntStore((s) => s.candidatesLoading);
@@ -145,6 +148,39 @@ export function RecruiterDashboardPage() {
                     <button type="button" onClick={() => setEditingJob(job)} className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19]"><Pencil className="h-3.5 w-3.5 text-[#F25C19]" />Edit job</button>
                     <button type="button" onClick={() => navigate(`/recruiter/applicants?jobId=${job.id}`)} className="cursor-pointer rounded-xl bg-[#0E2239] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#13294B]">View Applicants</button>
                     {(job.moderationStatus ?? 'Live') === 'Live' && <button type="button" onClick={() => void closeJob(job.id)} className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-slate-600 hover:border-rose-300 hover:text-rose-600">Close Job</button>}
+                    {confirmDeleteJobId === job.id ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={deletingJobId === job.id}
+                          onClick={async () => {
+                            setDeletingJobId(job.id);
+                            await deleteRecruiterJob(job.id);
+                            setDeletingJobId(null);
+                            setConfirmDeleteJobId(null);
+                          }}
+                          className="cursor-pointer rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60"
+                        >
+                          {deletingJobId === job.id ? 'Deleting...' : 'Confirm'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteJobId(null)}
+                          className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteJobId(job.id)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
+                      </button>
+                    )}
                   </div>
                 </div>
               ))}
@@ -212,7 +248,16 @@ export function RecruiterDashboardPage() {
             return (
               <div
                 key={c.id}
-                className="mh-card mh-hover flex h-full flex-col justify-between rounded-3xl p-5"
+                role="button"
+                tabIndex={0}
+                onClick={() => navigate(`/members/${encodeURIComponent(c.id)}`)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    navigate(`/members/${encodeURIComponent(c.id)}`);
+                  }
+                }}
+                className="mh-card mh-hover flex h-full cursor-pointer flex-col justify-between rounded-3xl p-5"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2.5">
@@ -249,7 +294,10 @@ export function RecruiterDashboardPage() {
                 <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3.5">
                   <button
                     type="button"
-                    onClick={() => void toggleShortlistCandidate(c.id, c.name)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void toggleShortlistCandidate(c.id, c.name);
+                    }}
                     className={`min-h-[38px] flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-semibold text-white transition ${
                       shortlisted
                         ? 'bg-emerald-600 hover:bg-emerald-700'
@@ -260,9 +308,10 @@ export function RecruiterDashboardPage() {
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      navigate(`/messages?peer=${encodeURIComponent(c.id)}`)
-                    }
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      navigate(`/messages?peer=${encodeURIComponent(c.id)}`);
+                    }}
                     className="inline-flex min-h-[38px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-xs font-semibold text-[#0E2239] hover:bg-[#F8FAFC] dark:border-[#262e3d] dark:bg-[#161b26] dark:text-slate-100"
                   >
                     <span>Contact</span>

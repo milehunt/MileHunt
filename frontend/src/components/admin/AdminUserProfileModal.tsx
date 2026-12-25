@@ -11,6 +11,7 @@ import type {
 interface AdminUserProfileModalProps {
   user: AdminUserRecord | null;
   onClose: () => void;
+  readOnly?: boolean;
 }
 
 interface ProfileDraft {
@@ -125,6 +126,7 @@ function TextAreaField({
 export function AdminUserProfileModal({
   user: selectedUser,
   onClose,
+  readOnly = false,
 }: AdminUserProfileModalProps) {
   const fetchAdminUserProfile = useMileHuntStore(
     (state) => state.fetchAdminUserProfile
@@ -256,14 +258,16 @@ export function AdminUserProfileModal({
                     </p>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setIsEditing(true)}
-                  className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] px-3 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19] dark:border-[#262e3d] dark:text-white"
-                >
-                  <Pencil className="h-3.5 w-3.5" />
-                  Edit profile
-                </button>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(true)}
+                    className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-[#E2E8F0] px-3 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19] dark:border-[#262e3d] dark:text-white"
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit profile
+                  </button>
+                )}
               </div>
 
               <section>

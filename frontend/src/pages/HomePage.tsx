@@ -15,6 +15,8 @@ export function HomePage() {
   const openJobDrawer = useMileHuntStore((s) => s.openJobDrawer);
   const savedOnly = useMileHuntStore((s) => s.savedOnly);
   const toggleSavedOnly = useMileHuntStore((s) => s.toggleSavedOnly);
+  const user = useMileHuntStore((s) => s.user);
+  const isAdmin = user?.role === 'admin';
 
   const quickPickRole = (role: string) => {
     setKeyword(role);
@@ -99,8 +101,8 @@ export function HomePage() {
           </div>
         </div>
 
-        {/* 4 Animated Count-Up Platform Stats KPI Cards */}
-        <PlatformStats />
+        {/* 4 Animated Count-Up Platform Stats KPI Cards (Admin only) */}
+        {isAdmin && <PlatformStats />}
       </section>
     </main>
   );
