@@ -174,13 +174,21 @@ export function JobsPage() {
       <div className="mb-6 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-xl font-extrabold text-[#0E2239] sm:text-2xl">
-              {keyword
-                ? `Results for "${keyword}" (${filteredJobs.length})`
-                : `Showing ${filteredJobs.length} ${
-                    filteredJobs.length === 1 ? 'Job' : 'Jobs'
-                  }`}
-            </h1>
+            {(() => {
+              const displayTotal =
+                !(isSeeker && savedOnly) && jobsPagination
+                  ? jobsPagination.total
+                  : filteredJobs.length;
+              return (
+                <h1 className="font-display text-xl font-extrabold text-[#0E2239] sm:text-2xl">
+                  {keyword
+                    ? `Results for "${keyword}" (${displayTotal})`
+                    : `Showing ${displayTotal} ${
+                        displayTotal === 1 ? 'Job' : 'Jobs'
+                      }`}
+                </h1>
+              );
+            })()}
             <span className="inline-flex items-center gap-1 rounded-full bg-[#DCE8F2]/70 px-3 py-0.5 text-xs font-semibold text-[#0E2239]">
               <ShieldCheck className="h-3.5 w-3.5 text-[#F25C19]" />
               <span>Verified Feed</span>
