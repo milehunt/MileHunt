@@ -35,6 +35,10 @@ import {
   uploadResumeToR2,
 } from '../lib/r2Storage.js';
 import { prisma } from '../lib/prisma.js';
+import {
+  getProfileCompletionPercent,
+  type ProfileCompletionData,
+} from '../lib/profileCompletion.js';
 import { parseIndiaLocation } from '../lib/indiaLocation.js';
 import { serializeUser } from '../lib/serializers.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -336,45 +340,6 @@ function formatProfileResponse(
       portfolio: profile?.portfolioUrl ?? '',
     },
   };
-}
-
-type ProfileCompletionData = {
-  headline: string;
-  bio: string;
-  location: string;
-  phone: string;
-  currentRole: string;
-  summary: string;
-  preferredLocations: string[];
-  preferredRole: string;
-  skills: string[];
-  experience: unknown;
-  education: unknown;
-  resumeName: string;
-  githubUrl: string;
-  linkedinUrl: string;
-  portfolioUrl: string;
-};
-
-function getProfileCompletionPercent(
-  userName: string,
-  profile: ProfileCompletionData | null,
-  hasResume: boolean
-): number {
-  const checks = [
-    Boolean(userName.trim()),
-    Boolean(profile?.currentRole || profile?.headline),
-    Boolean(profile?.summary || profile?.bio),
-    Boolean(profile?.location),
-    Boolean(profile?.phone),
-    (profile?.skills.length ?? 0) >= 3,
-    Array.isArray(profile?.experience) && profile.experience.length >= 1,
-    Array.isArray(profile?.education) && profile.education.length >= 1,
-    Boolean(profile?.preferredRole || profile?.preferredLocations.length),
-    hasResume || Boolean(profile?.resumeName),
-    Boolean(profile?.linkedinUrl || profile?.githubUrl || profile?.portfolioUrl),
-  ];
-  return Math.round((checks.filter(Boolean).length / checks.length) * 100);
 }
 
 async function verifyUserWhenProfileIsComplete(

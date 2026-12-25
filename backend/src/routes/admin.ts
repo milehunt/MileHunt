@@ -21,6 +21,7 @@ import {
 } from '../lib/r2Storage.js';
 import { parseIndiaLocation } from '../lib/indiaLocation.js';
 import { prisma } from '../lib/prisma.js';
+import { getProfileCompletionPercent } from '../lib/profileCompletion.js';
 import {
   formatSalaryRange,
   makeMonogram,
@@ -2023,11 +2024,37 @@ export function createAdminRouter() {
           approvedAt: true,
           joinedAt: true,
           createdAt: true,
+          profile: {
+            select: {
+              headline: true,
+              bio: true,
+              location: true,
+              phone: true,
+              currentRole: true,
+              summary: true,
+              preferredLocations: true,
+              preferredRole: true,
+              skills: true,
+              experience: true,
+              education: true,
+              resumeName: true,
+              resumeUrl: true,
+              githubUrl: true,
+              linkedinUrl: true,
+              portfolioUrl: true,
+            },
+          },
+          _count: { select: { resumes: true } },
         },
       });
 
-      const items = recruiters.map((u) => ({
+      const items = recruiters.map(({ profile, _count, ...u }) => ({
         ...u,
+        profileCompletion: getProfileCompletionPercent(
+          u.name,
+          profile,
+          _count.resumes > 0 || Boolean(profile?.resumeUrl)
+        ),
         requestedAt: u.requestedAt ? u.requestedAt.toISOString() : null,
         approvedAt: u.approvedAt ? u.approvedAt.toISOString() : null,
         createdAt: u.createdAt.toISOString(),
@@ -2132,7 +2159,7 @@ export function createAdminRouter() {
 
       const recruiter = await prisma.user.findUnique({
         where: { id },
-        select: { id: true, role: true },
+        select: { id: true, name: true, email: true, companyName: true, role: true },
       });
       if (!recruiter || recruiter.role !== 'recruiter') {
         throw new AppError(404, 'RECRUITER_NOT_FOUND', 'Recruiter not found');
@@ -2157,7 +2184,36 @@ export function createAdminRouter() {
         },
       });
 
+      // Deliver admin verification message directly to the recruiter's email
+      const safeName = recruiter.name.replace(/[<>&"]/g, '');
+      const safeBodyHtml = parsed.body
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/\n/g, '<br/>');
+      const subject = `Message from MileHunt Admin Team${recruiter.companyName ? ` — ${recruiter.companyName}` : ''}`;
+      let emailSent = false;
+      try {
+        await sendEmail({
+          to: recruiter.email,
+          subject,
+          template: 'admin_recruiter_message',
+          text: `Hi ${recruiter.name},\n\nYou have a new verification message from the MileHunt Admin team:\n\n${parsed.body}\n\nPlease reply directly to this email if any additional details are requested.\n\n— MileHunt Team`,
+          html: `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #E2E8F0;border-radius:12px;">
+            <h2 style="margin:0 0 12px;color:#0E2239;">Mile<span style="color:#F25C19;">Hunt</span> Admin Verification</h2>
+            <p style="margin:0 0 12px;color:#334155;">Hi ${safeName},</p>
+            <p style="margin:0 0 12px;color:#334155;">The MileHunt Admin team sent you a message regarding your recruiter account verification:</p>
+            <div style="background:#F8FAFC;border-left:4px solid #F25C19;padding:14px 16px;border-radius:8px;color:#0E2239;font-size:14px;line-height:1.6;">${safeBodyHtml}</div>
+            <p style="margin:16px 0 0;font-size:12px;color:#64748B;">Please reply directly to this email if you need to share any verification documents or details.</p>
+          </div>`,
+        });
+        emailSent = true;
+      } catch (emailErr) {
+        console.error('Failed to email recruiter verification message:', emailErr);
+      }
+
       res.status(201).json({
+        emailSent,
         message: {
           id: created.id,
           senderId: created.senderId,

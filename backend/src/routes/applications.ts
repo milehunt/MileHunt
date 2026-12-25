@@ -7,6 +7,10 @@ import { RESUMES_DIR } from '../lib/fileValidation.js';
 import { hasActivePaidPlan } from '../lib/plans.js';
 import { prisma } from '../lib/prisma.js';
 import {
+  loadUserProfileCompletion,
+  MINIMUM_PROFILE_COMPLETION,
+} from '../lib/profileCompletion.js';
+import {
   formatDisplayDate,
   serializeJob,
 } from '../lib/serializers.js';
@@ -236,6 +240,16 @@ export function createApplicationsRouter() {
 
   router.post('/:jobId', async (req, res, next) => {
     try {
+      const completionPercent = await loadUserProfileCompletion(req.user!.id);
+      if (completionPercent < MINIMUM_PROFILE_COMPLETION) {
+        throw new AppError(
+          403,
+          'PROFILE_INCOMPLETE',
+          `Please complete at least ${MINIMUM_PROFILE_COMPLETION}% of your profile to apply for a job (currently ${completionPercent}%).`,
+          { completionPercent }
+        );
+      }
+
       const { jobId } = jobIdParamSchema.parse(req.params);
       const bodyParsed = applyBodySchema.parse(req.body);
       const selectedResumeId = bodyParsed?.resumeId;

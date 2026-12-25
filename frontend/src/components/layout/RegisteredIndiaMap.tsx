@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../lib/api';
+import { useMileHuntStore } from '../../store/useMileHuntStore';
 import { INDIA_STATE_PATHS, INDIA_VIEWBOX } from './indiaStatePaths';
 
 interface StateMemberCount { state: string; members: number }
 
 export function RegisteredIndiaMap() {
+  const user = useMileHuntStore((s) => s.user);
+  const isAdmin = user?.role === 'admin';
   const [stateCounts, setStateCounts] = useState<StateMemberCount[]>([]);
 
   useEffect(() => {
@@ -45,7 +48,7 @@ export function RegisteredIndiaMap() {
           <p className="mt-1 text-center text-[10px] text-slate-400">State boundaries: <a href="https://www.geoboundaries.org/" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-slate-600">geoBoundaries</a> · DataMeet India (CC BY 2.5 IN)</p>
         </div>
       </div>
-      {representedNames.length > 0 && <div className="mt-5 border-t border-[#E2E8F0] pt-4">
+      {isAdmin && representedNames.length > 0 && <div className="mt-5 border-t border-[#E2E8F0] pt-4">
         <h3 className="text-xs font-bold text-[#0F172A]">States represented in the MileHunt community</h3>
         <ul className="mt-2 grid grid-cols-2 gap-x-5 gap-y-1.5 text-xs text-slate-600 sm:grid-cols-3 lg:grid-cols-4">
           {representedNames.map((item) => <li key={item.state} className="flex min-w-0 items-center justify-between gap-2"><span className="truncate">{item.state}</span><span className="shrink-0 font-semibold text-blue-700">{item.members}</span></li>)}

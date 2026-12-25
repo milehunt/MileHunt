@@ -4,6 +4,10 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
 import {
+  loadUserProfileCompletion,
+  MINIMUM_PROFILE_COMPLETION,
+} from '../lib/profileCompletion.js';
+import {
   formatSalaryRange,
   makeMonogram,
   serializeJob,
@@ -313,6 +317,16 @@ export function createJobsRouter() {
     requireRole('recruiter'),
     async (req, res, next) => {
       try {
+        const completionPercent = await loadUserProfileCompletion(req.user!.id);
+        if (completionPercent < MINIMUM_PROFILE_COMPLETION) {
+          throw new AppError(
+            403,
+            'PROFILE_INCOMPLETE',
+            `Please complete at least ${MINIMUM_PROFILE_COMPLETION}% of your profile to post a job (currently ${completionPercent}%).`,
+            { completionPercent }
+          );
+        }
+
         const data = createJobSchema.parse(req.body);
         const settings = await prisma.platformSetting.findUnique({
           where: { id: 1 },

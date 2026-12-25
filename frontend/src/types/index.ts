@@ -335,6 +335,7 @@ export interface RecruiterApprovalItem {
   rejectionReason: string;
   requestedAt: string | null;
   approvedAt: string | null;
+  profileCompletion?: number;
   joinedAt: string;
   createdAt: string;
 }

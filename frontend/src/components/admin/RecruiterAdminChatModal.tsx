@@ -30,6 +30,7 @@ interface MessagesResponse {
 }
 
 interface SendMessageResponse {
+  emailSent?: boolean;
   message: VerificationMessage;
 }
 
@@ -60,6 +61,7 @@ export function RecruiterAdminChatModal({
   const [sending, setSending] = useState(false);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const endRef = useRef<HTMLDivElement | null>(null);
 
   const fetchMessages = useCallback(async (recruiterId: string, silent = false) => {
@@ -105,6 +107,7 @@ export function RecruiterAdminChatModal({
     if (!text || sending) return;
     setSending(true);
     setError('');
+    setNotice('');
     try {
       const data = await apiRequest<SendMessageResponse>(
         `/api/admin/recruiter-approvals/${recruiter.id}/messages`,
@@ -115,6 +118,11 @@ export function RecruiterAdminChatModal({
       );
       setMessages((prev) => [...prev, data.message]);
       setDraft('');
+      setNotice(
+        data.emailSent
+          ? `Sent to ${recruiter.email}`
+          : 'Saved, but email delivery failed.'
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send message.');
     } finally {
@@ -217,7 +225,12 @@ export function RecruiterAdminChatModal({
           <div ref={endRef} />
         </div>
 
-        {/* Error */}
+        {/* Notice / Error */}
+        {notice && !error && (
+          <div className="border-t border-emerald-200 bg-emerald-50 px-4 py-1.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300">
+            {notice}
+          </div>
+        )}
         {error && (
           <div className="border-t border-rose-200 bg-rose-50 px-4 py-2 text-xs font-medium text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
             {error}
@@ -234,7 +247,7 @@ export function RecruiterAdminChatModal({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             maxLength={2000}
-            placeholder="Write a message to this recruiter..."
+            placeholder="Message will be sent to recruiter's email..."
             className="min-h-[40px] flex-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 text-sm text-[#0E2239] outline-none focus:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-white"
           />
           <button

@@ -216,6 +216,17 @@ export function RecruiterApprovalsPanel() {
                       {item.name}
                     </button>
                     {statusBadge(item.approvalStatus)}
+                    {typeof item.profileCompletion === 'number' && (
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          item.profileCompletion >= 80
+                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
+                            : 'bg-amber-50 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300'
+                        }`}
+                      >
+                        Profile: {item.profileCompletion}%
+                      </span>
+                    )}
                     {item.emailVerified && (
                       <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-white px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:border-emerald-500/30 dark:bg-[#161b26] dark:text-emerald-300">
                         <MailCheck className="h-3 w-3" />

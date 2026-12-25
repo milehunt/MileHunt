@@ -1969,7 +1969,33 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
   closeStatsModal: () => set({ statsModalKey: null }),
   setCompareModalOpen: (compareModalOpen) => set({ compareModalOpen }),
   setCommandPaletteOpen: (commandPaletteOpen) => set({ commandPaletteOpen }),
-  setPostJobModalOpen: (postJobModalOpen) => set({ postJobModalOpen }),
+  setPostJobModalOpen: (postJobModalOpen) => {
+    if (postJobModalOpen && get().user?.role === 'recruiter') {
+      const { user, profile } = get();
+      const checks = [
+        Boolean(user?.name?.trim()),
+        Boolean(profile.currentRole || profile.headline),
+        Boolean(profile.summary || profile.bio),
+        Boolean(profile.location),
+        Boolean(profile.phone),
+        profile.skills.length >= 3,
+        profile.experience.length >= 1,
+        profile.education.length >= 1,
+        Boolean(profile.preferredRole || profile.preferredLocations.length),
+        Boolean(profile.hasResume || profile.resumes?.length || profile.resumeName),
+        Boolean(profile.links.linkedin || profile.links.github || profile.links.portfolio),
+      ];
+      const pct = Math.round((checks.filter(Boolean).length / checks.length) * 100);
+      if (pct < 80) {
+        get().showToast(
+          `Please complete at least 80% of your profile to post a job (currently ${pct}%).`,
+          'error'
+        );
+        return;
+      }
+    }
+    set({ postJobModalOpen });
+  },
   setMobileMenuOpen: (isMobileMenuOpen) =>
     set((s) => ({
       isMobileMenuOpen,

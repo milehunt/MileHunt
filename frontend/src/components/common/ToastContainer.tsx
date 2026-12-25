@@ -22,7 +22,7 @@ export function ToastContainer() {
     <div
       role="status"
       aria-live="polite"
-      className={`fixed right-4 bottom-20 left-4 z-[80] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm font-medium text-white shadow-2xl sm:right-6 sm:left-auto md:bottom-6 animate-fade-up ${
+      className={`fixed top-20 right-4 left-4 z-[80] mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-sm font-medium text-white shadow-2xl sm:right-6 sm:left-auto animate-fade-up ${
         isError
           ? 'border-rose-400 bg-rose-600'
           : 'border-[#0E2239]/20 bg-[#0E2239]'
