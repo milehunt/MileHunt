@@ -395,7 +395,7 @@ export function JobsPage() {
       {/* 3-Column Bento Layout: Sticky Profile Sidebar | Center Job Cards | Right Sticky Ad Sidebar */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[270px_1fr_270px]">
         {/* Left Sticky Profile Sidebar Card */}
-        <aside className="w-full shrink-0 lg:sticky lg:top-24">
+        <aside className="hidden w-full shrink-0 lg:sticky lg:top-24 lg:block">
           {!isAuthenticated || !user ? (
             <div className="mh-card rounded-3xl p-5 text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#DCE8F2]/60 font-display text-xl font-extrabold text-[#0E2239]">
