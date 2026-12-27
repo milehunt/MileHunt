@@ -94,11 +94,8 @@ export function MobileBottomNav() {
 
   const anySheetOpen = isMobileMenuOpen || isNotificationsOpen;
   const isHomeActive = location.pathname === '/' && !anySheetOpen;
-  const isApplyActive =
-    ((isRecruiter && location.pathname === '/recruiter') ||
-      (isAdmin && location.pathname.startsWith('/admin')) ||
-      location.pathname === '/applications' ||
-      location.pathname === '/jobs') &&
+  const isJobsActive =
+    (location.pathname === '/jobs' || location.pathname.startsWith('/jobs/')) &&
     !anySheetOpen;
   const isProfileActive = location.pathname === '/profile' && !anySheetOpen;
   const isChatActive = location.pathname === '/messages' && !anySheetOpen;
@@ -107,25 +104,6 @@ export function MobileBottomNav() {
     setMobileMenuOpen(false);
     setNotificationsOpen(false);
     navigate(path);
-  };
-
-  const handleApply = () => {
-    setMobileMenuOpen(false);
-    setNotificationsOpen(false);
-    if (!isAuthenticated || !user) {
-      showToast('Please log in to view your applications', 'error');
-      navigate('/login');
-      return;
-    }
-    if (user.role === 'recruiter') {
-      navigate('/recruiter');
-      return;
-    }
-    if (user.role === 'admin' || user.role === 'employee') {
-      navigate('/admin');
-      return;
-    }
-    navigate('/applications');
   };
 
   const handleProfile = () => {
@@ -441,18 +419,18 @@ export function MobileBottomNav() {
             <span className={labelClass(isHomeActive)}>Home</span>
           </button>
 
-          {/* 2. Apply */}
+          {/* 2. Jobs */}
           <button
             type="button"
-            onClick={handleApply}
-            aria-current={isApplyActive ? 'page' : undefined}
+            onClick={() => closeSheetsAndNavigate('/jobs')}
+            aria-current={isJobsActive ? 'page' : undefined}
             className={baseTabClass}
           >
-            <Send
-              className={iconClass(isApplyActive)}
-              strokeWidth={isApplyActive ? 2.4 : 1.9}
+            <Briefcase
+              className={iconClass(isJobsActive)}
+              strokeWidth={isJobsActive ? 2.4 : 1.9}
             />
-            <span className={labelClass(isApplyActive)}>Apply</span>
+            <span className={labelClass(isJobsActive)}>Jobs</span>
           </button>
 
           {/* 3. Profile (middle tab) */}

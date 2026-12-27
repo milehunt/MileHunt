@@ -1547,17 +1547,6 @@ export function ProfilePage() {
               type="button"
               onClick={() => {
                 setActiveModal(null);
-                navigate('/messages');
-              }}
-              className="btn-orange font-nav inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
-            >
-              <MessageCircle className="h-3.5 w-3.5" />
-              <span>Open Chat</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveModal(null);
                 navigate(
                   user?.role === 'recruiter'
                     ? '/recruiter'
@@ -1578,6 +1567,17 @@ export function ProfilePage() {
                       ? 'Employee'
                     : 'Applications'}
               </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveModal(null);
+                navigate('/messages');
+              }}
+              className="btn-orange font-nav inline-flex min-h-[40px] cursor-pointer items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              <span>Open Chat</span>
             </button>
           </div>
         </div>
