@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowUpDown,
   Bookmark,
+  ChevronLeft,
+  ChevronRight,
   Loader2,
   MapPin,
   Search,
@@ -14,7 +16,9 @@ import { AdSidebar } from '../components/jobs/AdSidebar';
 import { JobCard } from '../components/jobs/JobCard';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { useMileHuntStore } from '../store/useMileHuntStore';
-import type { SortOption } from '../types';
+import type { Job, SortOption } from '../types';
+
+const JOBS_PER_SLIDE = 3;
 
 export function JobsPage() {
   const navigate = useNavigate();
@@ -62,6 +66,16 @@ export function JobsPage() {
     });
   };
   const isSeeker = isAuthenticated && user?.role === 'seeker';
+  const slideKey = `${filterKey}|${savedOnly ? 'saved' : 'all'}|${page}`;
+  const [slideState, setSlideState] = useState<{ key: string; index: number }>({
+    key: slideKey,
+    index: 0,
+  });
+  const activeSlide = slideState.key === slideKey ? slideState.index : 0;
+  const setActiveSlide = (next: number) => {
+    setSlideState({ key: slideKey, index: next });
+  };
+  const carouselRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -146,6 +160,50 @@ export function JobsPage() {
     savedOnly,
     isSeeker,
   ]);
+
+  const jobSlides = useMemo(() => {
+    const slides: Job[][] = [];
+    for (let i = 0; i < filteredJobs.length; i += JOBS_PER_SLIDE) {
+      slides.push(filteredJobs.slice(i, i + JOBS_PER_SLIDE));
+    }
+    return slides;
+  }, [filteredJobs]);
+
+  const safeSlide = Math.min(activeSlide, Math.max(0, jobSlides.length - 1));
+  const slideStart = filteredJobs.length ? safeSlide * JOBS_PER_SLIDE + 1 : 0;
+  const slideEnd = Math.min(
+    (safeSlide + 1) * JOBS_PER_SLIDE,
+    filteredJobs.length
+  );
+
+  useEffect(() => {
+    if (carouselRef.current) {
+      carouselRef.current.scrollLeft = 0;
+    }
+  }, [slideKey]);
+
+  const goToSlide = (targetIndex: number) => {
+    const clamped = Math.max(0, Math.min(jobSlides.length - 1, targetIndex));
+    setActiveSlide(clamped);
+    const el = carouselRef.current;
+    if (el && typeof el.scrollTo === 'function') {
+      el.scrollTo({
+        left: clamped * el.clientWidth,
+        behavior: 'smooth',
+      });
+    } else if (el) {
+      el.scrollLeft = clamped * el.clientWidth;
+    }
+  };
+
+  const handleCarouselScroll = () => {
+    const el = carouselRef.current;
+    if (!el || el.clientWidth <= 0) return;
+    const next = Math.round(el.scrollLeft / el.clientWidth);
+    if (next !== safeSlide && next >= 0 && next < jobSlides.length) {
+      setActiveSlide(next);
+    }
+  };
 
   const profileCompletion = useMemo(() => {
     const checks = [
@@ -472,22 +530,93 @@ export function JobsPage() {
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {filteredJobs.map((job, idx) => (
-                  <JobCard key={job.id} job={job} index={idx} />
+              {jobSlides.length > 1 && (
+                <div className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-[#E2E8F0] bg-white px-3.5 py-2 shadow-2xs dark:border-[#262e3d] dark:bg-[#161b26]">
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    Jobs {slideStart}–{slideEnd} of {filteredJobs.length}
+                    <span className="ml-1.5 text-[11px] font-medium text-slate-400">
+                      · Swipe left / right
+                    </span>
+                  </p>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label="Previous jobs slide"
+                      disabled={safeSlide <= 0}
+                      onClick={() => goToSlide(safeSlide - 1)}
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#0E2239] transition hover:border-[#F25C19] hover:text-[#F25C19] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <span className="min-w-[40px] text-center text-xs font-bold tabular-nums text-[#0E2239] dark:text-white">
+                      {safeSlide + 1} / {jobSlides.length}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label="Next jobs slide"
+                      disabled={safeSlide >= jobSlides.length - 1}
+                      onClick={() => goToSlide(safeSlide + 1)}
+                      className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#0E2239] transition hover:border-[#F25C19] hover:text-[#F25C19] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div
+                ref={carouselRef}
+                onScroll={handleCarouselScroll}
+                aria-label="Jobs carousel"
+                className="no-scrollbar flex snap-x snap-mandatory items-start overflow-x-auto scroll-smooth"
+              >
+                {jobSlides.map((slide, slideIdx) => (
+                  <div
+                    key={slideIdx}
+                    data-testid={`job-slide-${slideIdx}`}
+                    className="grid w-full shrink-0 snap-start grid-cols-1 content-start gap-4 px-0.5 py-0.5"
+                  >
+                    {slide.map((job, idx) => (
+                      <JobCard
+                        key={job.id}
+                        job={job}
+                        index={slideIdx * JOBS_PER_SLIDE + idx}
+                      />
+                    ))}
+                  </div>
                 ))}
               </div>
+
+              {jobSlides.length > 1 && (
+                <div className="mt-4 flex items-center justify-center gap-1.5">
+                  {jobSlides.map((_, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      aria-label={`Go to jobs slide ${idx + 1}`}
+                      aria-current={idx === safeSlide ? 'true' : undefined}
+                      onClick={() => goToSlide(idx)}
+                      className={`h-2 cursor-pointer rounded-full transition-all ${
+                        idx === safeSlide
+                          ? 'w-6 bg-[#F25C19]'
+                          : 'w-2 bg-slate-300 hover:bg-slate-400 dark:bg-slate-600'
+                      }`}
+                    />
+                  ))}
+                </div>
+              )}
+
               {!(isSeeker && savedOnly) &&
                 jobsPagination &&
                 jobsPagination.totalPages > 1 && (
-                  <div className="mt-6 flex items-center justify-center gap-3">
+                  <div className="mt-5 flex items-center justify-center gap-3">
                     <button
                       type="button"
                       disabled={page <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
                       className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0E2239] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Previous
+                      Previous page
                     </button>
                     <span className="text-xs font-semibold text-slate-500">
                       Page {jobsPagination.page} of {jobsPagination.totalPages}
@@ -502,7 +631,7 @@ export function JobsPage() {
                       }
                       className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0E2239] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Next
+                      Next page
                     </button>
                   </div>
                 )}
