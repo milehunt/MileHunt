@@ -19,6 +19,15 @@ const PROFILE: AdminUserProfile = {
   ...USER,
   emailVerified: true,
   avatarUrl: null,
+  resumes: [
+    {
+      id: 'res-1',
+      displayName: 'Asha_Patel_CV.pdf',
+      fileSize: '120 KB',
+      createdAt: '2026-12-27T10:00:00.000Z',
+      downloadUrl: '/api/profile/resumes/user-1/res-1',
+    },
+  ],
   profile: {
     headline: 'Product Designer',
     bio: '',
@@ -66,6 +75,8 @@ describe('AdminUserProfileModal', () => {
 
     expect(await screen.findByText('Product Designer')).toBeInTheDocument();
     expect(fetchProfile).toHaveBeenCalledWith(USER.id);
+    const cvLink = screen.getByRole('link', { name: 'Download CV' });
+    expect(cvLink).toHaveAttribute('href', expect.stringContaining('/api/profile/resumes/user-1/res-1'));
 
     fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
     fireEvent.change(screen.getByLabelText('Name'), {

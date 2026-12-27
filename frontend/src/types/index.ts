@@ -279,6 +279,7 @@ export interface AdminUserRecord {
 
 export interface AdminUserProfile extends AdminUserRecord {
   avatarUrl: string | null;
+  resumes?: ResumeItem[];
   profile: Pick<
     UserProfile,
     | 'headline'

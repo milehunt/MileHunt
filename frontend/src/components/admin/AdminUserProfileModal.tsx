@@ -1,6 +1,14 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { AlertCircle, Loader2, Pencil, UserRound } from 'lucide-react';
+import {
+  AlertCircle,
+  Download,
+  FileText,
+  Loader2,
+  Pencil,
+  UserRound,
+} from 'lucide-react';
 import { ProfileEditModal } from '../profile/ProfileEditModal';
+import { resolveApiUrl } from '../../lib/api';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type {
   AdminUserProfile,
@@ -269,6 +277,54 @@ export function AdminUserProfileModal({
                   </button>
                 )}
               </div>
+
+              <section>
+                <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Resume / CV
+                </h3>
+                {profile.resumes && profile.resumes.length > 0 ? (
+                  <ul className="space-y-2">
+                    {profile.resumes.map((resume) => (
+                      <li
+                        key={resume.id}
+                        className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl bg-slate-50 p-3 dark:bg-[#111620]"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <FileText className="h-4 w-4 shrink-0 text-[#F25C19]" />
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-[#0E2239] dark:text-slate-100">
+                              {resume.displayName}
+                            </p>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                              {resume.createdAt
+                                ? new Date(resume.createdAt).toLocaleDateString('en-IN', {
+                                    day: 'numeric',
+                                    month: 'short',
+                                    year: 'numeric',
+                                  })
+                                : 'Primary CV'}
+                              {resume.fileSize ? ` · ${resume.fileSize}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <a
+                          href={resolveApiUrl(resume.downloadUrl)}
+                          download={resume.displayName}
+                          rel="noopener noreferrer"
+                          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-xl bg-[#F25C19] px-3 text-xs font-semibold text-white transition hover:bg-[#d94d0e]"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                          <span>Download CV</span>
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="rounded-xl bg-slate-50 p-3 text-sm text-slate-500 dark:bg-[#111620] dark:text-slate-400">
+                    No CV uploaded yet.
+                  </p>
+                )}
+              </section>
 
               <section>
                 <h3 className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500">

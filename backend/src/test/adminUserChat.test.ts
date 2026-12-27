@@ -80,6 +80,57 @@ vi.mock('../lib/prisma.js', () => ({
         return null;
       }),
     },
+    userProfile: {
+      findUnique: vi.fn(async ({ where }: { where: { userId: string } }) =>
+        where.userId === 'seeker-1'
+          ? {
+              headline: 'Backend Developer',
+              bio: '',
+              location: 'Nagpur',
+              phone: '9876543210',
+              currentRole: 'Developer',
+              currentCompany: 'Acme',
+              summary: 'Node.js engineer',
+              preferredLocations: ['Pune'],
+              preferredRole: 'SDE',
+              preferredSalary: '',
+              preferredShift: '',
+              jobType: '',
+              employmentType: '',
+              totalExperience: '',
+              currentSalary: '',
+              noticePeriod: '',
+              skills: ['TypeScript', 'Node.js', 'PostgreSQL'],
+              openToWork: true,
+              experience: [{ company: 'Acme' }],
+              education: [{ school: 'VNIT' }],
+              resumeName: 'riya.pdf',
+              resumeSize: '140 KB',
+              resumeUrl: 'stored-riya.pdf',
+              githubUrl: 'https://github.com/riya',
+              linkedinUrl: '',
+              portfolioUrl: '',
+            }
+          : null
+      ),
+    },
+    userResume: {
+      count: vi.fn(async ({ where }: { where: { userId: string } }) =>
+        where.userId === 'seeker-1' ? 1 : 0
+      ),
+      findMany: vi.fn(async ({ where }: { where: { userId: string } }) =>
+        where.userId === 'seeker-1'
+          ? [
+              {
+                id: 'resume-1',
+                displayName: 'Riya_CV.pdf',
+                fileSize: '140 KB',
+                createdAt: new Date('2026-12-27T10:00:00.000Z'),
+              },
+            ]
+          : []
+      ),
+    },
     message: {
       findMany: vi.fn(async () =>
         mockMessages.map((m) => {
@@ -239,6 +290,23 @@ describe('admin users profileCompletion and direct chat email', () => {
       .set('Cookie', `milehunt_token=${token}`);
     expect(list.status).toBe(200);
     expect(list.body.messages).toHaveLength(1);
+  });
+
+  it('returns user resumes with downloadUrl in GET /api/admin/users/:id/profile', async () => {
+    const token = makeToken(mockUsers.get('admin-1')!);
+    const res = await request(app)
+      .get('/api/admin/users/seeker-1/profile')
+      .set('Cookie', `milehunt_token=${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.body.user.resumes).toEqual([
+      expect.objectContaining({
+        id: 'resume-1',
+        displayName: 'Riya_CV.pdf',
+        fileSize: '140 KB',
+        downloadUrl: '/api/profile/resumes/seeker-1/resume-1',
+      }),
+    ]);
   });
 
   it('prevents an admin from messaging themselves', async () => {

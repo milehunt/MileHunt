@@ -742,7 +742,7 @@ export function createAdminRouter() {
     });
     if (!user) return null;
 
-    const [profile, profileCompletion] = await Promise.all([
+    const [profile, resumeRows, profileCompletion] = await Promise.all([
       prisma.userProfile.findUnique({
         where: { userId: id },
         select: {
@@ -764,14 +764,50 @@ export function createAdminRouter() {
           noticePeriod: true,
           skills: true,
           openToWork: true,
+          resumeName: true,
+          resumeSize: true,
+          resumeUrl: true,
+        },
+      }),
+      prisma.userResume.findMany({
+        where: { userId: id },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          displayName: true,
+          fileSize: true,
+          createdAt: true,
         },
       }),
       loadUserProfileCompletion(id),
     ]);
 
+    const encodedUserId = encodeURIComponent(id);
+    const resumes =
+      resumeRows.length > 0
+        ? resumeRows.map((r) => ({
+            id: r.id,
+            displayName: r.displayName,
+            fileSize: r.fileSize,
+            createdAt: r.createdAt.toISOString(),
+            downloadUrl: `/api/profile/resumes/${encodedUserId}/${encodeURIComponent(r.id)}`,
+          }))
+        : profile?.resumeUrl
+          ? [
+              {
+                id: 'primary',
+                displayName: profile.resumeName || 'Resume',
+                fileSize: profile.resumeSize || '',
+                createdAt: '',
+                downloadUrl: `/api/profile/resumes/${encodedUserId}`,
+              },
+            ]
+          : [];
+
     return {
       ...user,
       profileCompletion,
+      resumes,
       profile: {
         headline: profile?.headline ?? '',
         bio: profile?.bio ?? '',
