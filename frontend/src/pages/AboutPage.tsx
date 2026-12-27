@@ -1,16 +1,12 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, ShieldCheck, Users, Zap } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Users, Zap } from 'lucide-react';
 
 export function AboutPage() {
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 pb-16 sm:px-8 animate-fade-up">
       {/* Hero Banner */}
       <section className="mh-card rounded-3xl p-6 sm:p-10">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DCE8F2] px-3 py-1 text-xs font-semibold text-[#0E2239]">
-          <ShieldCheck className="h-3.5 w-3.5 text-[#F25C19]" />
-          <span>Formerly JobDekho → MileHunt</span>
-        </span>
-        <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-[#0E2239] sm:text-4xl">
+        <h1 className="font-display text-3xl font-extrabold tracking-tight text-[#0E2239] sm:text-4xl">
           Built to make career hunting transparent across India.
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
