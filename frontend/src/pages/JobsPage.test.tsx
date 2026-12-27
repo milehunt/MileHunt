@@ -29,15 +29,15 @@ function makeJob(id: number): Job {
   };
 }
 
-describe('JobsPage swipeable 3-job slides', () => {
+describe('JobsPage individual swipeable rows', () => {
   beforeEach(() => {
     useMileHuntStore.setState({
       isAuthenticated: false,
       user: null,
-      jobs: [1, 2, 3, 4, 5].map(makeJob),
+      jobs: [1, 2, 3, 4, 5, 6, 7].map(makeJob),
       jobsLoading: false,
       jobsError: null,
-      jobsPagination: { page: 1, limit: 24, total: 5, totalPages: 1 },
+      jobsPagination: { page: 1, limit: 24, total: 7, totalPages: 1 },
       fetchJobs: vi.fn().mockResolvedValue(undefined),
       keyword: '',
       location: '',
@@ -51,26 +51,29 @@ describe('JobsPage swipeable 3-job slides', () => {
     cleanup();
   });
 
-  it('groups jobs into slides of 3 and navigates left/right', () => {
+  it('keeps at most 3 rows and lets each row navigate independently', () => {
     render(
       <MemoryRouter initialEntries={['/jobs']}>
         <JobsPage />
       </MemoryRouter>
     );
 
-    const slide0 = screen.getByTestId('job-slide-0');
-    const slide1 = screen.getByTestId('job-slide-1');
-    expect(within(slide0).getAllByRole('article')).toHaveLength(3);
-    expect(within(slide1).getAllByRole('article')).toHaveLength(2);
-    expect(screen.getByText('1 / 2')).toBeInTheDocument();
-    expect(screen.getByText(/Jobs 1–3 of 5/)).toBeInTheDocument();
+    const row0 = screen.getByTestId('job-row-0');
+    const row1 = screen.getByTestId('job-row-1');
+    const row2 = screen.getByTestId('job-row-2');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Next jobs slide' }));
-    expect(screen.getByText('2 / 2')).toBeInTheDocument();
-    expect(screen.getByText(/Jobs 4–5 of 5/)).toBeInTheDocument();
+    expect(within(row0).getAllByRole('article')).toHaveLength(3);
+    expect(within(row1).getAllByRole('article')).toHaveLength(2);
+    expect(within(row2).getAllByRole('article')).toHaveLength(2);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Previous jobs slide' }));
-    expect(screen.getByText('1 / 2')).toBeInTheDocument();
-    expect(screen.getByText(/Jobs 1–3 of 5/)).toBeInTheDocument();
+    expect(within(row0).getByText('1 / 3')).toBeInTheDocument();
+    expect(within(row1).getByText('1 / 2')).toBeInTheDocument();
+    expect(within(row2).getByText('1 / 2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next job in row 1' }));
+
+    expect(within(row0).getByText('2 / 3')).toBeInTheDocument();
+    expect(within(row1).getByText('1 / 2')).toBeInTheDocument();
+    expect(within(row2).getByText('1 / 2')).toBeInTheDocument();
   });
 });
