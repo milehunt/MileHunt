@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import type { Prisma, UserRole } from '@prisma/client';
 import { Router } from 'express';
+import multer from 'multer';
 import { z } from 'zod';
 import { sendEmail } from '../lib/email.js';
 import {
@@ -11,6 +12,7 @@ import { getEnv } from '../lib/env.js';
 import { hashPassword } from '../lib/auth.js';
 import {
   deleteUploadedFile,
+  detectImageType,
   PHOTOS_DIR,
   RESUMES_DIR,
 } from '../lib/fileValidation.js';
@@ -18,6 +20,8 @@ import {
   deleteAvatarFromR2ByUrl,
   deleteObjectsFromR2,
   getPrivateBucket,
+  isR2Configured,
+  uploadCompanyLogoToR2,
 } from '../lib/r2Storage.js';
 import { parseIndiaLocation } from '../lib/indiaLocation.js';
 import { prisma } from '../lib/prisma.js';
@@ -222,6 +226,11 @@ const safeLinkUrlSchema = z
     },
     { message: 'URL must be a relative path or http(s) URL' }
   );
+
+const adImageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+});
 
 const createAdSchema = z.object({
   title: z.string().trim().min(2, 'Title is required').max(120),
@@ -1798,6 +1807,44 @@ export function createAdminRouter() {
   });
 
   // ---- AD BANNERS ----
+  router.post(
+    '/ads/upload-image',
+    adImageUpload.single('image'),
+    async (req, res, next) => {
+      try {
+        if (!req.file) {
+          throw new AppError(400, 'FILE_REQUIRED', 'Choose an image file to upload');
+        }
+        const detected = detectImageType(req.file.buffer);
+        if (!detected) {
+          throw new AppError(
+            400,
+            'INVALID_FILE_TYPE',
+            'Only valid JPEG, PNG, or WebP images are allowed'
+          );
+        }
+        if (isR2Configured()) {
+          const uploaded = await uploadCompanyLogoToR2({
+            buffer: req.file.buffer,
+            ext: detected.ext,
+            contentType: detected.mime,
+          });
+          res.status(201).json({ url: uploaded.url });
+          return;
+        }
+        const stored = await prisma.companyLogo.create({
+          data: {
+            mimeType: detected.mime,
+            data: new Uint8Array(req.file.buffer),
+          },
+        });
+        res.status(201).json({ url: `/api/jobs/company-logo/${stored.id}` });
+      } catch (err) {
+        next(err);
+      }
+    }
+  );
+
   router.get('/ads', async (_req, res, next) => {
     try {
       const items = await prisma.adBanner.findMany({

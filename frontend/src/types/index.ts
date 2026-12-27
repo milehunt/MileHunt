@@ -151,6 +151,7 @@ export interface Job {
   category?: string;
   skills: string[];
   postedAgo: string;
+  createdAt?: string;
   hiringGroup: string;
   description: string;
   moderationStatus?: JobModerationStatus;

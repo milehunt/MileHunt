@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import { resolveApiUrl } from '../../lib/api';
+import { formatPostedAgo } from '../../utils/time';
 import type { Job } from '../../types';
 import { computeMonthlyInHand } from '../../utils/salary';
 import { ApplyCvModal } from './ApplyCvModal';
@@ -169,7 +170,7 @@ function JobDrawerContent({ job }: { job: Job }) {
             <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
               <p className="text-xs font-semibold text-slate-500">Posted</p>
               <p className="mt-1 text-sm font-bold text-[#0E2239]">
-                {job.postedAgo}
+                {formatPostedAgo(job.createdAt, job.postedAgo)}
               </p>
             </div>
           </div>

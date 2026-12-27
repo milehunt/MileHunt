@@ -1,5 +1,6 @@
 import { ExternalLink, Megaphone } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { resolveApiUrl } from '../../lib/api';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 
 export function AdSidebar() {
@@ -51,12 +52,12 @@ export function AdSidebar() {
                 <div className="my-3 flex flex-1 flex-col justify-center rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
                   {ad.imageUrl && (
                     <img
-                      src={ad.imageUrl}
+                      src={resolveApiUrl(ad.imageUrl)}
                       alt={ad.title}
                       onError={(e) => {
                         e.currentTarget.style.display = 'none';
                       }}
-                      className="mb-3 h-24 w-full rounded-xl object-cover"
+                      className="mb-3 h-28 w-full rounded-xl object-cover"
                     />
                   )}
                   <p className="font-display text-sm font-extrabold text-[#0E2239]">

@@ -11,6 +11,7 @@ import {
 import type { Job } from '../../types';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import { resolveApiUrl } from '../../lib/api';
+import { formatPostedAgo } from '../../utils/time';
 
 interface JobCardProps {
   job: Job;
@@ -146,7 +147,7 @@ export function JobCard({ job, index }: JobCardProps) {
           <span className="text-slate-300">•</span>
           <span className="inline-flex items-center gap-1 text-slate-400">
             <Clock className="h-3 w-3" />
-            {job.postedAgo}
+            {formatPostedAgo(job.createdAt, job.postedAgo)}
           </span>
         </div>
 

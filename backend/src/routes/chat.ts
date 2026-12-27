@@ -7,6 +7,7 @@ import {
   stripContactInfo,
 } from '../lib/contactFilter.js';
 import { prisma } from '../lib/prisma.js';
+import { formatRelativeTime } from '../lib/serializers.js';
 import { requireAuth } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 
@@ -402,7 +403,7 @@ export function createChatRouter() {
             location: j.location,
             workMode: j.workMode === 'OnSite' ? 'On-site' : j.workMode,
             salary: j.salary,
-            postedAgo: j.postedAgo,
+            postedAgo: formatRelativeTime(j.createdAt),
             createdAt: j.createdAt.toISOString(),
           };
         });

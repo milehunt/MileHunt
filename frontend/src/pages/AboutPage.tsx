@@ -1,18 +1,7 @@
-import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, CheckCircle2, ShieldCheck, Users, Zap } from 'lucide-react';
-import { useMileHuntStore } from '../store/useMileHuntStore';
 
 export function AboutPage() {
-  const liveStats = useMileHuntStore((s) => s.liveStats);
-  const fetchLiveStats = useMileHuntStore((s) => s.fetchLiveStats);
-
-  useEffect(() => {
-    void fetchLiveStats();
-  }, [fetchLiveStats]);
-
-  const counts = liveStats?.counts;
-
   return (
     <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-10 pb-16 sm:px-8 animate-fade-up">
       {/* Hero Banner */}
@@ -30,42 +19,6 @@ export function AboutPage() {
           Hyderabad, and Remote India — without spam, ghost listings, or opaque
           application black holes.
         </p>
-
-        {/* Live Database Stats */}
-        <div className="mt-8 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-            <p className="font-display text-2xl font-extrabold text-[#0E2239]">
-              {counts ? counts.profilesRegistered.toLocaleString('en-IN') : '—'}
-            </p>
-            <p className="mt-0.5 text-xs font-medium text-slate-500">
-              Profiles Registered
-            </p>
-          </div>
-          <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-            <p className="font-display text-2xl font-extrabold text-[#F25C19]">
-              {counts ? counts.livePosts.toLocaleString('en-IN') : '—'}
-            </p>
-            <p className="mt-0.5 text-xs font-medium text-slate-500">
-              Live Posts
-            </p>
-          </div>
-          <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-            <p className="font-display text-2xl font-extrabold text-emerald-600">
-              {counts ? counts.candidatesHired.toLocaleString('en-IN') : '—'}
-            </p>
-            <p className="mt-0.5 text-xs font-medium text-slate-500">
-              Candidates Hired
-            </p>
-          </div>
-          <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-            <p className="font-display text-2xl font-extrabold text-[#0E2239]">
-              {counts ? counts.liveProfiles.toLocaleString('en-IN') : '—'}
-            </p>
-            <p className="mt-0.5 text-xs font-medium text-slate-500">
-              Active Profiles
-            </p>
-          </div>
-        </div>
       </section>
 
       {/* What Makes MileHunt Different */}

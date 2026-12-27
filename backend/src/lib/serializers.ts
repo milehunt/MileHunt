@@ -58,6 +58,7 @@ export interface SerializedJob {
   category?: string;
   skills: string[];
   postedAgo: string;
+  createdAt?: string;
   hiringGroup: string;
   description: string;
   moderationStatus: Job['moderationStatus'];
@@ -95,10 +96,46 @@ export function slugifyJobTitle(title: string, company?: string): string {
     .slice(0, 90);
 }
 
+export function formatRelativeTime(
+  date: Date | string | null | undefined,
+  now = new Date()
+): string {
+  if (!date) return 'Just now';
+  const parsed = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(parsed.getTime())) return 'Just now';
+
+  const diffSeconds = Math.floor((now.getTime() - parsed.getTime()) / 1000);
+  if (diffSeconds < 60) return 'Just now';
+
+  const diffMinutes = Math.floor(diffSeconds / 60);
+  if (diffMinutes < 60) return `${diffMinutes}m ago`;
+
+  const diffHours = Math.floor(diffMinutes / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 7) return `${diffDays}d ago`;
+
+  const diffWeeks = Math.floor(diffDays / 7);
+  if (diffDays < 30) return `${diffWeeks}w ago`;
+
+  const diffMonths = Math.floor(diffDays / 30);
+  if (diffDays < 365) return `${diffMonths}mo ago`;
+
+  const diffYears = Math.floor(diffDays / 365);
+  return `${diffYears}y ago`;
+}
+
 export function serializeJob(
   job: Job,
   options?: { includeHrEmail?: boolean }
 ): SerializedJob {
+  const createdAtDate =
+    job.createdAt instanceof Date ? job.createdAt : new Date(job.createdAt);
+  const createdAtIso = Number.isNaN(createdAtDate.getTime())
+    ? undefined
+    : createdAtDate.toISOString();
+
   return {
     id: job.id,
     title: job.title,
@@ -117,7 +154,8 @@ export function serializeJob(
     match: job.match,
     ...(job.category ? { category: job.category } : {}),
     skills: job.skills,
-    postedAgo: job.postedAgo,
+    postedAgo: formatRelativeTime(createdAtDate),
+    ...(createdAtIso ? { createdAt: createdAtIso } : {}),
     hiringGroup: job.hiringGroup,
     description: job.description,
     moderationStatus: job.moderationStatus,

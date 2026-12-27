@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
+import { formatRelativeTime } from '../lib/serializers.js';
 import { prisma } from '../lib/prisma.js';
 
 export function createStatsRouter() {
@@ -118,6 +119,7 @@ export function createStatsRouter() {
             company: true,
             location: true,
             postedAgo: true,
+            createdAt: true,
           },
         }),
       ]);
@@ -127,7 +129,7 @@ export function createStatsRouter() {
           .slice(0, 4)
           .map(
             (j) =>
-              `${j.title} at ${j.company} (${j.location}) · ${j.postedAgo}`
+              `${j.title} at ${j.company} (${j.location}) · ${formatRelativeTime(j.createdAt)}`
           ),
         ...recentHires
           .slice(0, 2)
