@@ -25,7 +25,10 @@ import {
 } from '../lib/r2Storage.js';
 import { parseIndiaLocation } from '../lib/indiaLocation.js';
 import { prisma } from '../lib/prisma.js';
-import { getProfileCompletionPercent } from '../lib/profileCompletion.js';
+import {
+  getProfileCompletionPercent,
+  loadUserProfileCompletion,
+} from '../lib/profileCompletion.js';
 import {
   formatSalaryRange,
   makeMonogram,
@@ -203,6 +206,23 @@ const socialUserUpdateSchema = z
   .refine((data) => Object.values(data).some((value) => value !== undefined), {
     message: 'At least one field must be provided',
   });
+
+const adminChatMessageSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, 'Message cannot be empty')
+    .max(2000, 'Message must be 2000 characters or less'),
+});
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 const reportStatusSchema = z.object({
   status: z.enum(['Open', 'Reviewing', 'Resolved', 'Dismissed']),
@@ -722,32 +742,36 @@ export function createAdminRouter() {
     });
     if (!user) return null;
 
-    const profile = await prisma.userProfile.findUnique({
-      where: { userId: id },
-      select: {
-        headline: true,
-        bio: true,
-        location: true,
-        phone: true,
-        currentRole: true,
-        currentCompany: true,
-        summary: true,
-        preferredLocations: true,
-        preferredRole: true,
-        preferredSalary: true,
-        preferredShift: true,
-        jobType: true,
-        employmentType: true,
-        totalExperience: true,
-        currentSalary: true,
-        noticePeriod: true,
-        skills: true,
-        openToWork: true,
-      },
-    });
+    const [profile, profileCompletion] = await Promise.all([
+      prisma.userProfile.findUnique({
+        where: { userId: id },
+        select: {
+          headline: true,
+          bio: true,
+          location: true,
+          phone: true,
+          currentRole: true,
+          currentCompany: true,
+          summary: true,
+          preferredLocations: true,
+          preferredRole: true,
+          preferredSalary: true,
+          preferredShift: true,
+          jobType: true,
+          employmentType: true,
+          totalExperience: true,
+          currentSalary: true,
+          noticePeriod: true,
+          skills: true,
+          openToWork: true,
+        },
+      }),
+      loadUserProfileCompletion(id),
+    ]);
 
     return {
       ...user,
+      profileCompletion,
       profile: {
         headline: profile?.headline ?? '',
         bio: profile?.bio ?? '',
@@ -968,10 +992,40 @@ export function createAdminRouter() {
           approvedAt: true,
           city: true,
           joinedAt: true,
+          profile: {
+            select: {
+              headline: true,
+              bio: true,
+              location: true,
+              phone: true,
+              currentRole: true,
+              summary: true,
+              preferredLocations: true,
+              preferredRole: true,
+              skills: true,
+              experience: true,
+              education: true,
+              resumeName: true,
+              resumeUrl: true,
+              githubUrl: true,
+              linkedinUrl: true,
+              portfolioUrl: true,
+            },
+          },
+          _count: { select: { resumes: true } },
         },
       });
 
-      res.json({ items: users });
+      const items = users.map(({ profile, _count, ...u }) => ({
+        ...u,
+        profileCompletion: getProfileCompletionPercent(
+          u.name,
+          profile,
+          _count.resumes > 0 || Boolean(profile?.resumeUrl)
+        ),
+      }));
+
+      res.json({ items });
     } catch (err) {
       next(err);
     }
@@ -1453,6 +1507,159 @@ export function createAdminRouter() {
         `Deleted social user ${existing.email}${deletedJobsCount > 0 ? ` and ${deletedJobsCount} posted job(s)` : ''}`
       );
       res.json({ deleted: true, id, deletedJobsCount });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  // Admin <-> User direct chat (shared across admins/employees, mirrored to email)
+  router.get('/users/:id/messages', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      const user = await prisma.user.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          city: true,
+          status: true,
+        },
+      });
+      if (!user || (req.user!.role === 'employee' && user.role === 'employee')) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+      }
+
+      const [messages] = await Promise.all([
+        prisma.message.findMany({
+          where: {
+            OR: [
+              {
+                recipientId: user.id,
+                sender: { role: { in: ['admin', 'employee'] } },
+              },
+              {
+                senderId: user.id,
+                recipient: { role: { in: ['admin', 'employee'] } },
+              },
+            ],
+          },
+          orderBy: { createdAt: 'asc' },
+          take: 200,
+          select: {
+            id: true,
+            senderId: true,
+            recipientId: true,
+            body: true,
+            readAt: true,
+            createdAt: true,
+            sender: {
+              select: { id: true, name: true, role: true, avatarUrl: true },
+            },
+          },
+        }),
+        prisma.message.updateMany({
+          where: {
+            senderId: user.id,
+            recipient: { role: { in: ['admin', 'employee'] } },
+            readAt: null,
+          },
+          data: { readAt: new Date() },
+        }),
+      ]);
+
+      res.json({
+        user,
+        messages: messages.map((m) => ({
+          id: m.id,
+          senderId: m.senderId,
+          recipientId: m.recipientId,
+          body: m.body,
+          readAt: m.readAt ? m.readAt.toISOString() : null,
+          createdAt: m.createdAt.toISOString(),
+          sender: m.sender,
+        })),
+      });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/users/:id/messages', async (req, res, next) => {
+    try {
+      const { id } = stringIdParamSchema.parse(req.params);
+      if (id === req.user!.id) {
+        throw new AppError(
+          400,
+          'CANNOT_MESSAGE_SELF',
+          'You cannot send a message to yourself'
+        );
+      }
+      const parsed = adminChatMessageSchema.parse(req.body);
+
+      const user = await prisma.user.findUnique({
+        where: { id },
+        select: { id: true, name: true, email: true, role: true },
+      });
+      if (!user || (req.user!.role === 'employee' && user.role === 'employee')) {
+        throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
+      }
+
+      const created = await prisma.message.create({
+        data: {
+          senderId: req.user!.id,
+          recipientId: user.id,
+          body: parsed.body,
+        },
+        select: {
+          id: true,
+          senderId: true,
+          recipientId: true,
+          body: true,
+          readAt: true,
+          createdAt: true,
+          sender: {
+            select: { id: true, name: true, role: true, avatarUrl: true },
+          },
+        },
+      });
+
+      const safeName = escapeHtml(user.name || 'there');
+      const safeBodyHtml = escapeHtml(parsed.body).replace(/\n/g, '<br/>');
+      const subject = 'Message from MileHunt Admin Team';
+      let emailSent = false;
+      try {
+        await sendEmail({
+          to: user.email,
+          subject,
+          template: 'admin_user_message',
+          text: `Hi ${user.name || 'there'},\n\nYou have a new message from the MileHunt Admin team:\n\n${parsed.body}\n\nPlease reply directly to this email if needed.\n\n— MileHunt Team`,
+          html: `<div style="font-family:Segoe UI,Arial,sans-serif;max-width:600px;margin:0 auto;padding:24px;border:1px solid #E2E8F0;border-radius:12px;">
+            <h2 style="margin:0 0 12px;color:#0E2239;">Mile<span style="color:#F25C19;">Hunt</span> Admin Team</h2>
+            <p style="margin:0 0 12px;color:#334155;">Hi ${safeName},</p>
+            <p style="margin:0 0 12px;color:#334155;">The MileHunt Admin team sent you a message:</p>
+            <div style="background:#F8FAFC;border-left:4px solid #F25C19;padding:14px 16px;border-radius:8px;color:#0E2239;font-size:14px;line-height:1.6;">${safeBodyHtml}</div>
+            <p style="margin:16px 0 0;font-size:12px;color:#64748B;">Please reply directly to this email if you have any questions or updates.</p>
+          </div>`,
+        });
+        emailSent = true;
+      } catch (emailErr) {
+        console.error('Failed to email admin user message:', emailErr);
+      }
+
+      res.status(201).json({
+        emailSent,
+        message: {
+          id: created.id,
+          senderId: created.senderId,
+          recipientId: created.recipientId,
+          body: created.body,
+          readAt: created.readAt ? created.readAt.toISOString() : null,
+          createdAt: created.createdAt.toISOString(),
+          sender: created.sender,
+        },
+      });
     } catch (err) {
       next(err);
     }
@@ -2118,14 +2325,6 @@ export function createAdminRouter() {
   });
 
   // Admin <-> Recruiter verification chat (shared across admins/employees)
-  const adminChatMessageSchema = z.object({
-    body: z
-      .string()
-      .trim()
-      .min(1, 'Message cannot be empty')
-      .max(2000, 'Message must be 2000 characters or less'),
-  });
-
   router.get('/recruiter-approvals/:id/messages', async (req, res, next) => {
     try {
       const { id } = stringIdParamSchema.parse(req.params);

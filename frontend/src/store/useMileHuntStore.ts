@@ -1786,7 +1786,15 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         {}
       );
       set((s) => ({
-        adminUsers: s.adminUsers.map((u) => (u.id === userId ? user : u)),
+        adminUsers: s.adminUsers.map((u) =>
+          u.id === userId
+            ? {
+                ...u,
+                ...user,
+                profileCompletion: user.profileCompletion ?? u.profileCompletion,
+              }
+            : u
+        ),
       }));
       get().showToast(
         user.verified ? `${user.name} verified` : `${user.name} unverified`
@@ -1803,7 +1811,15 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         {}
       );
       set((s) => ({
-        adminUsers: s.adminUsers.map((u) => (u.id === userId ? user : u)),
+        adminUsers: s.adminUsers.map((u) =>
+          u.id === userId
+            ? {
+                ...u,
+                ...user,
+                profileCompletion: user.profileCompletion ?? u.profileCompletion,
+              }
+            : u
+        ),
       }));
       void get().fetchLiveStats();
       get().showToast(`${user.name} is now ${user.status}`);
@@ -1827,7 +1843,14 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     set((s) => ({
       adminUsers: s.adminUsers.map((adminUser) =>
         adminUser.id === userId
-          ? { ...adminUser, name: user.name, city: user.city }
+          ? {
+              ...adminUser,
+              name: user.name,
+              city: user.city,
+              ...(user.profileCompletion !== undefined
+                ? { profileCompletion: user.profileCompletion }
+                : {}),
+            }
           : adminUser
       ),
     }));

@@ -274,6 +274,7 @@ export interface AdminUserRecord {
   approvedAt?: string | null;
   joinedAt: string;
   city: string;
+  profileCompletion?: number;
 }
 
 export interface AdminUserProfile extends AdminUserRecord {

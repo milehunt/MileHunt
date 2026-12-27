@@ -14,6 +14,7 @@ import {
   Loader2,
   Mail,
   Megaphone,
+  MessageSquare,
   Pause,
   Pencil,
   Pin,
@@ -29,6 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { AdminPostJobModal } from '../components/admin/AdminPostJobModal';
+import { AdminUserChatModal } from '../components/admin/AdminUserChatModal';
 import { AdminUserProfileModal } from '../components/admin/AdminUserProfileModal';
 import { SocialUsersPanel } from '../components/admin/SocialUsersPanel';
 import { EmployeesPanel } from '../components/admin/EmployeesPanel';
@@ -95,6 +97,57 @@ const JOB_FILTERS: ('All' | JobModerationStatus)[] = [
   'Rejected',
 ];
 
+function ProfileCompletionRing({ percent }: { percent?: number }) {
+  const value = Math.max(0, Math.min(100, Math.round(percent ?? 0)));
+  const radius = 15;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference * (1 - value / 100);
+  const strokeColor =
+    value >= 80 ? '#10B981' : value >= 40 ? '#F59E0B' : '#F25C19';
+  const textColor =
+    value >= 80
+      ? 'text-emerald-700'
+      : value >= 40
+        ? 'text-amber-700'
+        : 'text-[#c9470d]';
+
+  return (
+    <span
+      role="img"
+      aria-label={`Profile completion ${value}%`}
+      title={`Profile completion: ${value}%`}
+      className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white shadow-xs"
+    >
+      <svg className="h-9 w-9 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+        <circle
+          cx="18"
+          cy="18"
+          r={radius}
+          fill="none"
+          stroke="#E2E8F0"
+          strokeWidth="3.2"
+        />
+        <circle
+          cx="18"
+          cy="18"
+          r={radius}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth="3.2"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <span
+        className={`absolute inset-0 flex items-center justify-center text-[8.5px] font-extrabold leading-none tabular-nums ${textColor}`}
+      >
+        {value}%
+      </span>
+    </span>
+  );
+}
+
 export function AdminDashboardPage() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -111,6 +164,7 @@ export function AdminDashboardPage() {
     role: string;
   } | null>(null);
   const [profileUser, setProfileUser] = useState<AdminUserRecord | null>(null);
+  const [chatUser, setChatUser] = useState<AdminUserRecord | null>(null);
   const [selectedReport, setSelectedReport] = useState<ReportItem | null>(null);
   const [reportReplyDraft, setReportReplyDraft] = useState('');
   const [reportReplyOpen, setReportReplyOpen] = useState(false);
@@ -931,6 +985,7 @@ export function AdminDashboardPage() {
                         >
                           {u.status}
                         </span>
+                        <ProfileCompletionRing percent={u.profileCompletion} />
                       </div>
                       <p className="mt-0.5 truncate text-xs text-slate-500">
                         {u.email} · {u.city} · Joined {u.joinedAt}
@@ -938,6 +993,16 @@ export function AdminDashboardPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                      {u.id !== currentUser?.id && (
+                        <button
+                          type="button"
+                          onClick={() => setChatUser(u)}
+                          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#F25C19]/30 bg-[#FFF3ED] px-3 py-1.5 text-xs font-semibold text-[#c9470d] transition hover:border-[#F25C19] hover:bg-[#F25C19] hover:text-white"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5" />
+                          Chat
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => setProfileUser(u)}
@@ -1718,6 +1783,17 @@ export function AdminDashboardPage() {
           key={profileUser.id}
           user={profileUser}
           onClose={() => setProfileUser(null)}
+        />
+      )}
+
+      {chatUser && (
+        <AdminUserChatModal
+          user={chatUser}
+          onClose={() => setChatUser(null)}
+          onViewProfile={(u) => {
+            setChatUser(null);
+            setProfileUser(u);
+          }}
         />
       )}
 
