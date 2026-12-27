@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Clock, Loader2, Mail, MapPin, Send } from 'lucide-react';
+import { Clock, Loader2, Mail, Send } from 'lucide-react';
 import { useMileHuntStore } from '../store/useMileHuntStore';
 
 const contactSchema = z.object({
@@ -75,16 +75,6 @@ export function ContactPage() {
                 >
                   milehunt.india@gmail.com
                 </a>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
-              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#0E2239]" />
-              <div>
-                <p className="text-xs font-bold text-[#0E2239]">Office</p>
-                <p className="text-xs text-slate-600">
-                  Lower Parel, Mumbai, Maharashtra 400013, India
-                </p>
               </div>
             </div>
 

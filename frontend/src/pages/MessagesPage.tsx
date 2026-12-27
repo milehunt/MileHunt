@@ -118,7 +118,7 @@ export function MessagesPage() {
   const initialPeerRef = useRef<string | null>(initialPeerId);
 
   const [query, setQuery] = useState('');
-  const [peopleTab, setPeopleTab] = useState<'connections' | 'all'>('connections');
+  const [peopleTab, setPeopleTab] = useState<'connections' | 'all'>('all');
   const [profileModalMemberId, setProfileModalMemberId] = useState<string | null>(
     null
   );
@@ -178,6 +178,11 @@ export function MessagesPage() {
 
   const acceptedConnectionsCount = useMemo(
     () => chatPeople.filter((p) => p.connectionStatus === 'accepted').length,
+    [chatPeople]
+  );
+
+  const allPeopleCount = useMemo(
+    () => chatPeople.filter((p) => !p.isSelf).length,
     [chatPeople]
   );
 
@@ -530,11 +535,11 @@ export function MessagesPage() {
               />
             </div>
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#F8FAFC] p-1 dark:bg-[#0f141c]">
+              <button type="button" onClick={() => setPeopleTab('all')} className={`min-w-0 cursor-pointer rounded-lg px-2 py-2 text-xs font-semibold transition ${peopleTab === 'all' ? 'bg-[#0E2239] text-white dark:bg-[#F25C19]' : 'text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-800'}`}>
+                <span className="block truncate">All people ({allPeopleCount})</span>
+              </button>
               <button type="button" onClick={() => setPeopleTab('connections')} className={`min-w-0 cursor-pointer rounded-lg px-2 py-2 text-xs font-semibold transition ${peopleTab === 'connections' ? 'bg-[#0E2239] text-white dark:bg-[#F25C19]' : 'text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-800'}`}>
                 <span className="block truncate">My connections ({acceptedConnectionsCount})</span>
-              </button>
-              <button type="button" onClick={() => setPeopleTab('all')} className={`min-w-0 cursor-pointer rounded-lg px-2 py-2 text-xs font-semibold transition ${peopleTab === 'all' ? 'bg-[#0E2239] text-white dark:bg-[#F25C19]' : 'text-slate-600 hover:bg-white dark:text-slate-300 dark:hover:bg-slate-800'}`}>
-                All people
               </button>
             </div>
           </div>
