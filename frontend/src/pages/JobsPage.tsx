@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowUpDown,
   Bookmark,
-  ChevronLeft,
-  ChevronRight,
   Loader2,
   MapPin,
   Search,
@@ -16,109 +14,7 @@ import { AdSidebar } from '../components/jobs/AdSidebar';
 import { JobCard } from '../components/jobs/JobCard';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { useMileHuntStore } from '../store/useMileHuntStore';
-import type { Job, SortOption } from '../types';
-
-const JOB_ROW_COUNT = 3;
-
-interface JobCarouselRowProps {
-  rowNumber: number;
-  jobs: Job[];
-  resetKey: string;
-}
-
-function JobCarouselRow({ rowNumber, jobs, resetKey }: JobCarouselRowProps) {
-  const [state, setState] = useState<{ key: string; index: number }>({
-    key: resetKey,
-    index: 0,
-  });
-  const activeIndex = state.key === resetKey ? state.index : 0;
-  const safeIndex = Math.min(activeIndex, Math.max(0, jobs.length - 1));
-  const rowRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (rowRef.current) {
-      rowRef.current.scrollLeft = 0;
-    }
-  }, [resetKey]);
-
-  const goTo = (targetIndex: number) => {
-    const clamped = Math.max(0, Math.min(jobs.length - 1, targetIndex));
-    setState({ key: resetKey, index: clamped });
-    const el = rowRef.current;
-    if (!el) return;
-    if (typeof el.scrollTo === 'function') {
-      el.scrollTo({
-        left: clamped * el.clientWidth,
-        behavior: 'smooth',
-      });
-    } else {
-      el.scrollLeft = clamped * el.clientWidth;
-    }
-  };
-
-  const handleScroll = () => {
-    const el = rowRef.current;
-    if (!el || el.clientWidth <= 0) return;
-    const next = Math.round(el.scrollLeft / el.clientWidth);
-    if (next !== safeIndex && next >= 0 && next < jobs.length) {
-      setState({ key: resetKey, index: next });
-    }
-  };
-
-  return (
-    <section
-      data-testid={`job-row-${rowNumber - 1}`}
-      aria-label={`Jobs row ${rowNumber}`}
-      className="min-w-0"
-    >
-      {jobs.length > 1 && (
-        <div className="mb-2 flex items-center justify-between gap-2 px-1">
-          <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-            Row {rowNumber} · Swipe
-          </span>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              aria-label={`Previous job in row ${rowNumber}`}
-              disabled={safeIndex <= 0}
-              onClick={() => goTo(safeIndex - 1)}
-              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#0E2239] transition hover:border-[#F25C19] hover:text-[#F25C19] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#262e3d] dark:bg-[#161b26] dark:text-slate-200"
-            >
-              <ChevronLeft className="h-3.5 w-3.5" />
-            </button>
-            <span className="min-w-[34px] text-center text-[11px] font-bold tabular-nums text-[#0E2239] dark:text-white">
-              {safeIndex + 1} / {jobs.length}
-            </span>
-            <button
-              type="button"
-              aria-label={`Next job in row ${rowNumber}`}
-              disabled={safeIndex >= jobs.length - 1}
-              onClick={() => goTo(safeIndex + 1)}
-              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#0E2239] transition hover:border-[#F25C19] hover:text-[#F25C19] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#262e3d] dark:bg-[#161b26] dark:text-slate-200"
-            >
-              <ChevronRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div
-        ref={rowRef}
-        onScroll={handleScroll}
-        className="no-scrollbar flex snap-x snap-mandatory items-stretch overflow-x-auto scroll-smooth"
-      >
-        {jobs.map((job, idx) => (
-          <div
-            key={job.id}
-            className="w-full min-w-full max-w-full shrink-0 snap-start px-0.5 py-0.5"
-          >
-            <JobCard job={job} index={idx} />
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
+import type { SortOption } from '../types';
 
 export function JobsPage() {
   const navigate = useNavigate();
@@ -166,7 +62,6 @@ export function JobsPage() {
     });
   };
   const isSeeker = isAuthenticated && user?.role === 'seeker';
-  const rowResetKey = `${filterKey}|${savedOnly ? 'saved' : 'all'}|${page}`;
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -251,14 +146,6 @@ export function JobsPage() {
     savedOnly,
     isSeeker,
   ]);
-
-  const jobRows = useMemo(() => {
-    const rows: Job[][] = Array.from({ length: JOB_ROW_COUNT }, () => []);
-    filteredJobs.forEach((job, index) => {
-      rows[index % JOB_ROW_COUNT].push(job);
-    });
-    return rows.filter((row) => row.length > 0);
-  }, [filteredJobs]);
 
   const profileCompletion = useMemo(() => {
     const checks = [
@@ -395,7 +282,7 @@ export function JobsPage() {
       {/* 3-Column Bento Layout: Sticky Profile Sidebar | Center Job Cards | Right Sticky Ad Sidebar */}
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[270px_1fr_270px]">
         {/* Left Sticky Profile Sidebar Card */}
-        <aside className="hidden w-full shrink-0 lg:sticky lg:top-24 lg:block">
+        <aside className="w-full shrink-0 lg:sticky lg:top-24">
           {!isAuthenticated || !user ? (
             <div className="mh-card rounded-3xl p-5 text-center">
               <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[#DCE8F2]/60 font-display text-xl font-extrabold text-[#0E2239]">
@@ -585,28 +472,22 @@ export function JobsPage() {
             </div>
           ) : (
             <>
-              <div className="space-y-4">
-                {jobRows.map((rowJobs, rowIdx) => (
-                  <JobCarouselRow
-                    key={rowIdx}
-                    rowNumber={rowIdx + 1}
-                    jobs={rowJobs}
-                    resetKey={rowResetKey}
-                  />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {filteredJobs.map((job, idx) => (
+                  <JobCard key={job.id} job={job} index={idx} />
                 ))}
               </div>
-
               {!(isSeeker && savedOnly) &&
                 jobsPagination &&
                 jobsPagination.totalPages > 1 && (
-                  <div className="mt-5 flex items-center justify-center gap-3">
+                  <div className="mt-6 flex items-center justify-center gap-3">
                     <button
                       type="button"
                       disabled={page <= 1}
                       onClick={() => setPage((p) => Math.max(1, p - 1))}
                       className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0E2239] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Previous page
+                      Previous
                     </button>
                     <span className="text-xs font-semibold text-slate-500">
                       Page {jobsPagination.page} of {jobsPagination.totalPages}
@@ -621,7 +502,7 @@ export function JobsPage() {
                       }
                       className="cursor-pointer rounded-xl border border-[#E2E8F0] bg-white px-4 py-2 text-xs font-semibold text-[#0E2239] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Next page
+                      Next
                     </button>
                   </div>
                 )}
