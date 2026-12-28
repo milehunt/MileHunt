@@ -772,5 +772,87 @@ export function createAuthRouter(rateLimitOptions?: AuthRateLimitOptions) {
     }
   });
 
+  // First-time Google OAuth role selection (seeker or recruiter only; never admin/employee)
+  router.post('/choose-role', requireAuth, async (req, res, next) => {
+    try {
+      const schema = z.object({
+        role: z.enum(['seeker', 'recruiter']),
+      });
+      const { role } = schema.parse(req.body);
+
+      const user = await prisma.user.findUnique({
+        where: { id: req.user!.id },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          verified: true,
+          avatarUrl: true,
+          status: true,
+          authProvider: true,
+          tokenVersion: true,
+          createdAt: true,
+        },
+      });
+
+      if (!user || user.status === 'Suspended') {
+        throw new AppError(403, 'FORBIDDEN', 'Account unavailable.');
+      }
+      if (user.role === 'admin' || user.role === 'employee') {
+        throw new AppError(
+          403,
+          'FORBIDDEN',
+          'This account cannot change roles.'
+        );
+      }
+      const THIRTY_MIN_MS = 30 * 60 * 1000;
+      if (
+        user.authProvider !== 'google' ||
+        Date.now() - user.createdAt.getTime() > THIRTY_MIN_MS
+      ) {
+        throw new AppError(
+          403,
+          'ROLE_CHANGE_NOT_ALLOWED',
+          'Role can only be selected during first-time Google sign-in.'
+        );
+      }
+
+      const updated = await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          role,
+          ...(role === 'recruiter' ? { approvalStatus: 'approved' } : {}),
+        },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          verified: true,
+          avatarUrl: true,
+          tokenVersion: true,
+        },
+      });
+
+      const safeUser = {
+        id: updated.id,
+        name: updated.name,
+        email: updated.email,
+        role: updated.role,
+        verified: updated.verified,
+        avatarUrl: updated.avatarUrl,
+        permissions: [],
+        isActive: true,
+      };
+      const token = signSessionToken(safeUser, updated.tokenVersion ?? 0);
+      setSessionCookie(res, token, true);
+
+      res.status(200).json({ user: safeUser });
+    } catch (err) {
+      next(err);
+    }
+  });
+
   return router;
 }

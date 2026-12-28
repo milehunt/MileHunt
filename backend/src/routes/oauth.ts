@@ -437,6 +437,7 @@ async function handleOAuthCallback(
       googleId: string | null;
       avatarUrl: string | null;
     } | null = null;
+    let createdNewUser = false;
 
     const existingOAuth = await prisma.oAuthAccount.findUnique({
       where: {
@@ -621,6 +622,7 @@ async function handleOAuthCallback(
           },
         });
         user = created;
+        createdNewUser = true;
         logOAuth(provider, 'user_creation', 'created');
       }
     }
@@ -654,7 +656,12 @@ async function handleOAuthCallback(
     setSessionCookie(res, token);
     logOAuth(provider, 'session_cookie', 'set');
 
-    const dest = user.role === 'recruiter' ? '/recruiter' : '/jobs';
+    const dest =
+      provider === 'google' && createdNewUser && mode === 'login'
+        ? '/jobs?choose_role=1'
+        : user.role === 'recruiter'
+          ? '/recruiter'
+          : '/jobs';
     logOAuth(provider, 'redirect', 'frontend');
     res.redirect(`${frontendBaseUrl()}${dest}`);
   } catch (err) {

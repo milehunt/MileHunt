@@ -13,6 +13,7 @@ import { Navbar } from './components/layout/Navbar';
 import { NotificationsSheet } from './components/layout/NotificationsPopover';
 import { ReportBugFab } from './components/layout/ReportBugFab';
 import { ProtectedRoute } from './components/layout/ProtectedRoute';
+import { ChooseRoleModal } from './components/modals/ChooseRoleModal';
 import { CommandPaletteModal } from './components/modals/CommandPaletteModal';
 import { PostJobModal } from './components/modals/PostJobModal';
 import { ReportBugModal } from './components/modals/ReportBugModal';
@@ -373,6 +374,7 @@ function AppShell() {
       <PostJobModal />
       <JobDrawer />
       <StatsModal />
+      <ChooseRoleModal />
       <ToastContainer />
     </div>
   );
