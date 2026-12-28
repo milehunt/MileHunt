@@ -472,6 +472,98 @@ export function MemberProfileModal({
 
               {showFullProfile && (
                 <div className="space-y-5 border-t border-[#E2E8F0] pt-5 dark:border-[#262e3d]">
+              {profile.role === 'recruiter' && (
+                profile.companyName ||
+                profile.companyLegalName ||
+                profile.companyIndustry ||
+                profile.companyAbout ||
+                profile.companyLogoUrl
+              ) && (
+                <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4 dark:border-[#262e3d] dark:bg-[#161b26]">
+                  <div className="flex items-start gap-3">
+                    {profile.companyLogoUrl && (
+                      <img
+                        src={resolveApiUrl(profile.companyLogoUrl)}
+                        alt={profile.companyName || profile.companyLegalName || 'Company logo'}
+                        className="h-12 w-12 shrink-0 rounded-xl border border-[#E2E8F0] bg-white object-contain p-1 dark:border-[#262e3d]"
+                      />
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <h4 className="text-sm font-bold text-[#0E2239] dark:text-slate-100">
+                        {profile.companyName || profile.companyLegalName || 'Company Details'}
+                      </h4>
+                      {profile.companyLegalName &&
+                        profile.companyName &&
+                        profile.companyLegalName !== profile.companyName && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400">
+                            {profile.companyLegalName}
+                          </p>
+                        )}
+                      {profile.companyAbout && (
+                        <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                          {profile.companyAbout}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <dl className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {[
+                      ['Industry / Sector', profile.companyIndustry],
+                      ['Company Size', profile.companySize],
+                      ['Company Type', profile.companyType],
+                      [
+                        'Headquarters',
+                        [
+                          profile.companyAddress,
+                          profile.city,
+                          profile.companyState,
+                          profile.companyPinCode,
+                        ]
+                          .filter(Boolean)
+                          .join(', '),
+                      ],
+                    ]
+                      .filter(([, val]) => Boolean(val))
+                      .map(([label, val]) => (
+                        <div
+                          key={label}
+                          className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-2.5 dark:border-[#262e3d] dark:bg-[#0f141c]"
+                        >
+                          <dt className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            {label}
+                          </dt>
+                          <dd className="mt-0.5 text-xs font-medium text-[#0E2239] dark:text-slate-200">
+                            {val}
+                          </dd>
+                        </div>
+                      ))}
+                  </dl>
+                  {(profile.companyWebsite || profile.links.linkedin) && (
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {profile.companyWebsite && safeExternalUrl(profile.companyWebsite) && (
+                        <a
+                          href={safeExternalUrl(profile.companyWebsite)!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200"
+                        >
+                          Website <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                      {profile.links.linkedin && safeExternalUrl(profile.links.linkedin) && (
+                        <a
+                          href={safeExternalUrl(profile.links.linkedin)!}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1 text-xs font-semibold text-[#0E2239] hover:border-[#F25C19] dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-200"
+                        >
+                          LinkedIn <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </section>
+              )}
               {/* Basic Details */}
               <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4 dark:border-[#262e3d] dark:bg-[#161b26]">
                 <h4 className="text-sm font-bold text-[#0E2239] dark:text-slate-100">Basic Details</h4>

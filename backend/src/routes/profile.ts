@@ -86,6 +86,17 @@ const updateProfileSchema = z.object({
   phone: z.string().trim().max(40).optional(),
   currentRole: z.string().trim().max(120).optional(),
   currentCompany: z.string().trim().max(120).optional(),
+  companyName: z.string().trim().max(140).optional(),
+  companyLegalName: z.string().trim().max(160).optional(),
+  companyLogoUrl: z.string().trim().max(1000).optional(),
+  companyIndustry: z.string().trim().max(100).optional(),
+  companySize: z.string().trim().max(60).optional(),
+  companyType: z.string().trim().max(80).optional(),
+  companyAddress: z.string().trim().max(300).optional(),
+  companyState: z.string().trim().max(80).optional(),
+  companyPinCode: z.string().trim().max(12).optional(),
+  companyAbout: z.string().trim().max(1000).optional(),
+  companyWebsite: optionalHttpUrl.optional(),
   summary: z.string().trim().max(600).optional(),
   preferredLocations: z
     .array(z.string().trim().min(1).max(60))
@@ -271,6 +282,15 @@ function formatProfileResponse(
     phone: string;
     currentRole: string;
     currentCompany: string;
+    companyLegalName?: string;
+    companyLogoUrl?: string;
+    companyIndustry?: string;
+    companySize?: string;
+    companyType?: string;
+    companyAddress?: string;
+    companyState?: string;
+    companyPinCode?: string;
+    companyAbout?: string;
     summary: string;
     preferredLocations: string[];
     preferredRole: string;
@@ -296,7 +316,8 @@ function formatProfileResponse(
   } | null,
   performance?: RecruiterPerformance,
   resumeRows: ResumeRow[] = [],
-  avatarUrl: string | null = null
+  avatarUrl: string | null = null,
+  companyMeta?: { companyName?: string; companyWebsite?: string }
 ) {
   const resumes = formatResumeList(userId, resumeRows, profile);
   const latest = resumes[0];
@@ -307,7 +328,18 @@ function formatProfileResponse(
     location: profile?.location ?? '',
     phone: profile?.phone ?? '',
     currentRole: profile?.currentRole ?? '',
-    currentCompany: profile?.currentCompany ?? '',
+    currentCompany: profile?.currentCompany || companyMeta?.companyName || '',
+    companyName: companyMeta?.companyName || profile?.currentCompany || '',
+    companyWebsite: companyMeta?.companyWebsite || profile?.portfolioUrl || '',
+    companyLegalName: profile?.companyLegalName ?? '',
+    companyLogoUrl: profile?.companyLogoUrl ?? '',
+    companyIndustry: profile?.companyIndustry ?? '',
+    companySize: profile?.companySize ?? '',
+    companyType: profile?.companyType ?? '',
+    companyAddress: profile?.companyAddress ?? '',
+    companyState: profile?.companyState ?? '',
+    companyPinCode: profile?.companyPinCode ?? '',
+    companyAbout: profile?.companyAbout ?? '',
     summary: profile?.summary ?? '',
     preferredLocations: profile?.preferredLocations ?? [],
     preferredRole: profile?.preferredRole ?? '',
@@ -578,13 +610,17 @@ export function createProfileRouter() {
   // View own profile only
   router.get('/', requireAuth, async (req, res, next) => {
     try {
-      const [profile, resumeRows] = await Promise.all([
+      const [profile, resumeRows, userMeta] = await Promise.all([
         prisma.userProfile.findUnique({
           where: { userId: req.user!.id },
         }),
         prisma.userResume.findMany({
           where: { userId: req.user!.id },
           orderBy: { createdAt: 'desc' },
+        }),
+        prisma.user.findUnique({
+          where: { id: req.user!.id },
+          select: { companyName: true, companyWebsite: true },
         }),
       ]);
       const performance = await loadRecruiterPerformance(
@@ -609,7 +645,8 @@ export function createProfileRouter() {
             profile,
             performance,
             resumeRows,
-            req.user!.avatarUrl
+            req.user!.avatarUrl,
+            userMeta ?? undefined
           ),
           verified,
         },
@@ -648,7 +685,22 @@ export function createProfileRouter() {
         location: data.location ?? existing?.location ?? '',
         phone: data.phone ?? existing?.phone ?? '',
         currentRole: data.currentRole ?? existing?.currentRole ?? '',
-        currentCompany: data.currentCompany ?? existing?.currentCompany ?? '',
+        currentCompany:
+          data.currentCompany ??
+          data.companyName ??
+          existing?.currentCompany ??
+          '',
+        companyLegalName:
+          data.companyLegalName ?? existing?.companyLegalName ?? '',
+        companyLogoUrl: data.companyLogoUrl ?? existing?.companyLogoUrl ?? '',
+        companyIndustry:
+          data.companyIndustry ?? existing?.companyIndustry ?? '',
+        companySize: data.companySize ?? existing?.companySize ?? '',
+        companyType: data.companyType ?? existing?.companyType ?? '',
+        companyAddress: data.companyAddress ?? existing?.companyAddress ?? '',
+        companyState: data.companyState ?? existing?.companyState ?? '',
+        companyPinCode: data.companyPinCode ?? existing?.companyPinCode ?? '',
+        companyAbout: data.companyAbout ?? existing?.companyAbout ?? '',
         summary: data.summary ?? existing?.summary ?? '',
         preferredLocations:
           data.preferredLocations ?? existing?.preferredLocations ?? [],
@@ -680,19 +732,43 @@ export function createProfileRouter() {
         },
       });
 
-      if (data.location !== undefined) {
-        const { city, state } = parseIndiaLocation(data.location);
+      if (
+        data.location !== undefined ||
+        data.companyName !== undefined ||
+        data.currentCompany !== undefined ||
+        data.companyWebsite !== undefined ||
+        data.companyState !== undefined
+      ) {
+        const parsedLoc =
+          data.location !== undefined ? parseIndiaLocation(data.location) : null;
         await prisma.user.update({
           where: { id: req.user!.id },
-          data: { city, state },
+          data: {
+            ...(parsedLoc ? { city: parsedLoc.city } : {}),
+            ...(data.companyState !== undefined
+              ? { state: data.companyState }
+              : parsedLoc
+                ? { state: parsedLoc.state }
+                : {}),
+            ...(data.companyName !== undefined || data.currentCompany !== undefined
+              ? { companyName: data.currentCompany ?? data.companyName ?? '' }
+              : {}),
+            ...(data.companyWebsite !== undefined
+              ? { companyWebsite: data.companyWebsite }
+              : {}),
+          },
         });
       }
 
-      const [performance, resumeRows] = await Promise.all([
+      const [performance, resumeRows, userMeta] = await Promise.all([
         loadRecruiterPerformance(req.user!.id, profile.resumeDownloads ?? 0),
         prisma.userResume.findMany({
           where: { userId: req.user!.id },
           orderBy: { createdAt: 'desc' },
+        }),
+        prisma.user.findUnique({
+          where: { id: req.user!.id },
+          select: { companyName: true, companyWebsite: true },
         }),
       ]);
       const verified = await verifyUserWhenProfileIsComplete(
@@ -708,7 +784,8 @@ export function createProfileRouter() {
             profile,
             performance,
             resumeRows,
-            req.user!.avatarUrl
+            req.user!.avatarUrl,
+            userMeta ?? undefined
           ),
           verified,
         },

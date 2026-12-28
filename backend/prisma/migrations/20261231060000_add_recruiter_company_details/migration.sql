@@ -1,0 +1,10 @@
+-- Add recruiter Company / Organization Details columns on UserProfile (safe & idempotent)
+ALTER TABLE "UserProfile" ADD COLUMN IF NOT EXISTS "companyLegalName" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "UserProfile" ADD COLUMN IF NOT EXISTS "companyLogoUrl" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "UserProfile" ADD COLUMN IF NOT EXISTS "companyIndustry" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "UserProfile" ADD COLUMN IF NOT EXISTS "companySize" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "UserProfile" ADD COLUMN IF NOT EXISTS "companyType" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "UserProfile" ADD COLUMN IF NOT EXISTS "companyAddress" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "UserProfile" ADD COLUMN IF NOT EXISTS "companyState" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "UserProfile" ADD COLUMN IF NOT EXISTS "companyPinCode" TEXT NOT NULL DEFAULT '';
+ALTER TABLE "UserProfile" ADD COLUMN IF NOT EXISTS "companyAbout" TEXT NOT NULL DEFAULT '';
