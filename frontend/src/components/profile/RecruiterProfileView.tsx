@@ -181,7 +181,7 @@ export function RecruiterProfileView() {
 
   if (profileLoading && !profile.name && !user?.name) {
     return (
-      <main className="mx-auto flex w-full max-w-3xl flex-1 items-center justify-center px-4 py-16">
+      <main className="mx-auto flex w-full max-w-7xl flex-1 items-center justify-center px-4 py-16">
         <div className="flex flex-col items-center gap-2 text-center">
           <Loader2 className="h-7 w-7 animate-spin text-[#F25C19]" />
           <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -193,7 +193,7 @@ export function RecruiterProfileView() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-3xl flex-1 space-y-5 px-4 py-6 pb-24 sm:px-6 md:py-10 md:pb-16 animate-fade-up">
+    <main className="mx-auto w-full max-w-7xl flex-1 space-y-5 px-4 py-6 pb-24 sm:px-6 lg:px-8 md:py-10 md:pb-16 animate-fade-up">
       {profileError && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/15 dark:text-rose-300">
           <span>{profileError}</span>
@@ -207,9 +207,12 @@ export function RecruiterProfileView() {
         </div>
       )}
 
-      <form onSubmit={(e) => void handleSave(e)} className="space-y-5">
+      <form
+        onSubmit={(e) => void handleSave(e)}
+        className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start lg:gap-6"
+      >
         {/* 1. Account & Contact Details */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7 dark:border-[#262e3d] dark:bg-[#161b26]">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7 lg:col-span-5 dark:border-[#262e3d] dark:bg-[#161b26]">
           <div className="border-b border-slate-200 pb-4 dark:border-[#262e3d]">
             <span className="inline-flex items-center rounded-full bg-[#F25C19]/10 px-2.5 py-0.5 text-[11px] font-bold text-[#F25C19]">
               Recruiter Profile
@@ -340,7 +343,7 @@ export function RecruiterProfileView() {
         </section>
 
         {/* 2. Company / Organization Details (Displayed to Candidates) */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7 dark:border-[#262e3d] dark:bg-[#161b26]">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-7 lg:col-span-7 dark:border-[#262e3d] dark:bg-[#161b26]">
           <div className="border-b border-slate-200 pb-4 dark:border-[#262e3d]">
             <h2 className="flex items-center gap-2 font-display text-xl font-extrabold text-[#0E2239] sm:text-2xl dark:text-white">
               <Building2 className="h-5 w-5 text-[#F25C19]" />
