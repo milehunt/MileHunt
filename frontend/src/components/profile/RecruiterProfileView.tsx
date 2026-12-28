@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BadgeCheck,
+  Briefcase,
   Building2,
   Globe,
   KeyRound,
@@ -65,6 +66,7 @@ export function RecruiterProfileView() {
 
   // 1. Account & Contact Details
   const [name, setName] = useState(profile.name || user?.name || '');
+  const [designation, setDesignation] = useState(profile.currentRole || '');
   const [phone, setPhone] = useState(profile.phone || '');
 
   // 2. Company / Organization Details
@@ -106,6 +108,7 @@ export function RecruiterProfileView() {
 
   useEffect(() => {
     setName(profile.name || user?.name || '');
+    setDesignation(profile.currentRole || '');
     setPhone(profile.phone || '');
     setCompanyLegalName(profile.companyLegalName || '');
     setCompanyDisplayName(profile.currentCompany || profile.companyName || '');
@@ -147,6 +150,7 @@ export function RecruiterProfileView() {
     try {
       const ok = await updateProfile({
         name: cleanName,
+        currentRole: designation.trim(),
         phone: phone.trim(),
         currentCompany: companyDisplayName.trim(),
         companyName: companyDisplayName.trim(),
@@ -232,6 +236,22 @@ export function RecruiterProfileView() {
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Enter your full name"
                 required
+                className={INPUT_CLASS}
+              />
+            </div>
+
+            {/* Designation */}
+            <div>
+              <label htmlFor="rec-designation" className={LABEL_CLASS}>
+                <Briefcase className="h-3.5 w-3.5 text-[#F25C19]" />
+                <span>Designation</span>
+              </label>
+              <input
+                id="rec-designation"
+                type="text"
+                value={designation}
+                onChange={(e) => setDesignation(e.target.value)}
+                placeholder="e.g., HR Manager, Talent Acquisition Lead"
                 className={INPUT_CLASS}
               />
             </div>
