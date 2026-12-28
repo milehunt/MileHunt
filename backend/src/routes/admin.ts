@@ -120,6 +120,23 @@ const reportReplySchema = z.object({
   message: z.string().trim().min(1, 'Reply cannot be empty').max(4000),
 });
 
+const optionalProfileHttpUrl = z
+  .string()
+  .trim()
+  .max(300)
+  .refine(
+    (val) => {
+      if (!val) return true;
+      try {
+        const parsed = new URL(val);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+      } catch {
+        return false;
+      }
+    },
+    { message: 'Link must be a valid http(s) URL' }
+  );
+
 const adminUserProfileUpdateSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   headline: z.string().trim().max(160).optional(),
@@ -128,6 +145,18 @@ const adminUserProfileUpdateSchema = z.object({
   phone: z.string().trim().max(40).optional(),
   currentRole: z.string().trim().max(120).optional(),
   currentCompany: z.string().trim().max(120).optional(),
+  companyName: z.string().trim().max(140).optional(),
+  companyWebsite: optionalProfileHttpUrl.optional(),
+  companyLegalName: z.string().trim().max(160).optional(),
+  companyLogoUrl: z.string().trim().max(1000).optional(),
+  companyIndustry: z.string().trim().max(100).optional(),
+  companySize: z.string().trim().max(60).optional(),
+  companyType: z.string().trim().max(80).optional(),
+  companyAddress: z.string().trim().max(300).optional(),
+  companyState: z.string().trim().max(80).optional(),
+  companyPinCode: z.string().trim().max(12).optional(),
+  companyAbout: z.string().trim().max(1000).optional(),
+  linkedinUrl: optionalProfileHttpUrl.optional(),
   summary: z.string().trim().max(3000).optional(),
   preferredLocations: z.array(z.string().trim().min(1).max(120)).max(20).optional(),
   preferredRole: z.string().trim().max(120).optional(),
@@ -735,6 +764,9 @@ export function createAdminRouter() {
         approvalStatus: true,
         companyName: true,
         companyWebsite: true,
+        rejectionReason: true,
+        requestedAt: true,
+        approvedAt: true,
         city: true,
         joinedAt: true,
         avatarUrl: true,
@@ -752,6 +784,17 @@ export function createAdminRouter() {
           phone: true,
           currentRole: true,
           currentCompany: true,
+          companyLegalName: true,
+          companyLogoUrl: true,
+          companyIndustry: true,
+          companySize: true,
+          companyType: true,
+          companyAddress: true,
+          companyState: true,
+          companyPinCode: true,
+          companyAbout: true,
+          linkedinUrl: true,
+          portfolioUrl: true,
           summary: true,
           preferredLocations: true,
           preferredRole: true,
@@ -806,6 +849,10 @@ export function createAdminRouter() {
 
     return {
       ...user,
+      companyName: user.companyName || profile?.currentCompany || '',
+      companyWebsite: user.companyWebsite || profile?.portfolioUrl || '',
+      requestedAt: user.requestedAt ? user.requestedAt.toISOString() : null,
+      approvedAt: user.approvedAt ? user.approvedAt.toISOString() : null,
       profileCompletion,
       resumes,
       profile: {
@@ -814,7 +861,19 @@ export function createAdminRouter() {
         location: profile?.location || user.city,
         phone: profile?.phone ?? '',
         currentRole: profile?.currentRole ?? '',
-        currentCompany: profile?.currentCompany ?? '',
+        currentCompany: profile?.currentCompany || user.companyName || '',
+        companyName: user.companyName || profile?.currentCompany || '',
+        companyWebsite: user.companyWebsite || profile?.portfolioUrl || '',
+        companyLegalName: profile?.companyLegalName ?? '',
+        companyLogoUrl: profile?.companyLogoUrl ?? '',
+        companyIndustry: profile?.companyIndustry ?? '',
+        companySize: profile?.companySize ?? '',
+        companyType: profile?.companyType ?? '',
+        companyAddress: profile?.companyAddress ?? '',
+        companyState: profile?.companyState ?? '',
+        companyPinCode: profile?.companyPinCode ?? '',
+        companyAbout: profile?.companyAbout ?? '',
+        linkedinUrl: profile?.linkedinUrl ?? '',
         summary: profile?.summary ?? '',
         preferredLocations: profile?.preferredLocations ?? [],
         preferredRole: profile?.preferredRole ?? '',
@@ -1726,28 +1785,52 @@ export function createAdminRouter() {
         throw new AppError(404, 'USER_NOT_FOUND', 'User not found');
       }
 
-      const { name, location, ...profileUpdates } = data;
+      const {
+        name,
+        location,
+        companyName,
+        companyWebsite,
+        ...profileUpdates
+      } = data;
+      const resolvedCompanyName = companyName ?? profileUpdates.currentCompany;
       const userUpdates: Prisma.UserUpdateInput = {};
       if (name !== undefined) userUpdates.name = name;
       if (location !== undefined) {
         const parsedLocation = parseIndiaLocation(location);
         userUpdates.city = parsedLocation.city;
-        userUpdates.state = parsedLocation.state;
+        if (profileUpdates.companyState === undefined) {
+          userUpdates.state = parsedLocation.state;
+        }
+      }
+      if (profileUpdates.companyState !== undefined) {
+        userUpdates.state = profileUpdates.companyState;
+      }
+      if (resolvedCompanyName !== undefined) {
+        userUpdates.companyName = resolvedCompanyName;
+      }
+      if (companyWebsite !== undefined) {
+        userUpdates.companyWebsite = companyWebsite;
       }
       if (Object.keys(userUpdates).length > 0) {
         await prisma.user.update({ where: { id }, data: userUpdates });
       }
-      if (Object.keys(profileUpdates).length > 0 || location !== undefined) {
+      const nextProfileFields = {
+        ...profileUpdates,
+        ...(location !== undefined ? { location } : {}),
+        ...(resolvedCompanyName !== undefined
+          ? { currentCompany: resolvedCompanyName }
+          : {}),
+        ...(companyWebsite !== undefined
+          ? { portfolioUrl: companyWebsite }
+          : {}),
+      };
+      if (Object.keys(nextProfileFields).length > 0) {
         await prisma.userProfile.upsert({
           where: { userId: id },
-          update: {
-            ...profileUpdates,
-            ...(location !== undefined ? { location } : {}),
-          },
+          update: nextProfileFields,
           create: {
             userId: id,
-            ...profileUpdates,
-            ...(location !== undefined ? { location } : {}),
+            ...nextProfileFields,
           },
         });
       }

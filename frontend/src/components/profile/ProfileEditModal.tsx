@@ -9,6 +9,7 @@ interface ProfileEditModalProps {
   saving?: boolean;
   saveLabel?: string;
   hideFooter?: boolean;
+  maxWidthClass?: string;
   onClose: () => void;
   onSubmit?: (e: FormEvent) => void;
   children: ReactNode;
@@ -21,6 +22,7 @@ export function ProfileEditModal({
   saving = false,
   saveLabel = 'Save Changes',
   hideFooter = false,
+  maxWidthClass = 'md:max-w-lg',
   onClose,
   onSubmit,
   children,
@@ -115,14 +117,14 @@ export function ProfileEditModal({
         <form
           onSubmit={onSubmit}
           onClick={(e) => e.stopPropagation()}
-          className="animate-sheet-up flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl md:animate-fade-up md:max-h-[85vh] md:max-w-lg md:rounded-3xl dark:border-[#262e3d] dark:bg-[#161b26]"
+          className={`animate-sheet-up flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl md:animate-fade-up md:max-h-[88vh] ${maxWidthClass} md:rounded-3xl dark:border-[#262e3d] dark:bg-[#161b26]`}
         >
           {content}
         </form>
       ) : (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="animate-sheet-up flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl md:animate-fade-up md:max-h-[85vh] md:max-w-lg md:rounded-3xl dark:border-[#262e3d] dark:bg-[#161b26]"
+          className={`animate-sheet-up flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl md:animate-fade-up md:max-h-[88vh] ${maxWidthClass} md:rounded-3xl dark:border-[#262e3d] dark:bg-[#161b26]`}
         >
           {content}
         </div>

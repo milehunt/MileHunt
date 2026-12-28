@@ -1847,11 +1847,26 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
               ...adminUser,
               name: user.name,
               city: user.city,
+              companyName: user.companyName ?? adminUser.companyName,
+              companyWebsite: user.companyWebsite ?? adminUser.companyWebsite,
               ...(user.profileCompletion !== undefined
                 ? { profileCompletion: user.profileCompletion }
                 : {}),
             }
           : adminUser
+      ),
+      recruiterApprovals: s.recruiterApprovals.map((item) =>
+        item.id === userId
+          ? {
+              ...item,
+              name: user.name,
+              companyName: user.companyName ?? item.companyName,
+              companyWebsite: user.companyWebsite ?? item.companyWebsite,
+              ...(user.profileCompletion !== undefined
+                ? { profileCompletion: user.profileCompletion }
+                : {}),
+            }
+          : item
       ),
     }));
     get().showToast(`${user.name}'s profile updated`);

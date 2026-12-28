@@ -100,4 +100,92 @@ describe('AdminUserProfileModal', () => {
     );
     expect(await screen.findByText('Lead Product Designer')).toBeInTheDocument();
   });
+
+  it('renders the two-section recruiter profile and saves recruiter updates', async () => {
+    const recruiterUser: AdminUserRecord = {
+      ...USER,
+      id: 'rec-1',
+      name: 'Arth Jadav',
+      email: 'arth@acmetech.in',
+      role: 'recruiter',
+      verified: true,
+      approvalStatus: 'approved',
+      companyName: 'Acme Tech',
+      companyWebsite: 'https://acmetech.in',
+    };
+    const recruiterProfile: AdminUserProfile = {
+      ...recruiterUser,
+      emailVerified: true,
+      avatarUrl: null,
+      resumes: [],
+      profile: {
+        ...PROFILE.profile,
+        phone: '+91 98765 43210',
+        currentRole: 'Talent Acquisition Lead',
+        currentCompany: 'Acme Tech',
+        companyName: 'Acme Tech',
+        companyWebsite: 'https://acmetech.in',
+        companyLegalName: 'Acme Technologies Pvt. Ltd.',
+        companyLogoUrl: '',
+        companyIndustry: 'IT Services',
+        companySize: '51–200 employees',
+        companyType: 'Private Limited',
+        companyAddress: '101 Tech Park, Andheri East',
+        location: 'Mumbai',
+        companyState: 'Maharashtra',
+        companyPinCode: '400069',
+        linkedinUrl: 'https://linkedin.com/company/acme-tech',
+        companyAbout: 'Building hiring tools for modern teams.',
+      },
+    };
+    const fetchProfile = vi.fn().mockResolvedValue(recruiterProfile);
+    const updateProfile = vi.fn().mockImplementation(
+      async (_id: string, updates: Partial<AdminUserProfile['profile']> & { name?: string }) => ({
+        ...recruiterProfile,
+        name: updates.name ?? recruiterProfile.name,
+        companyName: updates.companyName ?? recruiterProfile.companyName,
+        companyWebsite: updates.companyWebsite ?? recruiterProfile.companyWebsite,
+        profile: { ...recruiterProfile.profile, ...updates },
+      })
+    );
+    useMileHuntStore.setState({
+      fetchAdminUserProfile: fetchProfile,
+      updateAdminUserProfile: updateProfile,
+    });
+
+    render(<AdminUserProfileModal user={recruiterUser} onClose={vi.fn()} />);
+
+    expect(await screen.findByText('1. Account & Contact Details')).toBeInTheDocument();
+    expect(screen.getByText('2. Company / Organization Details')).toBeInTheDocument();
+    expect(screen.getByText('Talent Acquisition Lead')).toBeInTheDocument();
+    expect(screen.getByText('Acme Technologies Pvt. Ltd.')).toBeInTheDocument();
+    expect(screen.getByText('IT Services')).toBeInTheDocument();
+    expect(screen.getByText('101 Tech Park, Andheri East')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'https://acmetech.in' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: 'https://linkedin.com/company/acme-tech' })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit profile' }));
+    fireEvent.change(screen.getByLabelText('Designation'), {
+      target: { value: 'HR Manager' },
+    });
+    fireEvent.change(screen.getByLabelText('Brand / Display Name'), {
+      target: { value: 'Acme India' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+
+    await waitFor(() =>
+      expect(updateProfile).toHaveBeenCalledWith(
+        'rec-1',
+        expect.objectContaining({
+          currentRole: 'HR Manager',
+          companyName: 'Acme India',
+          currentCompany: 'Acme India',
+        })
+      )
+    );
+    expect(await screen.findByText('HR Manager')).toBeInTheDocument();
+    expect(screen.getByText('Acme India')).toBeInTheDocument();
+  });
 });

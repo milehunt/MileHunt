@@ -299,6 +299,17 @@ export interface AdminUserProfile extends AdminUserRecord {
     | 'phone'
     | 'currentRole'
     | 'currentCompany'
+    | 'companyName'
+    | 'companyWebsite'
+    | 'companyLegalName'
+    | 'companyLogoUrl'
+    | 'companyIndustry'
+    | 'companySize'
+    | 'companyType'
+    | 'companyAddress'
+    | 'companyState'
+    | 'companyPinCode'
+    | 'companyAbout'
     | 'summary'
     | 'preferredLocations'
     | 'preferredRole'
@@ -311,29 +322,45 @@ export interface AdminUserProfile extends AdminUserRecord {
     | 'noticePeriod'
     | 'skills'
     | 'openToWork'
-  >;
+  > & {
+    linkedinUrl?: string;
+  };
 }
 
-export type AdminUserProfileUpdate = Pick<
-  AdminUserProfile['profile'],
-  | 'headline'
-  | 'bio'
-  | 'location'
-  | 'phone'
-  | 'currentRole'
-  | 'currentCompany'
-  | 'summary'
-  | 'preferredLocations'
-  | 'preferredRole'
-  | 'preferredSalary'
-  | 'preferredShift'
-  | 'jobType'
-  | 'employmentType'
-  | 'totalExperience'
-  | 'currentSalary'
-  | 'noticePeriod'
-  | 'skills'
-  | 'openToWork'
+export type AdminUserProfileUpdate = Partial<
+  Pick<
+    AdminUserProfile['profile'],
+    | 'headline'
+    | 'bio'
+    | 'location'
+    | 'phone'
+    | 'currentRole'
+    | 'currentCompany'
+    | 'companyName'
+    | 'companyWebsite'
+    | 'companyLegalName'
+    | 'companyLogoUrl'
+    | 'companyIndustry'
+    | 'companySize'
+    | 'companyType'
+    | 'companyAddress'
+    | 'companyState'
+    | 'companyPinCode'
+    | 'companyAbout'
+    | 'linkedinUrl'
+    | 'summary'
+    | 'preferredLocations'
+    | 'preferredRole'
+    | 'preferredSalary'
+    | 'preferredShift'
+    | 'jobType'
+    | 'employmentType'
+    | 'totalExperience'
+    | 'currentSalary'
+    | 'noticePeriod'
+    | 'skills'
+    | 'openToWork'
+  >
 > & { name?: string };
 
 export interface RecruiterApprovalItem {
