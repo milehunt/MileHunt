@@ -39,6 +39,7 @@ import { MemberProfileModal } from '../components/modals/MemberProfileModal';
 import { ImageLightbox } from '../components/common/ImageLightbox';
 import { UserAvatar } from '../components/common/UserAvatar';
 import { ProfileEditModal } from '../components/profile/ProfileEditModal';
+import { RecruiterProfileView } from '../components/profile/RecruiterProfileView';
 import { INDIA_CITIES } from '../constants/indiaCities';
 import { INDIA_STATES } from '../constants/indiaStates';
 import { resolveApiUrl } from '../lib/api';
@@ -676,6 +677,10 @@ export function ProfilePage() {
       'Social links updated!'
     );
   };
+
+  if (user?.role === 'recruiter') {
+    return <RecruiterProfileView />;
+  }
 
   if (profileLoading && !profile.name && !user?.name) {
     return (
@@ -1559,12 +1564,10 @@ export function ProfilePage() {
             >
               <Send className="h-3.5 w-3.5 text-[#F25C19]" />
               <span>
-                {user?.role === 'recruiter'
-                  ? 'Dashboard'
-                  : user?.role === 'admin'
-                    ? 'Admin'
-                    : user?.role === 'employee'
-                      ? 'Employee'
+                {user?.role === 'admin'
+                  ? 'Admin'
+                  : user?.role === 'employee'
+                    ? 'Employee'
                     : 'Applications'}
               </span>
             </button>
