@@ -17,6 +17,11 @@ const postJobSchema = z
     maxSalary: z.coerce.number().min(2).max(500),
     salaryNegotiable: z.boolean().default(false),
     workMode: z.enum(['Hybrid', 'Remote', 'On-site']),
+    experience: z
+      .string()
+      .trim()
+      .min(1, 'Experience is required')
+      .max(40, 'Experience must be 40 characters or fewer'),
     skills: z.string().trim().min(2, 'Add at least one skill'),
     description: z
       .string()
@@ -139,6 +144,7 @@ function PostJobModalContent() {
       maxSalary: 16,
       salaryNegotiable: false,
       workMode: 'Hybrid',
+      experience: '1–3 yrs',
     },
   });
   const salaryNegotiable = watch('salaryNegotiable');
@@ -279,6 +285,27 @@ function PostJobModalContent() {
               </select>
               {errors.workMode && <p className="mt-1 text-xs text-rose-600">{errors.workMode.message}</p>}
             </div>
+          </div>
+
+          <div>
+            <label
+              htmlFor="post-job-experience"
+              className="mb-1 block text-xs font-semibold text-[#0E2239]"
+            >
+              Experience
+            </label>
+            <input
+              id="post-job-experience"
+              {...register('experience')}
+              type="text"
+              placeholder="e.g., 0–3 yrs, Fresher"
+              className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2.5 text-sm focus:border-[#F25C19] focus:outline-none"
+            />
+            {errors.experience && (
+              <p className="mt-1 text-xs text-rose-600">
+                {errors.experience.message}
+              </p>
+            )}
           </div>
 
           <div>
