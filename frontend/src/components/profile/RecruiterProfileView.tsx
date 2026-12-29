@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   BadgeCheck,
@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { INDIA_STATES } from '../../constants/indiaStates';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
+import { calculateProfileCompletion } from '../../utils/profileCompletion';
+import { MatchRing } from '../common/MatchRing';
 import { CompanyLogoPicker } from '../jobs/CompanyLogoPicker';
 
 const INPUT_CLASS =
@@ -101,6 +103,59 @@ export function RecruiterProfileView() {
   const [companyAbout, setCompanyAbout] = useState(profile.companyAbout || '');
 
   const [saving, setSaving] = useState(false);
+
+  const completionPercent = useMemo(
+    () =>
+      calculateProfileCompletion(
+        {
+          name: name.trim(),
+          role: 'recruiter',
+          companyName: companyDisplayName.trim(),
+          companyWebsite: companyWebsite.trim(),
+        },
+        {
+          ...profile,
+          name: name.trim(),
+          currentRole: designation.trim(),
+          phone: phone.trim(),
+          companyLegalName: companyLegalName.trim(),
+          currentCompany: companyDisplayName.trim(),
+          companyName: companyDisplayName.trim(),
+          companyIndustry: companyIndustry.trim(),
+          companySize: companySize.trim(),
+          companyType: companyType.trim(),
+          companyAddress: companyAddress.trim(),
+          location: companyCity.trim(),
+          companyState: companyState.trim(),
+          companyPinCode: companyPinCode.trim(),
+          companyWebsite: companyWebsite.trim(),
+          companyAbout: companyAbout.trim(),
+          links: {
+            github: profile.links?.github ?? '',
+            linkedin: companyLinkedIn.trim(),
+            portfolio: companyWebsite.trim(),
+          },
+        }
+      ),
+    [
+      companyAbout,
+      companyAddress,
+      companyCity,
+      companyDisplayName,
+      companyIndustry,
+      companyLegalName,
+      companyLinkedIn,
+      companyPinCode,
+      companySize,
+      companyState,
+      companyType,
+      companyWebsite,
+      designation,
+      name,
+      phone,
+      profile,
+    ]
+  );
 
   useEffect(() => {
     void fetchProfile();
@@ -206,6 +261,47 @@ export function RecruiterProfileView() {
           </button>
         </div>
       )}
+
+      <section className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-4 shadow-xs sm:flex-row sm:items-center sm:justify-between dark:border-[#262e3d] dark:bg-[#161b26]">
+        <div className="flex items-center gap-3.5">
+          <MatchRing score={completionPercent} />
+          <div>
+            <p className="font-display text-sm font-extrabold text-[#0E2239] sm:text-base dark:text-white">
+              Profile {completionPercent}% complete
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              {completionPercent >= 95
+                ? 'Save changes to keep your profile verified.'
+                : completionPercent >= 80
+                  ? 'You can post jobs. Fill the remaining fields to reach 100%.'
+                  : 'Complete 80% to post jobs and 95% for automatic verification.'}
+            </p>
+          </div>
+        </div>
+        <div className="w-full sm:w-56">
+          <div className="mb-1 flex items-center justify-between text-[11px] font-bold text-[#0E2239] dark:text-slate-200">
+            <span>Profile strength</span>
+            <span className={completionPercent >= 95 ? 'text-emerald-600' : 'text-[#F25C19]'}>
+              {completionPercent}%
+            </span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="Profile completion"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={completionPercent}
+            className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"
+          >
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                completionPercent >= 95 ? 'bg-emerald-500' : 'bg-[#F25C19]'
+              }`}
+              style={{ width: `${completionPercent}%` }}
+            />
+          </div>
+        </div>
+      </section>
 
       <form
         onSubmit={(e) => void handleSave(e)}
