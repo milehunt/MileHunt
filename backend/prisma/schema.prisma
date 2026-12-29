@@ -113,6 +113,8 @@ model User {
   applications        Application[]
   shortlists          RecruiterShortlist[] @relation("RecruiterShortlists")
   shortlistedBy       RecruiterShortlist[] @relation("ShortlistedSeeker")
+  profileViewsSent     ProfileView[]       @relation("RecruiterProfileViews")
+  profileViewsReceived ProfileView[]       @relation("ViewedSeeker")
   sentMessages        Message[]            @relation("SentMessages")
   receivedMessages    Message[]            @relation("ReceivedMessages")
   sentConnections     Connection[]         @relation("SentConnections")
@@ -292,6 +294,18 @@ model RecruiterShortlist {
   createdAt   DateTime @default(now())
 
   @@unique([recruiterId, candidateId])
+}
+
+model ProfileView {
+  id          String   @id @default(cuid())
+  recruiterId String
+  recruiter   User     @relation("RecruiterProfileViews", fields: [recruiterId], references: [id], onDelete: Cascade)
+  candidateId String
+  candidate   User     @relation("ViewedSeeker", fields: [candidateId], references: [id], onDelete: Cascade)
+  viewedAt    DateTime @default(now())
+
+  @@unique([recruiterId, candidateId])
+  @@index([candidateId, viewedAt])
 }
 
 model Report {

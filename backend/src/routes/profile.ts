@@ -40,8 +40,9 @@ import {
   type ProfileCompletionData,
 } from '../lib/profileCompletion.js';
 import { parseIndiaLocation } from '../lib/indiaLocation.js';
+import { recordRecruiterProfileView } from '../lib/profileViews.js';
 import { serializeUser } from '../lib/serializers.js';
-import { requireAuth } from '../middleware/auth.js';
+import { optionalAuth, requireAuth } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
 
 const MAX_RESUMES_PER_USER = 5;
@@ -147,10 +148,11 @@ const SHORTLISTED_STATUSES = ['Shortlisted', 'Interview Scheduled', 'Hired'];
 
 interface RecruiterActivityItem {
   id: string;
-  type: 'resume' | 'bookmark' | 'shortlist';
+  type: 'view' | 'resume' | 'bookmark' | 'shortlist';
   title: string;
   subtitle: string;
   date: string;
+  occurredAt?: string;
 }
 
 interface RecruiterPerformance {
@@ -158,6 +160,7 @@ interface RecruiterPerformance {
     resumeDownloads: number;
     profileBookmarked: number;
     profileShortlisted: number;
+    profileViewed: number;
   };
   recruiterActivity: RecruiterActivityItem[];
 }
@@ -174,48 +177,74 @@ async function loadRecruiterPerformance(
   userId: string,
   resumeDownloads: number
 ): Promise<RecruiterPerformance> {
-  const [bookmarksCount, bookmarks, shortlistedCount, shortlistedApps] =
-    await Promise.all([
-      prisma.recruiterShortlist.count({ where: { candidateId: userId } }),
-      prisma.recruiterShortlist.findMany({
-        where: { candidateId: userId },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-        select: {
-          id: true,
-          createdAt: true,
-          recruiter: { select: { name: true, city: true } },
-        },
-      }),
-      prisma.application.count({
-        where: {
-          userId,
-          status: { in: SHORTLISTED_STATUSES },
-        },
-      }),
-      prisma.application.findMany({
-        where: {
-          userId,
-          status: { in: SHORTLISTED_STATUSES },
-        },
-        orderBy: { updatedAt: 'desc' },
-        take: 10,
-        select: {
-          id: true,
-          status: true,
-          updatedAt: true,
-          job: { select: { title: true, company: true } },
-        },
-      }),
-    ]);
+  const [
+    viewsCount,
+    views,
+    bookmarksCount,
+    bookmarks,
+    shortlistedCount,
+    shortlistedApps,
+  ] = await Promise.all([
+    prisma.profileView.count({ where: { candidateId: userId } }),
+    prisma.profileView.findMany({
+      where: { candidateId: userId },
+      orderBy: { viewedAt: 'desc' },
+      take: 10,
+      select: {
+        id: true,
+        viewedAt: true,
+        recruiter: { select: { name: true, companyName: true, city: true } },
+      },
+    }),
+    prisma.recruiterShortlist.count({ where: { candidateId: userId } }),
+    prisma.recruiterShortlist.findMany({
+      where: { candidateId: userId },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: {
+        id: true,
+        createdAt: true,
+        recruiter: { select: { name: true, city: true } },
+      },
+    }),
+    prisma.application.count({
+      where: {
+        userId,
+        status: { in: SHORTLISTED_STATUSES },
+      },
+    }),
+    prisma.application.findMany({
+      where: {
+        userId,
+        status: { in: SHORTLISTED_STATUSES },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 10,
+      select: {
+        id: true,
+        status: true,
+        updatedAt: true,
+        job: { select: { title: true, company: true } },
+      },
+    }),
+  ]);
 
   const recruiterActivity: RecruiterActivityItem[] = [
+    ...views.map((v) => ({
+      id: `pv-${v.id}`,
+      type: 'view' as const,
+      title: `Viewed by ${v.recruiter.name}`,
+      subtitle: v.recruiter.companyName || v.recruiter.city || 'Recruiter',
+      date: formatShortDate(v.viewedAt),
+      occurredAt: v.viewedAt.toISOString(),
+    })),
     ...shortlistedApps.map((app) => ({
       id: `sl-${app.id}`,
       type: 'shortlist' as const,
       title: `${app.status} for ${app.job.title}`,
       subtitle: app.job.company || 'MileHunt Employer',
       date: formatShortDate(app.updatedAt),
+      occurredAt: app.updatedAt.toISOString(),
     })),
     ...bookmarks.map((b) => ({
       id: `bm-${b.id}`,
@@ -223,14 +252,18 @@ async function loadRecruiterPerformance(
       title: `Bookmarked by ${b.recruiter.name}`,
       subtitle: b.recruiter.city || 'Recruiter',
       date: formatShortDate(b.createdAt),
+      occurredAt: b.createdAt.toISOString(),
     })),
-  ].slice(0, 15);
+  ]
+    .sort((a, b) => (b.occurredAt ?? '').localeCompare(a.occurredAt ?? ''))
+    .slice(0, 15);
 
   return {
     recruiterStats: {
       resumeDownloads,
       profileBookmarked: bookmarksCount,
       profileShortlisted: shortlistedCount,
+      profileViewed: viewsCount,
     },
     recruiterActivity,
   };
@@ -354,6 +387,7 @@ function formatProfileResponse(
       resumeDownloads: profile?.resumeDownloads ?? 0,
       profileBookmarked: 0,
       profileShortlisted: 0,
+      profileViewed: 0,
     },
     recruiterActivity: performance?.recruiterActivity ?? [],
     skills: profile?.skills ?? [],
@@ -392,7 +426,7 @@ export function createProfileRouter() {
   const router = Router();
 
   // Public, read-only profile used by candidate links in HR notification emails.
-  router.get('/members/:memberId', async (req, res, next) => {
+  router.get('/members/:memberId', optionalAuth, async (req, res, next) => {
     try {
       const memberId = String(req.params.memberId ?? '').trim();
       if (!memberId) throw new AppError(400, 'INVALID_MEMBER', 'Invalid member ID');
@@ -449,6 +483,8 @@ export function createProfileRouter() {
       if (!member || member.status !== 'Active' || member.emailVerified === false) {
         throw new AppError(404, 'NOT_FOUND', 'Candidate profile not found');
       }
+
+      await recordRecruiterProfileView({ viewer: req.user, target: member });
 
       const connections = await prisma.connection.findMany({
         where: {

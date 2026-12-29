@@ -17,6 +17,7 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Eye,
   FileText,
   Globe,
   GraduationCap,
@@ -44,6 +45,7 @@ import { INDIA_CITIES } from '../constants/indiaCities';
 import { INDIA_STATES } from '../constants/indiaStates';
 import { resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
+import { getProfileViewNotificationId } from '../utils/notifications';
 import { calculateProfileCompletion } from '../utils/profileCompletion';
 import type { EducationItem, ExperienceItem } from '../types';
 
@@ -116,6 +118,10 @@ export function ProfilePage() {
   const fetchChatPeople = useMileHuntStore((s) => s.fetchChatPeople);
   const chatPeopleLoading = useMileHuntStore((s) => s.chatPeopleLoading);
   const chatPeopleError = useMileHuntStore((s) => s.chatPeopleError);
+  const seenNotificationIds = useMileHuntStore((s) => s.seenNotificationIds);
+  const markAllNotificationsRead = useMileHuntStore(
+    (s) => s.markAllNotificationsRead
+  );
   const showToast = useMileHuntStore((s) => s.showToast);
 
   const [activeModal, setActiveModal] = useState<ActiveModal>(null);
@@ -247,12 +253,30 @@ export function ProfilePage() {
     resumeDownloads: 0,
     profileBookmarked: 0,
     profileShortlisted: 0,
+    profileViewed: 0,
   };
+  const profileViewedCount = recruiterStats.profileViewed ?? 0;
   const totalRecruiterActions =
+    profileViewedCount +
     recruiterStats.resumeDownloads +
     recruiterStats.profileBookmarked +
     recruiterStats.profileShortlisted;
   const recruiterActivity = profile.recruiterActivity ?? [];
+  const unseenViewNotifIds = useMemo(
+    () =>
+      recruiterActivity
+        .filter((item) => item.type === 'view')
+        .slice(0, 10)
+        .map((item) => getProfileViewNotificationId(item))
+        .filter((id) => !seenNotificationIds.includes(id)),
+    [recruiterActivity, seenNotificationIds]
+  );
+  const openPerformanceModal = () => {
+    setActiveModal('performance');
+    if (unseenViewNotifIds.length > 0) {
+      markAllNotificationsRead(unseenViewNotifIds);
+    }
+  };
 
   const completionScore = useMemo(
     () => calculateProfileCompletion(user, profile),
@@ -811,17 +835,33 @@ export function ProfilePage() {
               {totalRecruiterActions}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-[#0E2239] dark:text-white">
-                Recruiter actions
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-sm font-bold text-[#0E2239] dark:text-white">
+                  Recruiter actions
+                </p>
+                {unseenViewNotifIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={openPerformanceModal}
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#F25C19]/10 px-2 py-0.5 text-[10px] font-bold text-[#F25C19] transition hover:bg-[#F25C19]/15"
+                  >
+                    <Eye className="h-3 w-3" />
+                    <span>
+                      {unseenViewNotifIds.length} new{' '}
+                      {unseenViewNotifIds.length === 1 ? 'view' : 'views'}
+                    </span>
+                  </button>
+                )}
+              </div>
               <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                {profileViewedCount} Profile viewed,{' '}
                 {recruiterStats.resumeDownloads} Resume downloaded,{' '}
                 {recruiterStats.profileBookmarked} Profile bookmarked,{' '}
                 {recruiterStats.profileShortlisted} Profile shortlisted
               </p>
               <button
                 type="button"
-                onClick={() => setActiveModal('performance')}
+                onClick={openPerformanceModal}
                 className="mt-2 inline-flex cursor-pointer items-center text-xs font-bold text-sky-600 transition hover:underline dark:text-sky-400"
               >
                 View details
@@ -1457,7 +1497,15 @@ export function ProfilePage() {
         onClose={() => setActiveModal(null)}
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center dark:border-[#262e3d] dark:bg-[#0f141c]">
+              <p className="font-display text-xl font-extrabold text-[#0E2239] dark:text-white">
+                {profileViewedCount}
+              </p>
+              <p className="mt-0.5 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                Profile viewed
+              </p>
+            </div>
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3 text-center dark:border-[#262e3d] dark:bg-[#0f141c]">
               <p className="font-display text-xl font-extrabold text-[#0E2239] dark:text-white">
                 {recruiterStats.resumeDownloads}
@@ -1506,10 +1554,14 @@ export function ProfilePage() {
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
                         item.type === 'shortlist'
                           ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-300'
-                          : 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
+                          : item.type === 'view'
+                            ? 'bg-sky-50 text-sky-600 dark:bg-sky-500/20 dark:text-sky-300'
+                            : 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300'
                       }`}
                     >
-                      {item.type === 'bookmark' ? (
+                      {item.type === 'view' ? (
+                        <Eye className="h-4 w-4" />
+                      ) : item.type === 'bookmark' ? (
                         <Bookmark className="h-4 w-4" />
                       ) : item.type === 'shortlist' ? (
                         <CheckCircle2 className="h-4 w-4" />

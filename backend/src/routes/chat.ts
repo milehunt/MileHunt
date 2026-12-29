@@ -7,6 +7,7 @@ import {
   stripContactInfo,
 } from '../lib/contactFilter.js';
 import { prisma } from '../lib/prisma.js';
+import { recordRecruiterProfileView } from '../lib/profileViews.js';
 import { formatRelativeTime } from '../lib/serializers.js';
 import { requireAuth } from '../middleware/auth.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -499,6 +500,8 @@ export function createChatRouter() {
       if (!member || member.status !== 'Active' || member.emailVerified === false) {
         throw new AppError(404, 'NOT_FOUND', 'Member profile not found');
       }
+
+      await recordRecruiterProfileView({ viewer: req.user, target: member });
 
       const isSelf = member.id === meId;
       const [relConn, acceptedConnections] = await Promise.all([

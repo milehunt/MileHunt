@@ -13,15 +13,25 @@ export function useNotificationsData() {
   const platformSettings = useMileHuntStore((s) => s.platformSettings);
   const chatPeople = useMileHuntStore((s) => s.chatPeople);
   const connectionAlerts = useMileHuntStore((s) => s.connectionAlerts);
+  const profile = useMileHuntStore((s) => s.profile);
   const fetchChatPeople = useMileHuntStore((s) => s.fetchChatPeople);
+  const fetchProfile = useMileHuntStore((s) => s.fetchProfile);
   const seenNotificationIds = useMileHuntStore((s) => s.seenNotificationIds);
 
   useEffect(() => {
     if (!isAuthenticated) return;
     void fetchChatPeople({ silent: true });
-    const timer = window.setInterval(() => void fetchChatPeople({ silent: true }), 30_000);
+    if (user?.role === 'seeker') {
+      void fetchProfile({ silent: true });
+    }
+    const timer = window.setInterval(() => {
+      void fetchChatPeople({ silent: true });
+      if (user?.role === 'seeker') {
+        void fetchProfile({ silent: true });
+      }
+    }, 30_000);
     return () => window.clearInterval(timer);
-  }, [isAuthenticated, fetchChatPeople]);
+  }, [isAuthenticated, user?.role, fetchChatPeople, fetchProfile]);
 
   const items = useMemo(
     () =>
@@ -36,6 +46,7 @@ export function useNotificationsData() {
         platformSettings,
         chatPeople,
         connectionAlerts,
+        recruiterActivity: profile.recruiterActivity,
       }),
     [
       isAuthenticated,
@@ -48,6 +59,7 @@ export function useNotificationsData() {
       platformSettings,
       chatPeople,
       connectionAlerts,
+      profile.recruiterActivity,
     ]
   );
 

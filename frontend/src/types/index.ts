@@ -78,14 +78,16 @@ export interface RecruiterStats {
   resumeDownloads: number;
   profileBookmarked: number;
   profileShortlisted: number;
+  profileViewed?: number;
 }
 
 export interface RecruiterActivityItem {
   id: string;
-  type: 'resume' | 'bookmark' | 'shortlist';
+  type: 'view' | 'resume' | 'bookmark' | 'shortlist';
   title: string;
   subtitle: string;
   date: string;
+  occurredAt?: string;
 }
 
 export interface ResumeItem {

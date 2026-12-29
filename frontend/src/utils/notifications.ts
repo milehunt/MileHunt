@@ -6,6 +6,7 @@ import type {
   ConnectionPostAlert,
   Job,
   PlatformSettings,
+  RecruiterActivityItem,
   ReportItem,
 } from '../types';
 
@@ -33,6 +34,13 @@ export interface NotificationSource {
   platformSettings: PlatformSettings;
   chatPeople?: ChatPerson[];
   connectionAlerts?: ConnectionPostAlert[];
+  recruiterActivity?: RecruiterActivityItem[];
+}
+
+export function getProfileViewNotificationId(
+  item: Pick<RecruiterActivityItem, 'id' | 'occurredAt' | 'date'>
+): string {
+  return `profile-view:${item.id}:${item.occurredAt || item.date}`;
 }
 
 export function buildNotifications(src: NotificationSource): NotificationItem[] {
@@ -104,8 +112,21 @@ export function buildNotifications(src: NotificationSource): NotificationItem[] 
     });
   }
 
-  // Seeker real application status updates
+  // Seeker real profile views & application status updates
   if (src.user.role === 'seeker') {
+    for (const item of (src.recruiterActivity ?? [])
+      .filter((a) => a.type === 'view')
+      .slice(0, 10)) {
+      items.push({
+        id: getProfileViewNotificationId(item),
+        title: item.title,
+        description: `${item.subtitle} viewed your profile.`,
+        meta: item.date || 'Profile view',
+        tone: 'info',
+        path: '/profile',
+      });
+    }
+
     for (const app of src.applications.slice(0, 10)) {
       const jobTitle = app.job?.title ?? `Job #${app.jobId}`;
       const company = app.job?.company ? ` at ${app.job.company}` : '';

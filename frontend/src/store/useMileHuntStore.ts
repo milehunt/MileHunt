@@ -274,7 +274,7 @@ interface MileHuntState {
     razorpay_signature: string;
   }) => Promise<void>;
 
-  fetchProfile: () => Promise<void>;
+  fetchProfile: (options?: { silent?: boolean }) => Promise<void>;
   updateProfile: (
     updates: Partial<UserProfile>,
     toastMessage?: string
@@ -969,8 +969,11 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
     get().showToast(res.message);
   },
 
-  fetchProfile: async () => {
-    set({ profileLoading: true, profileError: null });
+  fetchProfile: async (options) => {
+    const silent = Boolean(options?.silent);
+    if (!silent) {
+      set({ profileLoading: true, profileError: null });
+    }
     try {
       const { profile } = await api.get<{ profile: UserProfile }>('/api/profile');
       set((state) => ({
@@ -981,14 +984,15 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
           : state.user && profile.avatarUrl
             ? { user: { ...state.user, avatarUrl: profile.avatarUrl } }
           : {}),
-        profileLoading: false,
-        profileError: null,
+        ...(silent ? {} : { profileLoading: false, profileError: null }),
       }));
     } catch (err) {
-      set({
-        profileLoading: false,
-        profileError: getErrorMessage(err, 'Unable to load profile'),
-      });
+      if (!silent) {
+        set({
+          profileLoading: false,
+          profileError: getErrorMessage(err, 'Unable to load profile'),
+        });
+      }
     }
   },
 

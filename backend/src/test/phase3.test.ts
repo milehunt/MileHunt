@@ -469,6 +469,11 @@ vi.mock('../lib/prisma.js', () => ({
       count: vi.fn(async () => 0),
       findMany: vi.fn(async () => []),
     },
+    profileView: {
+      count: vi.fn(async () => 0),
+      findMany: vi.fn(async () => []),
+      upsert: vi.fn(async () => ({ id: 'pv-1' })),
+    },
     message: {
       count: vi.fn(async () => 0),
       findMany: vi.fn(async () => []),
