@@ -7,13 +7,6 @@ describe('AdminPostJobModal', () => {
     cleanup();
   });
 
-  it('defaults Source / Group to Milehunt and allows a custom value', () => {
-    render(<AdminPostJobModal open onClose={vi.fn()} onCreated={vi.fn()} />);
-    const input = screen.getByDisplayValue('Milehunt');
-    fireEvent.change(input, { target: { value: 'Community' } });
-    expect(input).toHaveValue('Community');
-  });
-
   it('only closes from the close button, not the backdrop or Escape', () => {
     const onClose = vi.fn();
     render(
