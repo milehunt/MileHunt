@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { ApiError, api, setUnauthorizedHandler } from '../lib/api';
+import { calculateProfileCompletion } from '../utils/profileCompletion';
 import type {
   AdBanner,
   AdminAuditLogItem,
@@ -2041,20 +2042,7 @@ export const useMileHuntStore = create<MileHuntState>((set, get) => ({
         set({ postJobModalOpen: true });
         return;
       }
-      const checks = [
-        Boolean(user?.name?.trim()),
-        Boolean(profile.currentRole || profile.headline),
-        Boolean(profile.summary || profile.bio),
-        Boolean(profile.location),
-        Boolean(profile.phone),
-        profile.skills.length >= 3,
-        profile.experience.length >= 1,
-        profile.education.length >= 1,
-        Boolean(profile.preferredRole || profile.preferredLocations.length),
-        Boolean(profile.hasResume || profile.resumes?.length || profile.resumeName),
-        Boolean(profile.links.linkedin || profile.links.github || profile.links.portfolio),
-      ];
-      const pct = Math.round((checks.filter(Boolean).length / checks.length) * 100);
+      const pct = calculateProfileCompletion(user, profile);
       if (pct < 80) {
         get().showToast(
           `Please complete at least 80% of your profile to post a job (currently ${pct}%).`,

@@ -19,6 +19,7 @@ import { UserAvatar } from '../common/UserAvatar';
 import { useMileHuntStore } from '../../store/useMileHuntStore';
 import type { UserRole } from '../../types';
 import { useNotificationsData } from '../../hooks/useNotificationsData';
+import { calculateProfileCompletion } from '../../utils/profileCompletion';
 import { NotificationsDropdown } from './NotificationsPopover';
 
 const PROTECTED_PATHS = ['/recruiter', '/saved', '/applications', '/messages', '/profile', '/admin'];
@@ -74,22 +75,10 @@ export function Navbar({ onReportBug }: NavbarProps) {
   const setCommandPaletteOpen = useMileHuntStore((s) => s.setCommandPaletteOpen);
   const isVerified = Boolean(user?.verified);
   const profile = useMileHuntStore((s) => s.profile);
-  const profileCompletion = useMemo(() => {
-    const checks = [
-      Boolean((profile.name || user?.name || '').trim()),
-      Boolean(profile.currentRole || profile.headline),
-      Boolean(profile.summary || profile.bio),
-      Boolean(profile.location),
-      Boolean(profile.phone),
-      profile.skills.length >= 3,
-      profile.experience.length >= 1,
-      profile.education.length >= 1,
-      Boolean(profile.preferredRole || profile.preferredLocations.length > 0),
-      Boolean(profile.resumes?.length || profile.resumeName),
-      Boolean(profile.links.linkedin || profile.links.github || profile.links.portfolio),
-    ];
-    return Math.round((checks.filter(Boolean).length / checks.length) * 100);
-  }, [profile, user?.name]);
+  const profileCompletion = useMemo(
+    () => calculateProfileCompletion(user, profile),
+    [profile, user]
+  );
 
   const isSeeker = !isAuthenticated || user?.role === 'seeker';
   const isRecruiter = isAuthenticated && user?.role === 'recruiter';

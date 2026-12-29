@@ -44,6 +44,7 @@ import { INDIA_CITIES } from '../constants/indiaCities';
 import { INDIA_STATES } from '../constants/indiaStates';
 import { resolveApiUrl } from '../lib/api';
 import { useMileHuntStore } from '../store/useMileHuntStore';
+import { calculateProfileCompletion } from '../utils/profileCompletion';
 import type { EducationItem, ExperienceItem } from '../types';
 
 type ActiveModal =
@@ -253,24 +254,10 @@ export function ProfilePage() {
     recruiterStats.profileShortlisted;
   const recruiterActivity = profile.recruiterActivity ?? [];
 
-  const completionScore = useMemo(() => {
-    const checks = [
-      Boolean((profile.name || user?.name || '').trim()),
-      Boolean(profile.currentRole || profile.headline),
-      Boolean(profile.summary || profile.bio),
-      Boolean(profile.location),
-      Boolean(profile.phone),
-      profile.skills.length >= 3,
-      profile.experience.length >= 1,
-      profile.education.length >= 1,
-      Boolean(profile.preferredRole || profile.preferredLocations.length > 0),
-      Boolean(profile.resumes?.length || profile.resumeName),
-      Boolean(
-        profile.links.linkedin || profile.links.github || profile.links.portfolio
-      ),
-    ];
-    return Math.round((checks.filter(Boolean).length / checks.length) * 100);
-  }, [profile, user?.name]);
+  const completionScore = useMemo(
+    () => calculateProfileCompletion(user, profile),
+    [profile, user]
+  );
 
   // Modal openers
   const openHeroModal = () => {

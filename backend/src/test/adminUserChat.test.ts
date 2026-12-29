@@ -68,6 +68,35 @@ vi.mock('../lib/prisma.js', () => ({
                     linkedinUrl: '',
                     portfolioUrl: '',
                   }
+                : u.id === 'recruiter-1'
+                  ? {
+                      headline: '',
+                      bio: '',
+                      location: 'Mumbai',
+                      phone: '+91 98765 43210',
+                      currentRole: 'HR Manager',
+                      currentCompany: 'Acme Tech',
+                      companyLegalName: 'Acme Technologies Pvt. Ltd.',
+                      companyLogoUrl: '',
+                      companyIndustry: 'IT',
+                      companySize: '11–50 employees',
+                      companyType: 'Private Limited',
+                      companyAddress: '123 MG Road',
+                      companyState: 'Maharashtra',
+                      companyPinCode: '400001',
+                      companyAbout: 'Building great products.',
+                      summary: '',
+                      preferredLocations: [],
+                      preferredRole: '',
+                      skills: [],
+                      experience: [],
+                      education: [],
+                      resumeName: '',
+                      resumeUrl: '',
+                      githubUrl: '',
+                      linkedinUrl: 'https://linkedin.com/company/acme-tech',
+                      portfolioUrl: 'https://acme.example.com',
+                    }
                 : null,
             _count: { resumes: u.id === 'seeker-1' ? 1 : 0 },
           }))
@@ -250,6 +279,28 @@ describe('admin users profileCompletion and direct chat email', () => {
       permissions: [],
       isActive: true,
     });
+    mockUsers.set('recruiter-1', {
+      id: 'recruiter-1',
+      name: 'trueHRS',
+      email: 'hr@acme.example.com',
+      role: 'recruiter',
+      status: 'Active',
+      verified: false,
+      emailVerified: true,
+      approvalStatus: 'approved',
+      companyName: 'Acme Tech',
+      companyWebsite: 'https://acme.example.com',
+      rejectionReason: '',
+      requestedAt: null,
+      approvedAt: null,
+      tokenVersion: 0,
+      city: 'Mumbai',
+      joinedAt: '29 Dec 2026',
+      createdAt: new Date('2026-12-29T00:00:00.000Z'),
+      avatarUrl: null,
+      permissions: [],
+      isActive: true,
+    });
   });
 
   it('returns computed profileCompletion percentages in GET /api/admin/users', async () => {
@@ -260,8 +311,10 @@ describe('admin users profileCompletion and direct chat email', () => {
 
     expect(res.status).toBe(200);
     const seeker = res.body.items.find((u: { id: string }) => u.id === 'seeker-1');
+    const recruiter = res.body.items.find((u: { id: string }) => u.id === 'recruiter-1');
     const admin = res.body.items.find((u: { id: string }) => u.id === 'admin-1');
     expect(seeker.profileCompletion).toBe(100);
+    expect(recruiter.profileCompletion).toBe(100);
     expect(admin.profileCompletion).toBe(9);
     expect(seeker.profile).toBeUndefined();
   });

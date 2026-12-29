@@ -620,7 +620,7 @@ export function createProfileRouter() {
         }),
         prisma.user.findUnique({
           where: { id: req.user!.id },
-          select: { companyName: true, companyWebsite: true },
+          select: { companyName: true, companyWebsite: true, city: true, state: true },
         }),
       ]);
       const performance = await loadRecruiterPerformance(
@@ -630,7 +630,8 @@ export function createProfileRouter() {
       const completionPercent = getProfileCompletionPercent(
         req.user!.name,
         profile,
-        resumeRows.length > 0
+        resumeRows.length > 0,
+        { role: req.user!.role, ...(userMeta ?? {}) }
       );
       const verified = await verifyUserWhenProfileIsComplete(
         req.user!.id,
@@ -768,13 +769,16 @@ export function createProfileRouter() {
         }),
         prisma.user.findUnique({
           where: { id: req.user!.id },
-          select: { companyName: true, companyWebsite: true },
+          select: { companyName: true, companyWebsite: true, city: true, state: true },
         }),
       ]);
       const verified = await verifyUserWhenProfileIsComplete(
         req.user!.id,
         req.user!.verified,
-        getProfileCompletionPercent(userName, profile, resumeRows.length > 0)
+        getProfileCompletionPercent(userName, profile, resumeRows.length > 0, {
+          role: req.user!.role,
+          ...(userMeta ?? {}),
+        })
       );
       res.json({
         profile: {
@@ -1021,13 +1025,26 @@ export function createProfileRouter() {
         });
         const resumes = formatResumeList(req.user!.id, resumeRows);
         const latest = resumes[0];
+        const userMeta =
+          req.user!.role === 'recruiter'
+            ? await prisma.user.findUnique({
+                where: { id: req.user!.id },
+                select: {
+                  companyName: true,
+                  companyWebsite: true,
+                  city: true,
+                  state: true,
+                },
+              })
+            : null;
         const verified = await verifyUserWhenProfileIsComplete(
           req.user!.id,
           req.user!.verified,
           getProfileCompletionPercent(
             req.user!.name,
             savedProfile,
-            resumeRows.length > 0
+            resumeRows.length > 0,
+            { role: req.user!.role, ...(userMeta ?? {}) }
           )
         );
 

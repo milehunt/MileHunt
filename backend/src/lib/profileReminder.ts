@@ -1,6 +1,7 @@
 import { sendEmail } from './email.js';
 import { getEnv } from './env.js';
 import { prisma } from './prisma.js';
+import { getProfileCompletionChecks } from './profileCompletion.js';
 
 const REMINDER_THRESHOLD = 80;
 const REMINDER_HOUR_IST = 16; // 4:00 PM IST
@@ -9,11 +10,26 @@ const TEMPLATE_NAME = 'profile_completion_reminder';
 
 export interface ProfileCompletionInput {
   name: string;
+  role?: string;
+  companyName?: string;
+  companyWebsite?: string;
+  city?: string;
+  state?: string;
   headline?: string;
   bio?: string;
   location?: string;
   phone?: string;
   currentRole?: string;
+  currentCompany?: string;
+  companyLegalName?: string;
+  companyLogoUrl?: string;
+  companyIndustry?: string;
+  companySize?: string;
+  companyType?: string;
+  companyAddress?: string;
+  companyState?: string;
+  companyPinCode?: string;
+  companyAbout?: string;
   summary?: string;
   preferredLocations?: string[];
   preferredRole?: string;
@@ -21,6 +37,7 @@ export interface ProfileCompletionInput {
   experience?: unknown;
   education?: unknown;
   resumeName?: string;
+  resumeUrl?: string;
   resumesCount?: number;
   githubUrl?: string;
   linkedinUrl?: string;
@@ -31,47 +48,18 @@ export function calculateProfileCompletion(input: ProfileCompletionInput): {
   percent: number;
   missing: string[];
 } {
-  const checks: Array<{ label: string; done: boolean }> = [
-    { label: 'Full name', done: Boolean(input.name.trim()) },
+  const checks = getProfileCompletionChecks(
+    input.name,
+    input,
+    (input.resumesCount ?? 0) > 0,
     {
-      label: 'Current role / headline',
-      done: Boolean(input.currentRole?.trim() || input.headline?.trim()),
-    },
-    {
-      label: 'Profile summary / bio',
-      done: Boolean(input.summary?.trim() || input.bio?.trim()),
-    },
-    { label: 'Location', done: Boolean(input.location?.trim()) },
-    { label: 'Phone number', done: Boolean(input.phone?.trim()) },
-    { label: 'At least 3 skills', done: (input.skills?.length ?? 0) >= 3 },
-    {
-      label: 'Work experience',
-      done: Array.isArray(input.experience) && input.experience.length >= 1,
-    },
-    {
-      label: 'Education',
-      done: Array.isArray(input.education) && input.education.length >= 1,
-    },
-    {
-      label: 'Career preferences',
-      done: Boolean(
-        input.preferredRole?.trim() ||
-          (input.preferredLocations?.length ?? 0) > 0
-      ),
-    },
-    {
-      label: 'Resume / CV',
-      done: Boolean((input.resumesCount ?? 0) > 0 || input.resumeName?.trim()),
-    },
-    {
-      label: 'Social / portfolio link',
-      done: Boolean(
-        input.linkedinUrl?.trim() ||
-          input.githubUrl?.trim() ||
-          input.portfolioUrl?.trim()
-      ),
-    },
-  ];
+      role: input.role,
+      companyName: input.companyName,
+      companyWebsite: input.companyWebsite,
+      city: input.city,
+      state: input.state,
+    }
+  );
 
   const completed = checks.filter((c) => c.done).length;
   const percent = Math.round((completed / checks.length) * 100);
@@ -255,6 +243,11 @@ export async function sendIncompleteProfileReminders(now = new Date()): Promise<
       id: true,
       name: true,
       email: true,
+      role: true,
+      companyName: true,
+      companyWebsite: true,
+      city: true,
+      state: true,
       profile: {
         select: {
           headline: true,
@@ -262,6 +255,16 @@ export async function sendIncompleteProfileReminders(now = new Date()): Promise<
           location: true,
           phone: true,
           currentRole: true,
+          currentCompany: true,
+          companyLegalName: true,
+          companyLogoUrl: true,
+          companyIndustry: true,
+          companySize: true,
+          companyType: true,
+          companyAddress: true,
+          companyState: true,
+          companyPinCode: true,
+          companyAbout: true,
           summary: true,
           preferredLocations: true,
           preferredRole: true,
@@ -269,6 +272,7 @@ export async function sendIncompleteProfileReminders(now = new Date()): Promise<
           experience: true,
           education: true,
           resumeName: true,
+          resumeUrl: true,
           githubUrl: true,
           linkedinUrl: true,
           portfolioUrl: true,
@@ -289,6 +293,11 @@ export async function sendIncompleteProfileReminders(now = new Date()): Promise<
   for (const user of users) {
     const { percent, missing } = calculateProfileCompletion({
       name: user.name,
+      role: user.role,
+      companyName: user.companyName,
+      companyWebsite: user.companyWebsite,
+      city: user.city,
+      state: user.state,
       ...(user.profile ?? {}),
       resumesCount: user._count.resumes,
     });

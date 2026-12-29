@@ -1086,6 +1086,7 @@ export function createAdminRouter() {
           requestedAt: true,
           approvedAt: true,
           city: true,
+          state: true,
           joinedAt: true,
           profile: {
             select: {
@@ -1094,6 +1095,16 @@ export function createAdminRouter() {
               location: true,
               phone: true,
               currentRole: true,
+              currentCompany: true,
+              companyLegalName: true,
+              companyLogoUrl: true,
+              companyIndustry: true,
+              companySize: true,
+              companyType: true,
+              companyAddress: true,
+              companyState: true,
+              companyPinCode: true,
+              companyAbout: true,
               summary: true,
               preferredLocations: true,
               preferredRole: true,
@@ -1116,7 +1127,14 @@ export function createAdminRouter() {
         profileCompletion: getProfileCompletionPercent(
           u.name,
           profile,
-          _count.resumes > 0 || Boolean(profile?.resumeUrl)
+          _count.resumes > 0 || Boolean(profile?.resumeUrl),
+          {
+            role: u.role,
+            companyName: u.companyName,
+            companyWebsite: u.companyWebsite,
+            city: u.city,
+            state: u.state,
+          }
         ),
       }));
 
@@ -2388,6 +2406,8 @@ export function createAdminRouter() {
           email: true,
           companyName: true,
           companyWebsite: true,
+          city: true,
+          state: true,
           emailVerified: true,
           verified: true,
           status: true,
@@ -2404,6 +2424,16 @@ export function createAdminRouter() {
               location: true,
               phone: true,
               currentRole: true,
+              currentCompany: true,
+              companyLegalName: true,
+              companyLogoUrl: true,
+              companyIndustry: true,
+              companySize: true,
+              companyType: true,
+              companyAddress: true,
+              companyState: true,
+              companyPinCode: true,
+              companyAbout: true,
               summary: true,
               preferredLocations: true,
               preferredRole: true,
@@ -2426,7 +2456,14 @@ export function createAdminRouter() {
         profileCompletion: getProfileCompletionPercent(
           u.name,
           profile,
-          _count.resumes > 0 || Boolean(profile?.resumeUrl)
+          _count.resumes > 0 || Boolean(profile?.resumeUrl),
+          {
+            role: 'recruiter',
+            companyName: u.companyName,
+            companyWebsite: u.companyWebsite,
+            city: u.city,
+            state: u.state,
+          }
         ),
         requestedAt: u.requestedAt ? u.requestedAt.toISOString() : null,
         approvedAt: u.approvedAt ? u.approvedAt.toISOString() : null,
