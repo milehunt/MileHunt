@@ -80,12 +80,7 @@ const createJobSchema = z
     experience: z.string().trim().min(1).max(40).default('1–3 yrs'),
     category: z.string().trim().max(80).optional(),
     skills: skillsInputSchema.default([]),
-    hiringGroup: z
-      .string()
-      .trim()
-      .min(2)
-      .max(100)
-      .default('Recruiter Direct Post'),
+    hiringGroup: z.string().trim().min(2).max(100).optional(),
     description: z
       .string()
       .trim()
@@ -363,7 +358,8 @@ export function createJobsRouter() {
             category: data.category || null,
             skills: data.skills,
             postedAgo: 'Just now',
-            hiringGroup: data.hiringGroup,
+            hiringGroup:
+              data.hiringGroup || req.user!.name.trim() || 'Recruiter Direct Post',
             description: data.description,
             moderationStatus: autoApprove ? 'Live' : 'Pending',
             featured: false,

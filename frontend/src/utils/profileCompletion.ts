@@ -12,9 +12,9 @@ export function calculateProfileCompletion(
       Boolean((profile.name || user.name || '').trim()),
       Boolean((profile.currentRole || '').trim()),
       Boolean((profile.phone || '').trim()),
-      Boolean((profile.companyLegalName || '').trim()),
       Boolean(
         (
+          profile.companyLegalName ||
           profile.currentCompany ||
           profile.companyName ||
           user.companyName ||

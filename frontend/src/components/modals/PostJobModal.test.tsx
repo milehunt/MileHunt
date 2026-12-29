@@ -11,17 +11,25 @@ describe('PostJobModal', () => {
     useMileHuntStore.setState({ postJobModalOpen: false, user: null });
   });
 
-  it('includes Experience with default value and submits custom experience', async () => {
+  it('auto-fills company, location, and logo from recruiter profile and submits custom experience', async () => {
     const postNewJob = vi.fn().mockResolvedValue({});
+    const fetchProfile = vi.fn().mockResolvedValue(undefined);
     useMileHuntStore.setState({
       postJobModalOpen: true,
       user: {
         id: 'rec-1',
-        name: 'Recruiter',
+        name: 'trueHRS',
         email: 'hr@example.com',
         role: 'recruiter',
         approvalStatus: 'approved',
       },
+      profile: {
+        ...useMileHuntStore.getState().profile,
+        companyLegalName: 'Acme Technologies Pvt. Ltd.',
+        location: 'Mumbai',
+        companyLogoUrl: 'https://cdn.example.com/acme.png',
+      },
+      fetchProfile,
       postNewJob,
     });
 
@@ -31,17 +39,20 @@ describe('PostJobModal', () => {
       </MemoryRouter>
     );
 
+    expect(screen.getByPlaceholderText('e.g., WorkGrid')).toHaveValue(
+      'Acme Technologies Pvt. Ltd.'
+    );
+    expect(screen.getByPlaceholderText('e.g., Mumbai')).toHaveValue('Mumbai');
+    expect(screen.getByAltText('Company logo preview')).toHaveAttribute(
+      'src',
+      'https://cdn.example.com/acme.png'
+    );
+
     const expInput = screen.getByLabelText('Experience');
     expect(expInput).toHaveValue('1–3 yrs');
 
     fireEvent.change(screen.getByPlaceholderText('e.g., Senior React Developer'), {
       target: { value: 'Frontend Engineer' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('e.g., WorkGrid'), {
-      target: { value: 'Acme Corp' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('e.g., Mumbai'), {
-      target: { value: 'Bengaluru' },
     });
     fireEvent.change(expInput, { target: { value: '2–5 yrs' } });
     fireEvent.change(screen.getByPlaceholderText('React, TypeScript, Node.js, Tailwind CSS'), {
@@ -55,7 +66,12 @@ describe('PostJobModal', () => {
 
     await waitFor(() => {
       expect(postNewJob).toHaveBeenCalledWith(
-        expect.objectContaining({ experience: '2–5 yrs' })
+        expect.objectContaining({
+          company: 'Acme Technologies Pvt. Ltd.',
+          location: 'Mumbai',
+          companyLogoUrl: 'https://cdn.example.com/acme.png',
+          experience: '2–5 yrs',
+        })
       );
     });
   });

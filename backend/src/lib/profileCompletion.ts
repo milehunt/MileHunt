@@ -51,8 +51,11 @@ export function getProfileCompletionChecks(
   options?: ProfileCompletionOptions
 ): ProfileCompletionCheck[] {
   if (options?.role === 'recruiter') {
-    const companyDisplayName =
-      profile?.currentCompany?.trim() || options.companyName?.trim() || '';
+    const companyLegalName =
+      profile?.companyLegalName?.trim() ||
+      profile?.currentCompany?.trim() ||
+      options.companyName?.trim() ||
+      '';
     const companyCity = profile?.location?.trim() || options.city?.trim() || '';
     const companyState =
       profile?.companyState?.trim() || options.state?.trim() || '';
@@ -63,11 +66,7 @@ export function getProfileCompletionChecks(
       { label: 'Full name', done: Boolean(userName.trim()) },
       { label: 'Designation', done: Boolean(profile?.currentRole?.trim()) },
       { label: 'Mobile number', done: Boolean(profile?.phone?.trim()) },
-      {
-        label: 'Legal company name',
-        done: Boolean(profile?.companyLegalName?.trim()),
-      },
-      { label: 'Brand / display name', done: Boolean(companyDisplayName) },
+      { label: 'Legal company name', done: Boolean(companyLegalName) },
       {
         label: 'Industry / sector',
         done: Boolean(profile?.companyIndustry?.trim()),

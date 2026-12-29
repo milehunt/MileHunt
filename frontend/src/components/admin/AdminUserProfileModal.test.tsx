@@ -170,7 +170,7 @@ describe('AdminUserProfileModal', () => {
     fireEvent.change(screen.getByLabelText('Designation'), {
       target: { value: 'HR Manager' },
     });
-    fireEvent.change(screen.getByLabelText('Brand / Display Name'), {
+    fireEvent.change(screen.getByLabelText('Legal Company Name'), {
       target: { value: 'Acme India' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
@@ -180,6 +180,7 @@ describe('AdminUserProfileModal', () => {
         'rec-1',
         expect.objectContaining({
           currentRole: 'HR Manager',
+          companyLegalName: 'Acme India',
           companyName: 'Acme India',
           currentCompany: 'Acme India',
         })

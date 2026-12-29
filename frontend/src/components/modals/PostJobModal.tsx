@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -126,9 +126,22 @@ export function PostJobModal() {
 }
 
 function PostJobModalContent() {
+  const user = useMileHuntStore((s) => s.user);
+  const profile = useMileHuntStore((s) => s.profile);
+  const fetchProfile = useMileHuntStore((s) => s.fetchProfile);
   const setOpen = useMileHuntStore((s) => s.setPostJobModalOpen);
   const postNewJob = useMileHuntStore((s) => s.postNewJob);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const defaultCompany = (
+    profile.companyLegalName ||
+    profile.currentCompany ||
+    profile.companyName ||
+    user?.companyName ||
+    ''
+  ).trim();
+  const defaultLocation = (profile.location || '').trim();
+  const defaultLogoUrl = (profile.companyLogoUrl || '').trim();
 
   const {
     register,
@@ -136,10 +149,13 @@ function PostJobModalContent() {
     reset,
     watch,
     setValue,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, dirtyFields },
   } = useForm<PostJobFormValues>({
     resolver: zodResolver(postJobSchema) as never,
     defaultValues: {
+      company: defaultCompany,
+      location: defaultLocation,
+      companyLogoUrl: defaultLogoUrl,
       minSalary: 10,
       maxSalary: 16,
       salaryNegotiable: false,
@@ -148,6 +164,32 @@ function PostJobModalContent() {
     },
   });
   const salaryNegotiable = watch('salaryNegotiable');
+
+  useEffect(() => {
+    if (user?.role === 'recruiter') {
+      void fetchProfile({ silent: true });
+    }
+  }, [user?.role, fetchProfile]);
+
+  useEffect(() => {
+    if (defaultCompany && !dirtyFields.company) {
+      setValue('company', defaultCompany);
+    }
+    if (defaultLocation && !dirtyFields.location) {
+      setValue('location', defaultLocation);
+    }
+    if (defaultLogoUrl && !dirtyFields.companyLogoUrl) {
+      setValue('companyLogoUrl', defaultLogoUrl);
+    }
+  }, [
+    defaultCompany,
+    defaultLocation,
+    defaultLogoUrl,
+    dirtyFields.company,
+    dirtyFields.location,
+    dirtyFields.companyLogoUrl,
+    setValue,
+  ]);
 
   const onSubmit = async (values: PostJobFormValues) => {
     setSubmitError(null);

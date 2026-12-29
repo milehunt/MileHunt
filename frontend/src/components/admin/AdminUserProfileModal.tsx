@@ -161,14 +161,14 @@ function toUpdate(
   isRecruiter: boolean
 ): AdminUserProfileUpdate {
   if (isRecruiter) {
-    const companyDisplay = draft.companyName.trim();
+    const legalCompany = draft.companyLegalName.trim();
     return {
       name: draft.name.trim(),
       currentRole: draft.currentRole.trim(),
       phone: draft.phone.trim(),
-      currentCompany: companyDisplay,
-      companyName: companyDisplay,
-      companyLegalName: draft.companyLegalName.trim(),
+      currentCompany: legalCompany,
+      companyName: legalCompany,
+      companyLegalName: legalCompany,
       companyLogoUrl: draft.companyLogoUrl.trim(),
       companyIndustry: draft.companyIndustry.trim(),
       companySize: draft.companySize.trim(),
@@ -658,16 +658,10 @@ export function AdminUserProfileModal({
                   </div>
 
                   <div className="mt-4 space-y-4">
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <RecruiterFieldView
-                        label="Legal Company Name"
-                        value={profile.profile.companyLegalName ?? ''}
-                      />
-                      <RecruiterFieldView
-                        label="Brand / Display Name"
-                        value={recruiterDisplayCompany}
-                      />
-                    </div>
+                    <RecruiterFieldView
+                      label="Legal Company Name"
+                      value={profile.profile.companyLegalName || recruiterDisplayCompany}
+                    />
 
                     <div>
                       <span className={`mb-1.5 ${LABEL_CLASS}`}>
@@ -845,18 +839,11 @@ export function AdminUserProfileModal({
                   </p>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <TextField
-                    label="Legal Company Name"
-                    value={draft.companyLegalName}
-                    onChange={(value) => updateDraft('companyLegalName', value)}
-                  />
-                  <TextField
-                    label="Brand / Display Name"
-                    value={draft.companyName}
-                    onChange={(value) => updateDraft('companyName', value)}
-                  />
-                </div>
+                <TextField
+                  label="Legal Company Name"
+                  value={draft.companyLegalName}
+                  onChange={(value) => updateDraft('companyLegalName', value)}
+                />
 
                 <CompanyLogoPicker
                   value={draft.companyLogoUrl}

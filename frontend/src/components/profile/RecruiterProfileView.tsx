@@ -73,10 +73,7 @@ export function RecruiterProfileView() {
 
   // 2. Company / Organization Details
   const [companyLegalName, setCompanyLegalName] = useState(
-    profile.companyLegalName || ''
-  );
-  const [companyDisplayName, setCompanyDisplayName] = useState(
-    profile.currentCompany || profile.companyName || ''
+    profile.companyLegalName || profile.currentCompany || profile.companyName || ''
   );
   const [companyLogoUrl, setCompanyLogoUrl] = useState(
     profile.companyLogoUrl || ''
@@ -110,7 +107,7 @@ export function RecruiterProfileView() {
         {
           name: name.trim(),
           role: 'recruiter',
-          companyName: companyDisplayName.trim(),
+          companyName: companyLegalName.trim(),
           companyWebsite: companyWebsite.trim(),
         },
         {
@@ -119,8 +116,8 @@ export function RecruiterProfileView() {
           currentRole: designation.trim(),
           phone: phone.trim(),
           companyLegalName: companyLegalName.trim(),
-          currentCompany: companyDisplayName.trim(),
-          companyName: companyDisplayName.trim(),
+          currentCompany: companyLegalName.trim(),
+          companyName: companyLegalName.trim(),
           companyIndustry: companyIndustry.trim(),
           companySize: companySize.trim(),
           companyType: companyType.trim(),
@@ -141,7 +138,6 @@ export function RecruiterProfileView() {
       companyAbout,
       companyAddress,
       companyCity,
-      companyDisplayName,
       companyIndustry,
       companyLegalName,
       companyLinkedIn,
@@ -165,8 +161,9 @@ export function RecruiterProfileView() {
     setName(profile.name || user?.name || '');
     setDesignation(profile.currentRole || '');
     setPhone(profile.phone || '');
-    setCompanyLegalName(profile.companyLegalName || '');
-    setCompanyDisplayName(profile.currentCompany || profile.companyName || '');
+    setCompanyLegalName(
+      profile.companyLegalName || profile.currentCompany || profile.companyName || ''
+    );
     setCompanyLogoUrl(profile.companyLogoUrl || '');
     setCompanyIndustry(profile.companyIndustry || '');
     setCompanySize(profile.companySize || '');
@@ -207,8 +204,8 @@ export function RecruiterProfileView() {
         name: cleanName,
         currentRole: designation.trim(),
         phone: phone.trim(),
-        currentCompany: companyDisplayName.trim(),
-        companyName: companyDisplayName.trim(),
+        currentCompany: companyLegalName.trim(),
+        companyName: companyLegalName.trim(),
         companyLegalName: companyLegalName.trim(),
         companyLogoUrl: companyLogoUrl.trim(),
         companyIndustry: companyIndustry.trim(),
@@ -451,34 +448,19 @@ export function RecruiterProfileView() {
           </div>
 
           <div className="mt-5 space-y-5">
-            {/* Company Name: Legal + Brand/Display */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div>
-                <label htmlFor="comp-legal-name" className={LABEL_CLASS}>
-                  <span>Legal Company Name</span>
-                </label>
-                <input
-                  id="comp-legal-name"
-                  type="text"
-                  value={companyLegalName}
-                  onChange={(e) => setCompanyLegalName(e.target.value)}
-                  placeholder="e.g., Acme Technologies Pvt. Ltd."
-                  className={INPUT_CLASS}
-                />
-              </div>
-              <div>
-                <label htmlFor="comp-display-name" className={LABEL_CLASS}>
-                  <span>Brand / Display Name</span>
-                </label>
-                <input
-                  id="comp-display-name"
-                  type="text"
-                  value={companyDisplayName}
-                  onChange={(e) => setCompanyDisplayName(e.target.value)}
-                  placeholder="e.g., Acme Tech"
-                  className={INPUT_CLASS}
-                />
-              </div>
+            {/* Legal Company Name */}
+            <div>
+              <label htmlFor="comp-legal-name" className={LABEL_CLASS}>
+                <span>Legal Company Name</span>
+              </label>
+              <input
+                id="comp-legal-name"
+                type="text"
+                value={companyLegalName}
+                onChange={(e) => setCompanyLegalName(e.target.value)}
+                placeholder="e.g., Acme Technologies Pvt. Ltd."
+                className={INPUT_CLASS}
+              />
             </div>
 
             {/* Company Logo */}
