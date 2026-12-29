@@ -90,7 +90,7 @@ const adminCreateJobSchema = z
     experience: z.string().trim().min(1).max(40).default('0–3 yrs'),
     category: z.string().trim().max(80).optional(),
     skills: adminSkillsSchema.default([]),
-    hiringGroup: z.string().trim().min(2).max(100).default('MileHunt Curated Job'),
+    hiringGroup: z.string().trim().min(2).max(100).default('Milehunt'),
     description: z.string().trim().min(10, 'Description must be at least 10 characters').max(10000),
     hr_email: z
       .string()
