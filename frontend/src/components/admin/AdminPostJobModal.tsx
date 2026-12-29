@@ -48,7 +48,7 @@ function AdminPostJobModalContent({
   const [salaryNegotiable, setSalaryNegotiable] = useState(false);
   const [experience, setExperience] = useState('0–3 yrs');
   const [skills, setSkills] = useState('');
-  const [hiringGroup, setHiringGroup] = useState('MileHunt Curated Job');
+  const [hiringGroup, setHiringGroup] = useState('Milehunt');
   const [description, setDescription] = useState('');
   const [hrEmail, setHrEmail] = useState('');
   const [slug, setSlug] = useState('');
@@ -98,7 +98,7 @@ function AdminPostJobModalContent({
         maxSalary: maxNum,
         experience: experience.trim() || '0–3 yrs',
         skills: skills.trim(),
-        hiringGroup: hiringGroup.trim() || 'MileHunt Curated Job',
+        hiringGroup: hiringGroup.trim() || 'Milehunt',
         description: description.trim(),
         hr_email: hrEmail.trim(),
         slug: effectiveSlug.trim(),
@@ -317,7 +317,7 @@ function AdminPostJobModalContent({
                 type="text"
                 value={hiringGroup}
                 onChange={(e) => setHiringGroup(e.target.value)}
-                placeholder="MileHunt Curated Job"
+                placeholder="Milehunt"
                 className="w-full rounded-xl border border-[#E2E8F0] bg-white px-3.5 py-2 text-sm text-[#0E2239] focus:border-[#F25C19] focus:outline-none dark:border-[#262e3d] dark:bg-[#0f141c] dark:text-slate-100"
               />
             </div>
