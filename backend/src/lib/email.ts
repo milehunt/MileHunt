@@ -77,6 +77,7 @@ export async function sendEmail(payload: EmailPayload): Promise<void> {
                 content: Buffer.isBuffer(att.content)
                   ? att.content.toString('base64')
                   : att.content,
+                ...(att.contentType ? { contentType: att.contentType } : {}),
               })),
             }
           : {}),

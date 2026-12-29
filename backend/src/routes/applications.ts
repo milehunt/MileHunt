@@ -3,13 +3,22 @@ import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
 import { sendEmail, type EmailAttachment } from '../lib/email.js';
-import { RESUMES_DIR } from '../lib/fileValidation.js';
+import {
+  RESUMES_DIR,
+  resolveSafeFilePath,
+  sanitizeDownloadFilename,
+} from '../lib/fileValidation.js';
 import { hasActivePaidPlan } from '../lib/plans.js';
 import { prisma } from '../lib/prisma.js';
 import {
   loadUserProfileCompletion,
   MINIMUM_PROFILE_COMPLETION,
 } from '../lib/profileCompletion.js';
+import {
+  getObjectFromR2,
+  getPrivateBucket,
+  isR2Configured,
+} from '../lib/r2Storage.js';
 import {
   formatDisplayDate,
   serializeJob,
@@ -136,36 +145,43 @@ async function loadApplicantResumeAttachment(
   userId: string,
   preferredResumeId?: string
 ): Promise<EmailAttachment | null> {
+  let storedName = '';
   try {
-    const resumeRow =
+    let resumeRow =
       preferredResumeId && preferredResumeId !== 'primary'
         ? await prisma.userResume.findFirst({
             where: { id: preferredResumeId, userId },
             select: { storedName: true, displayName: true, fileData: true },
           })
-        : await prisma.userResume.findFirst({
-            where: { userId },
-            orderBy: { createdAt: 'desc' },
-            select: { storedName: true, displayName: true, fileData: true },
-          });
+        : null;
 
-    let storedName = resumeRow?.storedName ?? '';
-    let displayName = resumeRow?.displayName ?? '';
+    if (!resumeRow) {
+      resumeRow = await prisma.userResume.findFirst({
+        where: { userId },
+        orderBy: { createdAt: 'desc' },
+        select: { storedName: true, displayName: true, fileData: true },
+      });
+    }
+
+    storedName = (resumeRow?.storedName ?? '').trim();
+    let displayName = (resumeRow?.displayName ?? '').trim();
     const dbBytes = resumeRow?.fileData ? Buffer.from(resumeRow.fileData) : null;
 
-    if (!storedName) {
+    if (!storedName && (!dbBytes || dbBytes.length === 0)) {
       const profile = await prisma.userProfile.findUnique({
         where: { userId },
         select: { resumeUrl: true, resumeName: true },
       });
-      storedName = profile?.resumeUrl ? path.basename(profile.resumeUrl) : '';
-      displayName = profile?.resumeName || storedName;
+      // Keep the full key/path so Cloudflare R2 keys like resumes/<userId>/<uuid>.pdf resolve intact.
+      storedName = (profile?.resumeUrl ?? '').trim();
+      displayName = (profile?.resumeName ?? '').trim() || path.posix.basename(storedName);
     }
 
     if (!storedName && (!dbBytes || dbBytes.length === 0)) return null;
 
-    const ext = path.extname(storedName || displayName).toLowerCase();
-    const contentType =
+    const ext =
+      path.extname(storedName || displayName).toLowerCase() || '.pdf';
+    const fallbackContentType =
       ext === '.pdf'
         ? 'application/pdf'
         : ext === '.docx'
@@ -173,27 +189,56 @@ async function loadApplicantResumeAttachment(
           : ext === '.doc'
             ? 'application/msword'
             : 'application/octet-stream';
+    const filename = sanitizeDownloadFilename(
+      displayName || path.posix.basename(storedName) || 'resume',
+      ext
+    );
 
-    // Prefer PostgreSQL bytes (survives Render redeploys / ephemeral disk wipes)
+    // 1. Prefer PostgreSQL bytes when present (non-R2 uploads survive ephemeral disk wipes)
     if (dbBytes && dbBytes.length > 0) {
       return {
-        filename: displayName || storedName || 'resume.pdf',
+        filename,
         content: dbBytes.toString('base64'),
-        contentType,
+        contentType: fallbackContentType,
       };
     }
 
-    const safeName = path.basename(storedName);
-    const fullPath = path.resolve(RESUMES_DIR, safeName);
-    if (!fullPath.startsWith(path.resolve(RESUMES_DIR))) return null;
+    // 2. Load from private Cloudflare R2 storage (used in production when R2 is configured)
+    if (storedName && isR2Configured()) {
+      const remote = await getObjectFromR2(getPrivateBucket(), storedName);
+      if (remote && remote.buffer.length > 0) {
+        return {
+          filename,
+          content: remote.buffer.toString('base64'),
+          contentType: remote.contentType || fallbackContentType,
+        };
+      }
+    }
 
-    const fileBuffer = await fs.readFile(fullPath);
-    return {
-      filename: displayName || safeName,
-      content: fileBuffer.toString('base64'),
-      contentType,
-    };
-  } catch {
+    // 3. Fallback to local uploads directory (single-segment filenames only)
+    if (storedName) {
+      const fullPath = resolveSafeFilePath(RESUMES_DIR, storedName);
+      if (fullPath) {
+        const fileBuffer = await fs.readFile(fullPath);
+        if (fileBuffer.length > 0) {
+          return {
+            filename,
+            content: fileBuffer.toString('base64'),
+            contentType: fallbackContentType,
+          };
+        }
+      }
+    }
+
+    console.warn(
+      `Could not load resume bytes for user ${userId} (storedName="${storedName}")`
+    );
+    return null;
+  } catch (err) {
+    console.warn(
+      `Failed to load resume attachment for user ${userId} (storedName="${storedName}"):`,
+      err
+    );
     return null;
   }
 }
@@ -263,7 +308,7 @@ export function createApplicationsRouter() {
           hrEmail: true,
           hiringGroup: true,
           moderationStatus: true,
-          recruiter: { select: { status: true } },
+          recruiter: { select: { status: true, email: true, role: true } },
         },
       });
 
@@ -342,7 +387,12 @@ export function createApplicationsRouter() {
 
       let hrEmailStatus: 'not_configured' | 'sent' | 'failed' =
         'not_configured';
-      if (job.hrEmail && job.hrEmail.trim()) {
+      const recipientHrEmail =
+        job.hrEmail?.trim() ||
+        (job.recruiter?.role === 'recruiter'
+          ? job.recruiter.email?.trim() || ''
+          : '');
+      if (recipientHrEmail) {
         try {
           const applicantName = req.user!.name;
           const applicantEmail = req.user!.email;
@@ -375,7 +425,7 @@ export function createApplicationsRouter() {
           });
 
           await sendEmail({
-            to: job.hrEmail.trim(),
+            to: recipientHrEmail,
             replyTo: applicantEmail,
             subject: `New Job Application: ${job.title} — ${applicantName} via MileHunt`,
             text: emailBody,
